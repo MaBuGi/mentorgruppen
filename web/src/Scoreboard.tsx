@@ -1,56 +1,81 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { Api, Scoreboard, ScoreRow, Week } from './api';
+import type { Scoreboard, ScoreRow } from './api';
 import { Card, Spinner } from './App';
 
 const MEDAL = ['#e0a526', '#9aa6ad', '#b8743c'];
 const day = new Intl.DateTimeFormat('da-DK', { day: 'numeric', month: 'short', timeZone: 'Europe/Copenhagen' });
 const dayTime = new Intl.DateTimeFormat('da-DK', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' });
+const clock = new Intl.DateTimeFormat('da-DK', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' });
 
-// Top 3 over alle uger. Vises kun på admin-siden.
-export default function ScoreboardView({ api, weeks }: { api: Api; weeks: Week[] }) {
+// Podie (top 3) + graf over kumulerede point. Bruges til Træningsgym (elever, kun på admin-siden) og Konkurrence (hold).
+// load hentes igen hvert 30. sekund, og når refreshKey ændrer sig.
+export default function ScoreboardView({ load, start, end: endAt, subtitle, title = 'Scoreboard', refreshKey, hiddenText }: {
+  load: () => Promise<Scoreboard>; start: number; end?: number | null; subtitle: string; title?: string;
+  refreshKey?: unknown; hiddenText?: string;
+}) {
   const [data, setData] = useState<Scoreboard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
-  const load = useCallback(async () => {
+  const fetch = useCallback(async () => {
     try {
-      setData(await api.scoreboard(null));
+      setData(await loadRef.current());
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [api]);
+  }, []);
   useEffect(() => {
-    setData(null);
-    void load();
-    const t = setInterval(load, 30_000);
+    void fetch();
+    const t = setInterval(fetch, 30_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [fetch, refreshKey]);
 
-  const end = Date.now();
-  const start = Math.min(end, ...weeks.map((w) => new Date(w.opens_at).getTime()));
-
+  // Tidsaksen går til nu (eller til slut, hvis konkurrencen er slut).
+  const end = Math.min(Date.now(), endAt ?? Infinity);
+  const from = Math.min(end, start);
+  const short = end - from < 2 * 86400e3; // under to døgn: klokkeslæt på aksen
   const top = data?.rows.filter((r) => r.pos <= 3) ?? [];
+  const mine = data?.rows.find((r) => r.me && r.pos > 3);
 
   return (
     <div className="space-y-5">
-      <h2 className="text-lg font-semibold text-tc">Scoreboard</h2>
+      <h2 className="text-lg font-semibold text-tc">{title}</h2>
       {error && <Card className="text-sm text-red-700">{error}</Card>}
       {!data && !error && <Spinner />}
-      {data && (
+      {data?.hidden && (
+        <Card className="text-center">
+          <div className="text-3xl">🙈</div>
+          <p className="mt-2 font-semibold text-tc">{hiddenText ?? 'Scoreboardet er skjult lige nu.'}</p>
+        </Card>
+      )}
+      {data && !data.hidden && (
         <>
+          {data.frozen && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+              Scoreboardet er skjult for eleverne lige nu. Kun administratorer kan se det.
+            </p>
+          )}
           <div className="grid items-end gap-4 sm:grid-cols-3">
             {[0, 1, 2].map((i) => <Podium key={i} row={top[i]} place={i + 1} />)}
           </div>
+          {mine && (
+            <p className="text-center text-sm text-slate-600">
+              I ligger nr. <b>{mine.rank}</b> med <b>{mine.points}</b> point.
+            </p>
+          )}
 
           <Card>
             <h2 className="mb-1 font-semibold text-tc">Point over tid</h2>
-            <p className="mb-4 text-xs text-slate-500">Top 3 over alle uger. Opdateres automatisk.</p>
+            <p className="mb-4 text-xs text-slate-500">{subtitle}</p>
             <div className="h-80 w-full">
               <ResponsiveContainer>
-                <LineChart data={merged(chartRows(data.rows), start, end)} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+                <LineChart data={merged(chartRows(data.rows), from, end)} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
                   <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
-                  <XAxis dataKey="t" type="number" scale="time" domain={[start, end]} ticks={dayTicks(start, end)} tickFormatter={(t) => day.format(t)} tick={{ fontSize: 12 }} />
+                  <XAxis dataKey="t" type="number" scale="time" domain={[from, end]}
+                    ticks={short ? undefined : dayTicks(from, end)} tickFormatter={(t) => (short ? clock : day).format(t)} tick={{ fontSize: 12 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 12 }} width={44} />
                   <Tooltip labelFormatter={(t) => dayTime.format(t as number)} formatter={(v, n) => [`${v} point`, n]} />
                   <Legend />
@@ -99,12 +124,13 @@ function Podium({ row, place }: { row?: ScoreRow; place: number }) {
   const height = ['sm:pt-10', 'sm:pt-6', 'sm:pt-4'][place - 1];
   return (
     <div className={['order-1 sm:order-2', 'order-2 sm:order-1', 'order-3'][place - 1]}>
-      <Card className={'text-center ' + height}>
+      <Card className={'text-center ' + height + (row?.me ? ' ring-2 ring-tc/40' : '')}>
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full text-xl font-black text-white shadow"
           style={{ background: MEDAL[place - 1] }}>{place}</div>
         <div className="mt-3 truncate text-lg font-bold">{row ? row.name : '–'}</div>
         <div className="text-2xl font-bold tabular-nums text-tc">{row ? row.points : 0}</div>
-        <div className="text-xs text-slate-500">point</div>
+        <div className="text-xs text-slate-500">point{row?.members != null && ` · ${row.members} ${row.members === 1 ? 'medlem' : 'medlemmer'}`}</div>
+        {row?.me && <div className="mt-1 text-xs font-semibold text-tc">Jeres hold</div>}
       </Card>
     </div>
   );

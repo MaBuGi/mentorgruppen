@@ -79,6 +79,29 @@ Det byggede site indeholder hverken svar eller testdatabase (mock-delen fjernes 
 `supabase/seed.sql` (med svarene) er .gitignore'd og findes kun lokalt. `tools/build_weeks.py` og algebra-opgaverne
 kræver resten af GM_TC-mappen (../algebra, ../geometri osv.), så kør den fra ~/TC/GM_TC/traeningsgym.
 
+## Konkurrence (holdkonkurrence)
+
+Fanen **Konkurrence** er for alle: eleverne opretter eller vælger et hold (de kan skifte, og pointene bliver på holdet).
+Et svar fra ét medlem gælder for hele holdet: 3 forsøg pr. opgave pr. hold, 30/15/5 point. Top 3 hold kan ses af alle,
+men scoreboardet er skjult for eleverne de sidste `freeze_minutes` (10) minutter før `closes_at` og efter slut, indtil en admin
+trykker **Vis resultatet for alle** under Admin → Konkurrence. Før `opens_at` er opgaverne skjult (nedtælling, hold kan dannes);
+efter `closes_at` kan de ses, men ikke besvares.
+
+```
+content/konkurrence.js         opgaverne (dansk)
+tools/build_konkurrence.py     tjekker og skriver supabase/seed_konkurrence.sql (MED SVAR, gitignored) + figurer
+test/konkurrence.test.mjs      tests af holddelen:  cd test && node konkurrence.test.mjs
+test/konkurrence_stub.sql      4 testopgaver, bruges af testen og af dev:mock, hvis seed_konkurrence.sql mangler
+```
+
+Udrulning (rækkefølgen er vigtig, ellers fejler fanen):
+1. SQL Editor: kør `supabase/schema.sql` (kan køres igen) og derefter `supabase/seed_konkurrence.sql`.
+2. Push til `main` (GitHub Pages bygger siden).
+
+Tider rettes i Table Editor → `contests` (`opens_at`, `closes_at`, `freeze_minutes`) eller i seed-filen; en ny seed rører ikke
+`freeze_minutes` og `revealed`. Slet et testhold: `delete from teams where name = '...';` (forsøgene slettes med).
+`npm run dev:mock` lægger konkurrencen ind, så den startede for 20 minutter siden og slutter om 40, med fire demohold.
+
 ## Drift
 
 - **Du som admin.** `mathiasbuhlgilje@gmail.com` står i tabellen `admins`. Når du logger ind med den mail, får du fanen **Admin**: et heatmap over alle elever × opgaver, hvem der ikke er startet, % løst pr. opgave og CSV-eksport. Øverst på Admin-fanen ligger også scoreboardet (top 3 over alle uger); admins selv tæller ikke med. Tilføj flere admins i SQL Editor:

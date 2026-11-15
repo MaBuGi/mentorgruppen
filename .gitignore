@@ -1,6 +1,13 @@
 # Indeholder de rigtige svar: må aldrig committes
 supabase/seed.sql
+supabase/seed_konkurrence.sql
 node_modules
 web/dist
 web/.env
 web/.env.local
+# Konkurrence: byggeoutput med facit (PDF/tex) og mellemfiler
+konkurrence/
+tools/__pycache__/
+# Opgaveteksterne og kval-svarene må ikke ligge offentligt før konkurrencen er slut (15/11 kl. 17.15)
+content/konkurrence.js
+content/konkurrence_fig/

@@ -4,10 +4,35 @@ import { Card, Spinner } from './App';
 import { WeekTabs, defaultWeek } from './Problems';
 import { fmtDateTime } from './format';
 import ScoreboardView from './Scoreboard';
+import AdminKonkurrence from './AdminKonkurrence';
 
 type Sort = 'point' | 'navn' | 'aktivitet';
+type Mode = 'gym' | 'konkurrence';
 
 export default function Admin({ api, weeks }: { api: Api; weeks: Week[] }) {
+  const [mode, setMode] = useState<Mode>(() => (sessionStorageGet('admin-mode') === 'konkurrence' ? 'konkurrence' : 'gym'));
+  const pick = (m: Mode) => { setMode(m); sessionStorageSet('admin-mode', m); };
+  return (
+    <div className="space-y-5">
+      <div className="inline-flex rounded-lg bg-white p-1 text-sm shadow-sm ring-1 ring-slate-200">
+        {([['gym', 'Træningsgym'], ['konkurrence', 'Konkurrence']] as [Mode, string][]).map(([k, label]) => (
+          <button key={k} onClick={() => pick(k)}
+            className={'rounded-md px-3 py-1.5 font-medium ' + (mode === k ? 'bg-tc text-white' : 'text-slate-600 hover:text-tc')}>{label}</button>
+        ))}
+      </div>
+      {mode === 'gym' ? <AdminGym api={api} weeks={weeks} /> : <AdminKonkurrence api={api} />}
+    </div>
+  );
+}
+
+function sessionStorageGet(k: string) {
+  try { return sessionStorage.getItem(k); } catch { return null; }
+}
+function sessionStorageSet(k: string, v: string) {
+  try { sessionStorage.setItem(k, v); } catch { /* ligegyldigt */ }
+}
+
+function AdminGym({ api, weeks }: { api: Api; weeks: Week[] }) {
   const [weekId, setWeekId] = useState<number | null>(() => defaultWeek(weeks) ?? weeks[0]?.id ?? null);
   const [data, setData] = useState<AdminProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +78,8 @@ export default function Admin({ api, weeks }: { api: Api; weeks: Week[] }) {
             <Box label="Gns. point (i gang)" value={started.length ? Math.round(started.reduce((s, u) => s + u.points, 0) / started.length) : 0} />
           </div>
 
-          <ScoreboardView api={api} weeks={weeks} />
+          <ScoreboardView load={() => api.scoreboard(null)} subtitle="Top 3 over alle uger. Opdateres automatisk."
+            start={Math.min(...weeks.map((w) => new Date(w.opens_at).getTime()))} />
 
           <Card className="p-0">
             <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3">
@@ -134,7 +160,7 @@ export default function Admin({ api, weeks }: { api: Api; weeks: Week[] }) {
 
 const SOLVED: Record<number, string> = { 30: 'bg-emerald-600 text-white', 15: 'bg-emerald-400 text-white', 5: 'bg-emerald-200 text-emerald-900' };
 
-function Cell({ cell, answer }: { cell?: AdminCell; answer: string }) {
+export function Cell({ cell, answer }: { cell?: AdminCell; answer: string }) {
   if (!cell) return <td className="p-0.5"><div className="h-6 rounded bg-slate-100" /></td>;
   const locked = !cell.solved && cell.letters.length >= 3;
   const cls = cell.solved ? SOLVED[cell.points] : locked ? 'bg-rose-500 text-white' : 'bg-amber-200 text-amber-900';
@@ -146,7 +172,7 @@ function Cell({ cell, answer }: { cell?: AdminCell; answer: string }) {
   );
 }
 
-function Legend() {
+export function Legend() {
   const items: [string, string][] = [['bg-emerald-600', '30'], ['bg-emerald-400', '15'], ['bg-emerald-200', '5'], ['bg-amber-200', 'i gang'], ['bg-rose-500', 'låst'], ['bg-slate-100', 'ikke set']];
   return (
     <div className="flex flex-wrap gap-3 text-xs text-slate-500">
@@ -155,7 +181,7 @@ function Legend() {
   );
 }
 
-function Box({ label, value }: { label: string; value: number }) {
+export function Box({ label, value }: { label: string; value: number }) {
   return (
     <Card className="py-4">
       <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div>

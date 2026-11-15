@@ -4,11 +4,12 @@ import Login from './Login';
 import NameSetup from './NameSetup';
 import Problems from './Problems';
 import Admin from './Admin';
+import Konkurrence from './Konkurrence';
 
-type Tab = 'opgaver' | 'admin';
+type Tab = 'opgaver' | 'konkurrence' | 'admin';
 const tabFromHash = (): Tab => {
   const h = location.hash.replace('#', '');
-  return h === 'admin' ? h : 'opgaver';
+  return h === 'admin' || h === 'konkurrence' ? h : 'opgaver';
 };
 
 export default function App() {
@@ -60,6 +61,7 @@ export default function App() {
       nav={
         <>
           <NavButton active={shown === 'opgaver'} onClick={() => go('opgaver')}>Opgaver</NavButton>
+          <NavButton active={shown === 'konkurrence'} onClick={() => go('konkurrence')}>Konkurrence</NavButton>
           {admin && <NavButton active={shown === 'admin'} onClick={() => go('admin')}>Admin</NavButton>}
         </>
       }
@@ -72,6 +74,7 @@ export default function App() {
       mock={api.mock}
     >
       {shown === 'opgaver' && <Problems api={api} weeks={weeks} />}
+      {shown === 'konkurrence' && <Konkurrence api={api} />}
       {shown === 'admin' && <Admin api={api} weeks={weeks} />}
     </Shell>
   );

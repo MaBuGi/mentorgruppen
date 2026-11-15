@@ -235,3 +235,378 @@ revoke all on function public.is_admin(), public.submit_answer(text, text),
   public.scoreboard(int), public.admin_progress(int) from public, anon;
 grant execute on function public.is_admin(), public.submit_answer(text, text),
   public.scoreboard(int), public.admin_progress(int) to authenticated;
+
+-- ================================================================== Konkurrence (holdkonkurrence)
+-- Eleverne danner hold (alle kan oprette et hold eller skifte til et andet). Holdet deler forsøgene: et svar fra ét
+-- medlem gælder for hele holdet, 3 forsøg pr. opgave pr. hold og 30/15/5 point til holdet. Point bliver på holdet,
+-- også hvis et medlem skifter. Top 3 over holdene kan ses af alle, undtagen de sidste freeze_minutes minutter før
+-- closes_at; derefter er scoreboardet skjult for andre end administratorer, indtil en administrator viser resultatet
+-- (reveal_contest). Opgaverne kan ses fra opens_at; der kan svares fra opens_at til closes_at.
+-- seed_konkurrence.sql sætter kun id, title, opens_at og closes_at; freeze_minutes og revealed har standardværdier.
+
+create table if not exists public.contests (
+  id        int primary key,
+  title     text not null,
+  opens_at  timestamptz not null,
+  closes_at timestamptz
+);
+alter table public.contests add column if not exists freeze_minutes int not null default 10;
+alter table public.contests add column if not exists revealed boolean not null default false;
+
+create table if not exists public.contest_problems (
+  id         text primary key,              -- fx 'algebra/2010-5' eller 'geometri/kval2019-4'
+  contest_id int not null references public.contests(id) on delete cascade,
+  nr         int not null,                  -- 1–30 inden for konkurrencen
+  topic      text not null,                 -- algebra | kombinatorik | talteori | geometri (kun til admin)
+  source     text not null,
+  text       text not null,
+  opts       jsonb not null,
+  figure     text,
+  unique (contest_id, nr)
+);
+
+create table if not exists public.contest_answers (
+  problem_id text primary key references public.contest_problems(id) on delete cascade,
+  letter     text not null check (letter in ('A', 'B', 'C', 'D', 'E'))
+);
+
+create table if not exists public.teams (
+  id         bigint generated always as identity primary key,
+  contest_id int not null references public.contests(id) on delete cascade,
+  name       text not null check (char_length(btrim(name)) between 2 and 30),
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists teams_name_idx on public.teams (contest_id, lower(btrim(name)));
+
+create table if not exists public.team_members (
+  contest_id int not null references public.contests(id) on delete cascade,
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  team_id    bigint not null references public.teams(id) on delete cascade,
+  joined_at  timestamptz not null default now(),
+  primary key (contest_id, user_id)            -- ét hold pr. konkurrence
+);
+create index if not exists team_members_team_idx on public.team_members (team_id);
+
+create table if not exists public.team_attempts (
+  id         bigint generated always as identity primary key,
+  team_id    bigint not null references public.teams(id) on delete cascade,
+  problem_id text not null references public.contest_problems(id) on delete cascade,
+  user_id    uuid references auth.users(id) on delete set null,   -- hvem på holdet der svarede
+  letter     text not null check (letter in ('A', 'B', 'C', 'D', 'E')),
+  correct    boolean not null,
+  points     int not null,
+  created_at timestamptz not null default now(),
+  unique (team_id, problem_id, letter)
+);
+create index if not exists team_attempts_problem_idx on public.team_attempts (problem_id);
+
+alter table public.contests         enable row level security;
+alter table public.contest_problems enable row level security;
+alter table public.contest_answers  enable row level security;
+alter table public.teams            enable row level security;
+alter table public.team_members     enable row level security;
+alter table public.team_attempts    enable row level security;
+
+-- Kun konkurrencer og (åbnede) opgaver kan læses direkte. Hold, medlemmer og forsøg går gennem funktionerne nedenfor.
+revoke all on public.contests, public.contest_problems, public.contest_answers, public.teams, public.team_members,
+  public.team_attempts from anon, authenticated;
+grant select on public.contests, public.contest_problems to authenticated;
+
+drop policy if exists contests_read on public.contests;
+create policy contests_read on public.contests for select to authenticated using (true);
+
+drop policy if exists contest_problems_read on public.contest_problems;
+create policy contest_problems_read on public.contest_problems for select to authenticated
+  using (exists (select 1 from public.contests c where c.id = contest_id and c.opens_at <= now()));
+
+-- Opret et hold og gå over på det. Returnerer {id, name}.
+create or replace function public.create_team(p_contest int, p_name text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  c public.contests;
+  old_team bigint;
+  new_team bigint;
+begin
+  if uid is null then
+    raise exception 'Du er ikke logget ind.';
+  end if;
+  if not exists (select 1 from public.profiles where user_id = uid) then
+    raise exception 'Vælg et navn først.';
+  end if;
+  select * into c from public.contests where id = p_contest;
+  if not found then
+    raise exception 'Ukendt konkurrence.';
+  end if;
+  if c.closes_at is not null and now() >= c.closes_at then
+    raise exception 'Konkurrencen er slut.';
+  end if;
+  p_name := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+  if char_length(p_name) < 2 or char_length(p_name) > 30 then
+    raise exception 'Holdnavnet skal være 2–30 tegn.';
+  end if;
+  select team_id into old_team from public.team_members where contest_id = p_contest and user_id = uid;
+  begin
+    insert into public.teams (contest_id, name, created_by) values (p_contest, p_name, uid) returning id into new_team;
+  exception when unique_violation then
+    raise exception 'Der findes allerede et hold med det navn.';
+  end;
+  insert into public.team_members (contest_id, user_id, team_id) values (p_contest, uid, new_team)
+    on conflict (contest_id, user_id) do update set team_id = excluded.team_id, joined_at = now();
+  -- Et gammelt hold uden medlemmer og uden forsøg ryddes væk.
+  delete from public.teams t where t.id = old_team
+    and not exists (select 1 from public.team_members m where m.team_id = t.id)
+    and not exists (select 1 from public.team_attempts a where a.team_id = t.id);
+  return json_build_object('id', new_team, 'name', p_name);
+end;
+$$;
+
+-- Gå over på et eksisterende hold. Holdets (og det gamle holds) point bliver, hvor de er.
+create or replace function public.join_team(p_team bigint) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  t public.teams;
+  c public.contests;
+  old_team bigint;
+begin
+  if uid is null then
+    raise exception 'Du er ikke logget ind.';
+  end if;
+  if not exists (select 1 from public.profiles where user_id = uid) then
+    raise exception 'Vælg et navn først.';
+  end if;
+  select * into t from public.teams where id = p_team;
+  if not found then
+    raise exception 'Ukendt hold.';
+  end if;
+  select * into c from public.contests where id = t.contest_id;
+  if c.closes_at is not null and now() >= c.closes_at then
+    raise exception 'Konkurrencen er slut.';
+  end if;
+  select team_id into old_team from public.team_members where contest_id = t.contest_id and user_id = uid;
+  if old_team is distinct from t.id then
+    insert into public.team_members (contest_id, user_id, team_id) values (t.contest_id, uid, t.id)
+      on conflict (contest_id, user_id) do update set team_id = excluded.team_id, joined_at = now();
+    delete from public.teams t2 where t2.id = old_team
+      and not exists (select 1 from public.team_members m where m.team_id = t2.id)
+      and not exists (select 1 from public.team_attempts a where a.team_id = t2.id);
+  end if;
+  return json_build_object('id', t.id, 'name', t.name);
+end;
+$$;
+
+-- Alle hold i en konkurrence med medlemmernes visningsnavne (ingen point, ingen e-mails).
+create or replace function public.contest_teams(p_contest int) returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object(
+    'id', t.id,
+    'name', t.name,
+    'members', coalesce((select json_agg(pr.display_name order by m.joined_at)
+                         from public.team_members m join public.profiles pr on pr.user_id = m.user_id
+                         where m.team_id = t.id), '[]'::json),
+    'mine', exists (select 1 from public.team_members m where m.team_id = t.id and m.user_id = auth.uid())
+  ) order by lower(t.name)), '[]'::json)
+  from public.teams t
+  where t.contest_id = p_contest and auth.uid() is not null;
+$$;
+
+-- Eget hold med medlemmer og holdets forsøg (hvem der svarede hvad). null, hvis man ikke er på et hold.
+create or replace function public.my_team(p_contest int) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'id', t.id,
+    'name', t.name,
+    'members', coalesce((select json_agg(json_build_object('name', pr.display_name, 'me', m.user_id = auth.uid()) order by m.joined_at)
+                         from public.team_members m join public.profiles pr on pr.user_id = m.user_id
+                         where m.team_id = t.id), '[]'::json),
+    'attempts', coalesce((select json_agg(json_build_object('problem_id', a.problem_id, 'letter', a.letter, 'correct', a.correct,
+                                  'points', a.points, 'created_at', a.created_at, 'by', pr.display_name) order by a.created_at, a.id)
+                          from public.team_attempts a left join public.profiles pr on pr.user_id = a.user_id
+                          where a.team_id = t.id), '[]'::json)
+  )
+  from public.team_members me join public.teams t on t.id = me.team_id
+  where me.contest_id = p_contest and me.user_id = auth.uid();
+$$;
+
+-- Svar på en konkurrenceopgave for holdet. Returnerer {correct, points, wrong_left}, aldrig det rigtige bogstav.
+create or replace function public.contest_submit(p_problem text, p_letter text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  c public.contests;
+  tid bigint;
+  n_wrong int;
+  solved boolean;
+  right_letter text;
+  ok boolean;
+  pts int;
+begin
+  if uid is null then
+    raise exception 'Du er ikke logget ind.';
+  end if;
+  p_letter := upper(btrim(p_letter));
+  if p_letter is null or p_letter not in ('A', 'B', 'C', 'D', 'E') then
+    raise exception 'Ugyldigt svar.';
+  end if;
+  select c2.* into c from public.contest_problems p join public.contests c2 on c2.id = p.contest_id where p.id = p_problem;
+  if not found or now() < c.opens_at then
+    raise exception 'Ukendt opgave.';
+  end if;
+  if c.closes_at is not null and now() >= c.closes_at then
+    raise exception 'Konkurrencen er slut.';
+  end if;
+  select team_id into tid from public.team_members where contest_id = c.id and user_id = uid;
+  if tid is null then
+    raise exception 'Vælg et hold, før du svarer.';
+  end if;
+
+  -- To medlemmer, der svarer samtidig, må ikke begge få "første forsøg".
+  perform pg_advisory_xact_lock(hashtext('hold' || tid::text || '/' || p_problem));
+
+  select count(*) filter (where not a.correct), coalesce(bool_or(a.correct), false)
+    into n_wrong, solved
+    from public.team_attempts a where a.team_id = tid and a.problem_id = p_problem;
+  if solved then
+    raise exception 'Holdet har allerede løst opgaven.';
+  end if;
+  if n_wrong >= 3 then
+    raise exception 'Holdet har ikke flere forsøg på denne opgave.';
+  end if;
+  if exists (select 1 from public.team_attempts a where a.team_id = tid and a.problem_id = p_problem and a.letter = p_letter) then
+    raise exception 'Holdet har allerede prøvet %.', p_letter;
+  end if;
+
+  select letter into right_letter from public.contest_answers where problem_id = p_problem;
+  ok := p_letter = right_letter;
+  pts := case when ok then (array[30, 15, 5])[n_wrong + 1] else 0 end;
+  insert into public.team_attempts (team_id, problem_id, user_id, letter, correct, points)
+    values (tid, p_problem, uid, p_letter, ok, pts);
+  return json_build_object('correct', ok, 'points', pts, 'wrong_left', 3 - n_wrong - (case when ok then 0 else 1 end));
+end;
+$$;
+
+-- Top 3 hold (+ eget hold) med kumulerede point til grafen. For alle indloggede, men i de sidste freeze_minutes
+-- minutter og efter slut kun for administratorer, indtil resultatet er vist (revealed). Hold, der kun består af
+-- administratorer, tæller ikke med.
+create or replace function public.team_scoreboard(p_contest int) returns json
+language sql stable security definer set search_path = public as $$
+  with c as (
+    select c.*, (c.revealed or c.closes_at is null
+                 or now() < c.closes_at - make_interval(mins => c.freeze_minutes)) as open_board
+    from public.contests c where c.id = p_contest
+  ),
+  visible as (
+    select (select open_board from c) or public.is_admin() as ok
+  ),
+  mine as (
+    select team_id from public.team_members where contest_id = p_contest and user_id = auth.uid()
+  ),
+  admin_users as (
+    select au.id from auth.users au join public.admins ad on lower(ad.email) = lower(au.email)
+  ),
+  teams_in as (
+    select t.id, t.name from public.teams t
+    where t.contest_id = p_contest
+      and not (exists (select 1 from public.team_members m where m.team_id = t.id and m.user_id in (select id from admin_users))
+               and not exists (select 1 from public.team_members m where m.team_id = t.id and m.user_id not in (select id from admin_users)))
+  ),
+  scored as (
+    select a.id, a.team_id, a.points, a.created_at
+    from public.team_attempts a join public.contest_problems p on p.id = a.problem_id
+    where p.contest_id = p_contest and a.points > 0
+  ),
+  totals as (
+    select t.id, t.name, coalesce(sum(s.points), 0)::int as points, max(s.created_at) as reached_at,
+           (select count(*) from public.team_members m where m.team_id = t.id)::int as members
+    from teams_in t left join scored s on s.team_id = t.id
+    group by t.id, t.name
+  ),
+  ranked as (
+    select t.*,
+           rank() over (order by t.points desc) as rank,
+           row_number() over (order by t.points desc, t.reached_at asc nulls last, lower(t.name)) as pos
+    from totals t
+  ),
+  shown as (
+    select * from ranked where (pos <= 3 or id in (select team_id from mine)) and (select ok from visible)
+  )
+  select json_build_object(
+    'participants', (select count(*) from teams_in),
+    'frozen', not coalesce((select open_board from c), true),
+    'hidden', not (select ok from visible),
+    'rows', coalesce((
+      select json_agg(json_build_object(
+        'name', sh.name,
+        'points', sh.points,
+        'rank', sh.rank,
+        'pos', sh.pos,
+        'members', sh.members,
+        'me', sh.id in (select team_id from mine),
+        'series', coalesce((
+          select json_agg(json_build_object('t', s.created_at, 'p', s.cum) order by s.created_at)
+          from (select s2.created_at, sum(s2.points) over (order by s2.created_at, s2.id) as cum
+                from scored s2 where s2.team_id = sh.id) s), '[]'::json)
+      ) order by sh.pos)
+      from shown sh), '[]'::json)
+  )
+  where auth.uid() is not null;
+$$;
+
+-- Vis (eller skjul igen) resultatet for alle efter konkurrencen. Kun for administratorer.
+create or replace function public.reveal_contest(p_contest int, p_revealed boolean) returns json
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  update public.contests set revealed = coalesce(p_revealed, false) where id = p_contest;
+  return json_build_object('revealed', coalesce(p_revealed, false));
+end;
+$$;
+
+-- Alle hold × opgaver for én konkurrence, med svarene. Kun for administratorer.
+create or replace function public.admin_contest(p_contest int) returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return json_build_object(
+    'problems', coalesce((
+      select json_agg(json_build_object('id', p.id, 'nr', p.nr, 'topic', p.topic, 'source', p.source, 'answer', a.letter) order by p.nr)
+      from public.contest_problems p left join public.contest_answers a on a.problem_id = p.id
+      where p.contest_id = p_contest), '[]'::json),
+    'teams', coalesce((
+      select json_agg(x order by x.points desc, lower(x.name))
+      from (
+        select t.id, t.name,
+               coalesce((select json_agg(json_build_object('name', pr.display_name, 'email', au.email) order by m.joined_at)
+                         from public.team_members m join auth.users au on au.id = m.user_id
+                         left join public.profiles pr on pr.user_id = m.user_id
+                         where m.team_id = t.id), '[]'::json) as members,
+               coalesce((select sum(a.points) from public.team_attempts a where a.team_id = t.id), 0)::int as points,
+               (select max(a.created_at) from public.team_attempts a where a.team_id = t.id) as last_activity,
+               coalesce((
+                 select json_object_agg(y.problem_id, json_build_object('letters', y.letters, 'points', y.points, 'solved', y.solved))
+                 from (select a.problem_id, string_agg(a.letter, '' order by a.created_at, a.id) as letters,
+                              sum(a.points)::int as points, bool_or(a.correct) as solved
+                       from public.team_attempts a where a.team_id = t.id group by a.problem_id) y
+               ), '{}'::json) as cells
+        from public.teams t where t.contest_id = p_contest
+      ) x), '[]'::json),
+    'unassigned', coalesce((
+      select json_agg(json_build_object('name', pr.display_name, 'email', au.email) order by lower(pr.display_name))
+      from public.profiles pr join auth.users au on au.id = pr.user_id
+      where not exists (select 1 from public.team_members m where m.contest_id = p_contest and m.user_id = pr.user_id)), '[]'::json)
+  );
+end;
+$$;
+
+revoke all on function public.create_team(int, text), public.join_team(bigint), public.contest_teams(int),
+  public.my_team(int), public.contest_submit(text, text), public.team_scoreboard(int), public.reveal_contest(int, boolean),
+  public.admin_contest(int) from public, anon;
+grant execute on function public.create_team(int, text), public.join_team(bigint), public.contest_teams(int),
+  public.my_team(int), public.contest_submit(text, text), public.team_scoreboard(int), public.reveal_contest(int, boolean),
+  public.admin_contest(int) to authenticated;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Api, Attempt, Problem, Week } from './api';
+import type { Api, Attempt, Problem, SubmitResult, Week } from './api';
 import { Card, Spinner } from './App';
 import MathHtml from './MathHtml';
 import { fmtDate } from './format';
@@ -109,7 +109,7 @@ export default function Problems({ api, weeks }: { api: Api; weeks: Week[] }) {
       {!problems && !error && <Spinner />}
       <div className="grid gap-4 lg:grid-cols-2">
         {shown.map((p) => (
-          <ProblemCard key={p.id} api={api} problem={p} attempts={byProblem[p.id] ?? []}
+          <ProblemCard key={p.id} problem={p} attempts={byProblem[p.id] ?? []} submit={(l) => api.submit(p.id, l)}
             onAttempt={(a) => setAttempts((old) => [...old, a])} />
         ))}
       </div>
@@ -141,7 +141,7 @@ export function WeekTabs({ weeks, value, onChange, all }: { weeks: Week[]; value
   );
 }
 
-function Stat({ label, value, big }: { label: string; value: number | string; big?: boolean }) {
+export function Stat({ label, value, big }: { label: string; value: number | string; big?: boolean }) {
   return (
     <div>
       <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div>
@@ -150,8 +150,14 @@ function Stat({ label, value, big }: { label: string; value: number | string; bi
   );
 }
 
-function ProblemCard({ api, problem, attempts, onAttempt }: {
-  api: Api; problem: Problem; attempts: Attempt[]; onAttempt: (a: Attempt) => void;
+export type CardProblem = Pick<Problem, 'id' | 'nr' | 'source' | 'text' | 'opts' | 'figure'>;
+
+// Én opgave med svarknapper. Bruges af Træningsgym (egne forsøg) og Konkurrence (holdets fælles forsøg, team).
+// readOnly: der kan ikke længere svares (fx konkurrencen er slut). onStale: et svar blev afvist (fx fordi en
+// holdkammerat lige har svaret), så forælderen bør hente forsøgene igen.
+export function ProblemCard({ problem, attempts, submit, onAttempt, onStale, readOnly, team }: {
+  problem: CardProblem; attempts: Attempt[]; submit: (letter: string) => Promise<SubmitResult>;
+  onAttempt: (a: Attempt) => void; onStale?: () => void; readOnly?: boolean; team?: boolean;
 }) {
   const [choice, setChoice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -159,7 +165,7 @@ function ProblemCard({ api, problem, attempts, onAttempt }: {
   const solvedBy = attempts.find((a) => a.correct);
   const wrong = attempts.filter((a) => !a.correct).map((a) => a.letter);
   const locked = !solvedBy && wrong.length >= 3;
-  const canAnswer = !solvedBy && !locked;
+  const canAnswer = !solvedBy && !locked && !readOnly;
   const worth = POINTS[wrong.length] ?? 0;
 
   async function send() {
@@ -167,14 +173,16 @@ function ProblemCard({ api, problem, attempts, onAttempt }: {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await api.submit(problem.id, choice);
+      const r = await submit(choice);
       onAttempt({ problem_id: problem.id, letter: choice, correct: r.correct, points: r.points, created_at: new Date().toISOString() });
       setMsg(r.correct
-        ? { ok: true, text: `Rigtigt! +${r.points} point` }
-        : { ok: false, text: r.wrong_left > 0 ? `Desværre forkert. ${r.wrong_left} forsøg tilbage.` : 'Desværre forkert. Opgaven er nu låst.' });
+        ? { ok: true, text: `Rigtigt! +${r.points} point${team ? ' til holdet' : ''}` }
+        : { ok: false, text: r.wrong_left > 0 ? `Desværre forkert. ${team ? 'Holdet har ' : ''}${r.wrong_left} forsøg tilbage.` : 'Desværre forkert. Opgaven er nu låst.' });
       setChoice(null);
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
+      setChoice(null);
+      onStale?.();
     } finally {
       setBusy(false);
     }
@@ -190,12 +198,13 @@ function ProblemCard({ api, problem, attempts, onAttempt }: {
         </div>
         {solvedBy ? <Badge color="emerald">✓ +{solvedBy.points} point</Badge>
           : locked ? <Badge color="rose">Låst · 0 point</Badge>
+          : readOnly ? <Badge color="slate">Ikke løst</Badge>
           : <Badge color="slate">{3 - wrong.length} forsøg · {worth} point</Badge>}
       </div>
 
       <div className="flex flex-col gap-4 sm:flex-row">
         <MathHtml html={problem.text} className="flex-1 leading-relaxed" />
-        {problem.figure && <img src={`./fig/${problem.figure}`} alt="Figur" className="mx-auto max-h-48 self-start sm:max-w-[42%]" loading="lazy" />}
+        {problem.figure && <img src={problem.figure.startsWith('data:') ? problem.figure : `./fig/${problem.figure}`} alt="Figur" className="mx-auto max-h-48 self-start sm:max-w-[42%]" loading="lazy" />}
       </div>
 
       <div className="mt-4 grid gap-2">
@@ -230,12 +239,21 @@ function ProblemCard({ api, problem, attempts, onAttempt }: {
           <span className="text-xs text-slate-500">Rigtigt nu giver {worth} point</span>
         </div>
       )}
+      {team && attempts.length > 0 && (
+        <p className="mt-3 text-xs text-slate-500">
+          Holdets svar: {attempts.map((a, i) => (
+            <span key={i} className={a.correct ? 'font-semibold text-emerald-700' : ''}>
+              {i > 0 && ', '}{a.letter} ({a.by ?? 'tidligere medlem'}){a.correct && ' ✓'}
+            </span>
+          ))}
+        </p>
+      )}
       {msg && <p className={'mt-3 rounded-lg px-3 py-2 text-sm font-medium ' + (msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800')}>{msg.text}</p>}
     </Card>
   );
 }
 
-function Badge({ color, children }: { color: 'emerald' | 'rose' | 'slate'; children: React.ReactNode }) {
+export function Badge({ color, children }: { color: 'emerald' | 'rose' | 'slate'; children: React.ReactNode }) {
   const c = { emerald: 'bg-emerald-100 text-emerald-800', rose: 'bg-rose-100 text-rose-700', slate: 'bg-slate-100 text-slate-600' }[color];
   return <span className={'shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ' + c}>{children}</span>;
 }

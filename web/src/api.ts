@@ -4,10 +4,11 @@ import { createClient } from '@supabase/supabase-js';
 
 export type Week = { id: number; topic: string; title: string; opens_at: string };
 export type Problem = { id: string; week_id: number; nr: number; source: string; text: string; opts: string[]; figure: string | null };
-export type Attempt = { problem_id: string; letter: string; correct: boolean; points: number; created_at: string };
+export type Attempt = { problem_id: string; letter: string; correct: boolean; points: number; created_at: string; by?: string | null };
 export type SubmitResult = { correct: boolean; points: number; wrong_left: number };
-export type ScoreRow = { name: string; points: number; rank: number; pos: number; me: boolean; series: { t: string; p: number }[] };
-export type Scoreboard = { participants: number; rows: ScoreRow[] };
+export type ScoreRow = { name: string; points: number; rank: number; pos: number; me: boolean; members?: number; series: { t: string; p: number }[] };
+// frozen: de sidste minutter før slut (og efter, indtil resultatet vises). hidden: rækkerne er skjult for den, der spørger.
+export type Scoreboard = { participants: number; rows: ScoreRow[]; frozen?: boolean; hidden?: boolean };
 export type AdminCell = { letters: string; points: number; solved: boolean };
 export type AdminUser = {
   email: string; name: string | null; joined: string; last_login: string | null;
@@ -15,6 +16,20 @@ export type AdminUser = {
 };
 export type AdminProgress = { problems: { id: string; nr: number; source: string; answer: string }[]; users: AdminUser[] };
 export type User = { id: string; email: string };
+
+// Konkurrence (hold). Et svar fra ét medlem gælder for hele holdet.
+export type Contest = { id: number; title: string; opens_at: string; closes_at: string | null; freeze_minutes: number; revealed: boolean };
+export type ContestProblem = { id: string; contest_id: number; nr: number; topic: string; source: string; text: string; opts: string[]; figure: string | null };
+export type TeamInfo = { id: number; name: string; members: string[]; mine: boolean };
+export type MyTeam = { id: number; name: string; members: { name: string; me: boolean }[]; attempts: Attempt[] };
+export type AdminTeam = {
+  id: number; name: string; members: { name: string | null; email: string }[];
+  points: number; last_activity: string | null; cells: Record<string, AdminCell>;
+};
+export type AdminContest = {
+  problems: { id: string; nr: number; topic: string; source: string; answer: string }[];
+  teams: AdminTeam[]; unassigned: { name: string; email: string }[];
+};
 
 export interface Api {
   mock: boolean;
@@ -32,6 +47,16 @@ export interface Api {
   scoreboard(week: number | null): Promise<Scoreboard>;
   isAdmin(): Promise<boolean>;
   adminProgress(week: number): Promise<AdminProgress>;
+  contests(): Promise<Contest[]>;
+  contestProblems(contest: number): Promise<ContestProblem[]>; // tom før opens_at
+  teams(contest: number): Promise<TeamInfo[]>;
+  myTeam(contest: number): Promise<MyTeam | null>;
+  createTeam(contest: number, name: string): Promise<void>;
+  joinTeam(team: number): Promise<void>;
+  contestSubmit(problem: string, letter: string): Promise<SubmitResult>;
+  teamScoreboard(contest: number): Promise<Scoreboard>;
+  revealContest(contest: number, revealed: boolean): Promise<void>;
+  adminContest(contest: number): Promise<AdminContest>;
 }
 
 function fail(error: { message: string; code?: string } | null): void {
@@ -107,6 +132,53 @@ export function supabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('admin_progress', { p_week: week });
       fail(error);
       return data as AdminProgress;
+    },
+    async contests() {
+      const { data, error } = await sb.from('contests').select('*').order('id');
+      fail(error);
+      return data ?? [];
+    },
+    async contestProblems(contest) {
+      const { data, error } = await sb.from('contest_problems').select('*').eq('contest_id', contest).order('nr');
+      fail(error);
+      return data ?? [];
+    },
+    async teams(contest) {
+      const { data, error } = await sb.rpc('contest_teams', { p_contest: contest });
+      fail(error);
+      return (data as TeamInfo[]) ?? [];
+    },
+    async myTeam(contest) {
+      const { data, error } = await sb.rpc('my_team', { p_contest: contest });
+      fail(error);
+      return (data as MyTeam) ?? null;
+    },
+    async createTeam(contest, name) {
+      const { error } = await sb.rpc('create_team', { p_contest: contest, p_name: name });
+      fail(error);
+    },
+    async joinTeam(team) {
+      const { error } = await sb.rpc('join_team', { p_team: team });
+      fail(error);
+    },
+    async contestSubmit(problem, letter) {
+      const { data, error } = await sb.rpc('contest_submit', { p_problem: problem, p_letter: letter });
+      fail(error);
+      return data as SubmitResult;
+    },
+    async teamScoreboard(contest) {
+      const { data, error } = await sb.rpc('team_scoreboard', { p_contest: contest });
+      fail(error);
+      return (data as Scoreboard) ?? { participants: 0, rows: [] };
+    },
+    async revealContest(contest, revealed) {
+      const { error } = await sb.rpc('reveal_contest', { p_contest: contest, p_revealed: revealed });
+      fail(error);
+    },
+    async adminContest(contest) {
+      const { data, error } = await sb.rpc('admin_contest', { p_contest: contest });
+      fail(error);
+      return data as AdminContest;
     },
   };
 }
