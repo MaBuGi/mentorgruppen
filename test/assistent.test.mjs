@@ -113,6 +113,17 @@ await db.exec(`drop function net.http_post(text, jsonb, jsonb); create function 
   returns bigint language plpgsql as $$ begin raise exception 'nede'; end $$;`);
 await submit('eva', 'stub/r2-t');
 ok('triggeren sender notifikationen med pg_net; en fejl i pg_net stopper aldrig en indsendelse');
+await fails('ida', `select staff_unsubscribe('ida@example.dk')`, [], /permission denied/);
+const unsub = await db.transaction(async (tx) => {
+  await tx.exec(`set local role service_role`);
+  return (await tx.query(`select staff_unsubscribe('  IDA@example.dk') as r`)).rows[0].r;
+});
+assert.equal(unsub, true);
+assert.equal((await one('ida', `select my_staff() as r`)).notify, false);
+assert.deepEqual((await db.query(`select r2_notification($1) as r`, [s5])).rows[0].r.messages.map((m) => m.to), [mail('admin')]);
+await as('ida', `select staff_set_notify(true)`);
+assert.equal((await one('ida', `select my_staff() as r`)).notify, true);
+ok('assistenten kan afmelde mails med linket i mailen (kun via Edge Function) og tilmelde sig igen');
 await as('admin', `select admin_remove_staff('bo@example.dk')`);
 assert.equal(await one('bo', `select is_admin() as r`), false);
 ok('admin kan fjerne en assistent');

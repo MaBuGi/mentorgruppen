@@ -963,6 +963,15 @@ grant execute on function public.my_staff(), public.is_owner(), public.admin_sta
   public.admin_set_staff(text, text, text[], boolean), public.admin_remove_staff(text), public.staff_set_notify(boolean)
   to authenticated;
 
+-- Afmeld mails med ét klik fra mailen (uden login). Kaldes kun af Edge Function 'notify' med service-nøglen, efter den
+-- har tjekket linkets signatur. Kan slås til igen under Admin → Runde 2.
+create or replace function public.staff_unsubscribe(p_email text) returns boolean
+language sql volatile security definer set search_path = public as $$
+  update public.admins set notify = false where lower(email) = lower(btrim(p_email)) returning true;
+$$;
+revoke all on function public.staff_unsubscribe(text) from public, anon, authenticated;
+grant execute on function public.staff_unsubscribe(text) to service_role;
+
 -- ------------------------------------------------------------------ notifikation ved ny løsning
 -- Ved hver ny indsendelse bygger r2_notification() én mail pr. modtager (assistenter, og admins der har slået det til,
 -- hvis emnet passer) med hvor mange løsninger modtageren nu har til rettelse. Triggeren sender den med pg_net til
@@ -1000,7 +1009,7 @@ language sql stable security definer set search_path = public as $$
     select json_agg(json_build_object(
       'to', per.email,
       'subject', format('Ny løsning: %s %s fra %s', initcap(s.topic), s.nr, coalesce(s.display_name, 'en elev')),
-      'text', format(E'%s har indsendt en løsning til %s · opgave %s (%s), %s %s.\n%s\nDu har nu %s %s at rette: %s.\n\nRet den her: https://mabugi.github.io/traeningsgym/#admin/r2/%s\n\n(Du får denne mail, fordi du er %s i Mentorgruppen. Mails kan slås fra under Admin → Runde 2.)',
+      'text', format(E'%s har indsendt en løsning til %s · opgave %s (%s), %s %s.\n%s\nDu har nu %s %s at rette: %s.\n\nRet den her: https://mabugi.github.io/traeningsgym/#admin/r2/%s\n\n(Du får denne mail, fordi du er %s i Mentorgruppen. Du kan altid slå mails fra under Admin → Runde 2 eller med linket herunder.)',
         coalesce(s.display_name, 'En elev'), initcap(s.topic), s.nr, s.source,
         cardinality(s.images), case when cardinality(s.images) = 1 then 'side' else 'sider' end,
         case when s.note is null then '' else E'\nKommentar: "' || s.note || E'"\n' end,

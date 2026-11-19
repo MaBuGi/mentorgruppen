@@ -139,6 +139,8 @@ Pladsforbrug i SQL: `select count(*), pg_size_pretty(sum((metadata->>'size')::bi
 
 ## Assistenter, mails om nye løsninger og LaTeX-knappen
 
+> **Udrulles først 24. november 2026**, samlet med resten (Runde 2, tema, navn). Indtil da: intet i Supabase, intet push.
+
 **Roller.** `admins` har nu en rolle: *admin* (alt) eller *assistent* (admin-adgang: ser alt og retter, men kan ikke ændre holdet).
 Admins styrer holdet under **Admin → Hold**: e-mail (den, personen logger ind med), rolle, hvilke Runde 2-emner personen retter
 (eller alle) og om der skal sendes mail ved nye løsninger. Assistenter lander på Admin → Runde 2 med deres egne emner valgt:
@@ -148,7 +150,14 @@ slå skrivebordsnotifikationer til (virker, mens siden er åben).
 
 **Mail ved hver ny løsning.** En trigger på `r2_submissions` bygger mailene i databasen (`r2_notification()`: modtagere efter
 emne, antal ventende og et link `…/#admin/r2/<id>`) og sender dem med `pg_net` til Edge Function `notify`, der sender via SMTP.
-Mangler noget af opsætningen, sendes der intet, og indsendelser virker som før. Opsætning (én gang):
+Mangler noget af opsætningen, sendes der intet, og indsendelser virker som før.
+
+Afmelding: hver mail har et afmeldingslink (og List-Unsubscribe-headere, så Gmail viser en "Afmeld"-knap). Linket er signeret
+med `NOTIFY_SECRET`, virker uden login og slår kun mails fra for modtageren selv (`staff_unsubscribe`, kun for service-nøglen).
+Inde på siden kan alle (admins og assistenter) slå mails til/fra med afkrydsningsfeltet øverst i Admin → Runde 2, og en admin
+kan ændre det for andre under Admin → Hold.
+
+Opsætning (én gang):
 1. Database → Extensions: slå **pg_net** til (før `schema.sql` køres; ellers kør `schema.sql` igen bagefter).
 2. Lav en lang tilfældig hemmelighed, fx `openssl rand -hex 32`.
 3. `supabase functions deploy notify --no-verify-jwt` og
