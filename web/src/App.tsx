@@ -4,12 +4,14 @@ import Login from './Login';
 import NameSetup from './NameSetup';
 import Problems from './Problems';
 import Admin from './Admin';
-import Konkurrence from './Konkurrence';
+import Runde2 from './Runde2';
+import Emblem, { MentorTitle } from './Emblem';
 
-type Tab = 'opgaver' | 'konkurrence' | 'admin';
+// Konkurrence-fanen er lukket (holdkonkurrencen var 15/11); resultatet kan stadig ses under Admin → Konkurrence.
+type Tab = 'opgaver' | 'runde2' | 'admin';
 const tabFromHash = (): Tab => {
   const h = location.hash.replace('#', '');
-  return h === 'admin' || h === 'konkurrence' ? h : 'opgaver';
+  return h === 'admin' || h === 'runde2' ? h : 'opgaver';
 };
 
 export default function App() {
@@ -20,6 +22,8 @@ export default function App() {
   const [admin, setAdmin] = useState(false);
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [tab, setTab] = useState<Tab>(tabFromHash());
+  const [unseen, setUnseen] = useState(0); // Runde 2: ny feedback, eleven ikke har set
+  const [pending, setPending] = useState(0); // Runde 2: løsninger, der venter på feedback (kun admins)
 
   useEffect(() => {
     makeApi().then(setApi).catch((e) => setError(String(e.message ?? e)));
@@ -42,6 +46,8 @@ export default function App() {
       setName(n);
       setAdmin(a);
       setWeeks(w);
+      api.r2Mine().then((s) => setUnseen(s.filter((x) => x.reviewed_at && !x.seen_at).length)).catch(() => {});
+      if (a) api.adminR2().then((d) => setPending(d.submissions.filter((x) => !x.reviewed_at).length)).catch(() => {});
     } catch (e) {
       setError((e as Error).message);
     }
@@ -61,21 +67,21 @@ export default function App() {
       nav={
         <>
           <NavButton active={shown === 'opgaver'} onClick={() => go('opgaver')}>Opgaver</NavButton>
-          <NavButton active={shown === 'konkurrence'} onClick={() => go('konkurrence')}>Konkurrence</NavButton>
-          {admin && <NavButton active={shown === 'admin'} onClick={() => go('admin')}>Admin</NavButton>}
+          <NavButton active={shown === 'runde2'} onClick={() => go('runde2')} badge={unseen}>Runde 2</NavButton>
+          {admin && <NavButton active={shown === 'admin'} onClick={() => go('admin')} badge={pending}>Admin</NavButton>}
         </>
       }
       right={
         <div className="flex items-center gap-3 text-sm">
           <span className="hidden font-medium sm:inline">{name}</span>
-          <button className="rounded-md px-2 py-1 text-white/80 hover:bg-white/10 hover:text-white" onClick={() => api.signOut()}>Log ud</button>
+          <button className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-100 hover:text-fg" onClick={() => api.signOut()}>Log ud</button>
         </div>
       }
       mock={api.mock}
     >
       {shown === 'opgaver' && <Problems api={api} weeks={weeks} />}
-      {shown === 'konkurrence' && <Konkurrence api={api} />}
-      {shown === 'admin' && <Admin api={api} weeks={weeks} />}
+      {shown === 'runde2' && <Runde2 api={api} onUnseen={setUnseen} />}
+      {shown === 'admin' && <Admin api={api} weeks={weeks} onPending={setPending} />}
     </Shell>
   );
 }
@@ -83,13 +89,13 @@ export default function App() {
 function Shell({ children, nav, right, mock }: { children: React.ReactNode; nav?: React.ReactNode; right?: React.ReactNode; mock?: boolean }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="bg-tc text-white shadow">
+      <header className="border-b border-slate-200 bg-night text-fg shadow">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <a href="#opgaver" className="flex items-center gap-3">
-            <img src="./logo.jpg" alt="TalentCamp" className="h-10 w-10 rounded-full bg-white object-cover object-top p-0.5" />
+            <Emblem className="h-11 w-11" />
             <div className="leading-tight">
-              <div className="text-lg font-bold tracking-tight">Træningsgym</div>
-              <div className="text-xs text-white/70">TalentCamp · Mentorgruppen</div>
+              <MentorTitle color="text-tc" className="text-lg" />
+              <div className="text-[11px] text-slate-500">TalentCamp</div>
             </div>
           </a>
           <nav className="order-3 flex w-full gap-1 sm:order-none sm:w-auto">{nav}</nav>
@@ -99,17 +105,18 @@ function Shell({ children, nav, right, mock }: { children: React.ReactNode; nav?
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
       <footer className="py-6 text-center text-xs text-slate-500">
-        Opgaverne er fra Abelkonkurrencens første runde, oversat til dansk. · <a className="underline" href="https://talentcamp.dk" target="_blank" rel="noreferrer">talentcamp.dk</a>
+        Opgaverne er fra Abelkonkurrencen (første og anden runde samt finalen), oversat til dansk. · <a className="underline" href="https://talentcamp.dk" target="_blank" rel="noreferrer">talentcamp.dk</a>
       </footer>
     </div>
   );
 }
 
-function NavButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function NavButton({ active, onClick, children, badge }: { active: boolean; onClick: () => void; children: React.ReactNode; badge?: number }) {
   return (
     <button onClick={onClick}
-      className={'rounded-md px-3 py-1.5 text-sm font-medium transition ' + (active ? 'bg-white text-tc' : 'text-white/85 hover:bg-white/10')}>
+      className={'relative rounded-md px-3 py-1.5 text-sm font-medium transition ' + (active ? 'bg-tc text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-fg')}>
       {children}
+      {!!badge && <span className="ml-1.5 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{badge}</span>}
     </button>
   );
 }

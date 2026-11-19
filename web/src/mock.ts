@@ -6,11 +6,16 @@ import shim from '../../test/auth_shim.sql?raw';
 import schema from '../../supabase/schema.sql?raw';
 import seed from '../../supabase/seed.sql?raw';
 import konkStub from '../../test/konkurrence_stub.sql?raw';
+import r2Stub from '../../test/runde2_stub.sql?raw';
 import type { Api, User } from './api';
 
 // Konkurrencen: supabase/seed_konkurrence.sql, hvis den findes (gitignored), ellers en lille stub fra test/.
 const konkReal = import.meta.glob('../../supabase/seed_konkurrence.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const konkSeed = Object.values(konkReal)[0] ?? konkStub;
+// Runde 2: supabase/seed_runde2.sql, hvis den findes (gitignored), ellers stubben.
+const r2Real = import.meta.glob('../../supabase/seed_runde2.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const r2Seed = Object.values(r2Real)[0] ?? r2Stub;
+const R2_KEY = 'traeningsgym-mock-r2';
 
 const KEY = 'traeningsgym-mock-user';
 const KONK_KEY = 'traeningsgym-mock-konk';
@@ -33,12 +38,26 @@ export async function mockApi(): Promise<Api> {
   // tiderne i konsollen: mockDb.exec("update contests set opens_at = now() + interval '1 minute'")).
   const konkHash = String(hash(konkSeed));
   if (fresh || !(await db.query(`select 1 from pg_tables where tablename = 'contests'`)).rows.length || localStorage.getItem(KONK_KEY) !== konkHash) {
+    await db.exec(shim);
     await db.exec(schema);
     await db.exec(`delete from teams`);
     await db.exec(konkSeed);
     await db.exec(`update contests set opens_at = now() - interval '20 minutes', closes_at = now() + interval '40 minutes', revealed = false`);
     await demoTeams(db);
     localStorage.setItem(KONK_KEY, konkHash);
+  }
+
+  // Runde 2 (også i en mock-database fra før Runde 2 fandtes): Storage-efterligningen, opgaverne og et par demo-
+  // indsendelser med tegnede billeder. Billederne ligger som data-URL'er i mock_blobs (kun i mocken).
+  const r2Hash = String(hash(shim + schema + r2Seed));
+  if (localStorage.getItem(R2_KEY) !== r2Hash) {
+    await db.exec(shim);
+    await db.exec(schema);
+    await db.exec(`create table if not exists public.mock_blobs (name text primary key, data text not null)`);
+    await db.exec(r2Seed);
+    await db.exec(`update r2_problems set opens_at = least(opens_at, now() - interval '1 hour')`);
+    if (!(await db.query(`select 1 from r2_submissions limit 1`)).rows.length) await demoR2(db);
+    localStorage.setItem(R2_KEY, r2Hash);
   }
 
   (window as unknown as { mockDb: PGlite }).mockDb = db; // til fejlsøgning i konsollen
@@ -106,7 +125,43 @@ export async function mockApi(): Promise<Api> {
     teamScoreboard: (contest) => one(`select team_scoreboard($1) as r`, [contest]),
     async revealContest(contest, revealed) { await q(`select reveal_contest($1, $2)`, [contest, revealed]); },
     adminContest: (contest) => one(`select admin_contest($1) as r`, [contest]),
+    r2Problems: () => q(`select * from r2_problems order by topic, nr`),
+    r2Mine: () => q(`select * from r2_submissions order by created_at`),
+    async r2Submit(problem, images, note) {
+      const paths: string[] = [];
+      try {
+        for (const img of images) {
+          const path = `${user!.id}/${crypto.randomUUID()}.jpg`;
+          await q(`insert into storage.objects (bucket_id, name, owner_id, metadata) values ('runde2', $1, auth.uid()::text, $2)`,
+            [path, JSON.stringify({ size: img.size, mimetype: img.type })]);
+          await db.query(`insert into mock_blobs (name, data) values ($1, $2)`, [path, await dataUrl(img)]);
+          paths.push(path);
+        }
+        await q(`select r2_submit($1, $2, $3)`, [problem, paths, note]);
+      } catch (e) {
+        await removeFiles(paths);
+        throw e;
+      }
+    },
+    async r2Withdraw(id) { await removeFiles(await one<string[]>(`select r2_withdraw($1) as r`, [id])); },
+    async r2Seen(problem) { await q(`select r2_seen($1)`, [problem]); },
+    async imageUrls(paths) {
+      const visible = (await q<{ name: string }>(`select name from storage.objects where bucket_id = 'runde2' and name = any($1)`, [paths])).map((r) => r.name);
+      const rows = (await db.query<{ name: string; data: string }>(`select name, data from mock_blobs where name = any($1)`, [visible])).rows;
+      return Object.fromEntries(rows.map((r) => [r.name, r.data]));
+    },
+    adminR2: () => one(`select admin_r2() as r`),
+    adminR2Storage: () => one(`select admin_r2_storage() as r`),
+    async adminR2Feedback(id, verdict, feedback) { await q(`select admin_r2_feedback($1, $2, $3)`, [id, verdict, feedback]); },
+    async adminR2Delete(id) { await removeFiles(await one<string[]>(`select admin_r2_delete($1) as r`, [id])); },
   };
+
+  // Som Storage-API'et: sletningen går gennem RLS (som den indloggede bruger).
+  async function removeFiles(paths: string[] | undefined) {
+    if (!paths?.length) return;
+    const gone = (await q<{ name: string }>(`delete from storage.objects where bucket_id = 'runde2' and name = any($1) returning name`, [paths])).map((r) => r.name);
+    await db.query(`delete from mock_blobs where name = any($1)`, [gone]);
+  }
 }
 
 function hash(s: string) {
@@ -169,6 +224,59 @@ async function demoData(db: PGlite) {
           [id, p.id, letter, right, pts, new Date(Math.min(t, Date.now() - 60e3)).toISOString()]);
         if (right) break;
       }
+    }
+  }
+}
+
+function dataUrl(b: Blob): Promise<string> {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result as string);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(b);
+  });
+}
+
+// En "håndskrevet" side på ternet papir, så admin-visningen har noget at vise i mocken.
+function demoPage(lines: string[], seedN: number): string {
+  const c = document.createElement('canvas');
+  c.width = 900; c.height = 1200;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = '#d6e2f0'; g.lineWidth = 1;
+  for (let x = 0; x < c.width; x += 30) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); }
+  for (let y = 0; y < c.height; y += 30) { g.beginPath(); g.moveTo(0, y); g.lineTo(c.width, y); g.stroke(); }
+  g.fillStyle = '#1d3a8a'; g.font = 'italic 30px "Comic Sans MS", "Segoe Print", cursive';
+  lines.forEach((l, i) => { g.save(); g.translate(60, 110 + i * 75); g.rotate(((seedN * (i + 3)) % 7 - 3) / 400); g.fillText(l, 0, 0); g.restore(); });
+  return c.toDataURL('image/jpeg', 0.8);
+}
+
+// Tre demoelever har indsendt løsninger til de første opgaver; én af dem har fået feedback.
+async function demoR2(db: PGlite) {
+  const people = (await db.query<{ user_id: string }>(
+    `select pr.user_id from profiles pr join auth.users au on au.id = pr.user_id where au.email like '%@example.dk' order by au.created_at limit 3`)).rows;
+  const probs = (await db.query<{ id: string; source: string }>(`select id, source from r2_problems where nr = 1 order by topic`)).rows;
+  let k = 0;
+  for (const [i, p] of people.entries()) {
+    for (const pr of probs.slice(0, 2 + i)) {
+      k++;
+      const pages = 1 + (k % 2);
+      const names: string[] = [];
+      for (let s = 0; s < pages; s++) {
+        const name = `${p.user_id}/${crypto.randomUUID()}.jpg`;
+        const data = demoPage([`${pr.source}`, s ? 'Side 2: afslutning' : 'Løsning:', 'Antag at ...', 'Så følger det at ...', s ? 'Dermed er påstanden vist.  \u25a1' : '(fortsættes)'], k + s);
+        await db.query(`insert into storage.objects (bucket_id, name, owner_id, metadata) values ('runde2', $1, $2, $3)`,
+          [name, p.user_id, JSON.stringify({ size: Math.round(data.length * 0.75) })]);
+        await db.query(`insert into mock_blobs (name, data) values ($1, $2)`, [name, data]);
+        names.push(name);
+      }
+      const when = new Date(Date.now() - (30 - k) * 3600e3).toISOString();
+      const reviewed = k === 1;
+      await db.query(`insert into r2_submissions (user_id, problem_id, images, note, created_at, verdict, feedback, reviewed_by, reviewed_at)
+                      values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [p.user_id, pr.id, names, k % 3 === 0 ? 'Jeg er ikke sikker på sidste skridt.' : null, when,
+         reviewed ? 'delvis' : null, reviewed ? 'Fin idé! Men du mangler at vise tilfældet $n$ lige.' : null,
+         reviewed ? 'Træner' : null, reviewed ? new Date(Date.now() - 3600e3).toISOString() : null]);
     }
   }
 }

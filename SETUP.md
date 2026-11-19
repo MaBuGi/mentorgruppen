@@ -112,3 +112,27 @@ Tider rettes i Table Editor → `contests` (`opens_at`, `closes_at`, `freeze_min
 - **Ret en opgave.** Ret i `content/<emne>.js`, kør `python3 tools/build_weeks.py`, og kør `seed.sql` igen.
 - **Nye uger.** Tilføj en linje i `WEEKS`. For et nyt emne skal der også oprettes en `content/<emne>.js`. Kør derefter build og seed.
 - **En elev vil skifte navn eller slettes.** Brug Table Editor → `profiles`, eller Authentication → Users → Delete.
+
+## Runde 2 (løsninger som billeder + feedback)
+
+Fanen **Runde 2** erstatter Konkurrence-fanen (holdkonkurrencens resultat ligger stadig under Admin → Konkurrence (arkiv)).
+20 åbne opgaver fra Abel 2. runde og finale, fem pr. emne (Algebra, Kombinatorik, Talteori, Geometri). Eleven uploader billeder
+af sin håndskrevne løsning (1–6 sider); en admin giver en vurdering (Løst / Delvist løst / Ikke løst endnu) og skriftlig feedback
+under Admin → Runde 2. Eleven ser feedbacken med et rødt badge og kan indsende en ny version.
+
+Lager: billederne ligger i den **private** Supabase Storage-bucket `runde2` (aldrig i databasen og aldrig i GitHub-repoet, som er
+offentligt). Browseren skalerer hver side ned til højst 1800 px JPEG (≈ 0,2–0,5 MB) før upload; bucketten afviser filer over 3 MB
+og andet end billeder, og hver elev kan højst have 100 filer. Gratisplanens 1 GB rækker til ≈ 3000 sider. Admin → Runde 2 viser
+forbruget. Admins ser billederne via signerede links, der gemmes i 50 min. i browseren (sparer båndbredde).
+
+```
+tools/build_runde2.py      vælger opgaverne (PICK) fra ../Runde2/data og skriver supabase/seed_runde2.sql (svar + idé, gitignored)
+test/runde2.test.mjs       tests af adgang, upload-regler, indsendelse og feedback:  cd test && node runde2.test.mjs
+test/runde2_stub.sql       testopgaver, bruges af testen og af dev:mock, hvis seed_runde2.sql mangler
+```
+
+Udrulning (rækkefølgen er vigtig):
+1. SQL Editor: kør `supabase/schema.sql` (opretter også bucketten og Storage-reglerne) og derefter `supabase/seed_runde2.sql`.
+2. Push til `main`.
+
+Pladsforbrug i SQL: `select count(*), pg_size_pretty(sum((metadata->>'size')::bigint)) from storage.objects where bucket_id = 'runde2';`

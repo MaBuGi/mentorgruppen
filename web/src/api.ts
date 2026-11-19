@@ -31,6 +31,19 @@ export type AdminContest = {
   teams: AdminTeam[]; unassigned: { name: string; email: string }[];
 };
 
+// Runde 2: åbne opgaver; løsningen indsendes som billeder (Storage-bucket 'runde2'), og en admin giver feedback.
+export type Topic = 'algebra' | 'kombinatorik' | 'talteori' | 'geometri';
+export type Verdict = 'loest' | 'delvis' | 'ikke';
+export type R2Problem = { id: string; topic: Topic; nr: number; source: string; text: string; figure: string | null; opens_at: string };
+export type R2Submission = {
+  id: number; problem_id: string; images: string[]; note: string | null; created_at: string;
+  verdict: Verdict | null; feedback: string | null; reviewed_by: string | null; reviewed_at: string | null; seen_at: string | null;
+};
+export type AdminR2Submission = R2Submission & { user_id: string; name: string | null; email: string };
+export type AdminR2Problem = Omit<R2Problem, 'opens_at'> & { answer: string | null; idea: string | null };
+export type AdminR2 = { problems: AdminR2Problem[]; submissions: AdminR2Submission[] };
+export type StorageUse = { files: number; bytes: number };
+
 export interface Api {
   mock: boolean;
   currentUser(): Promise<User | null>;
@@ -57,6 +70,16 @@ export interface Api {
   teamScoreboard(contest: number): Promise<Scoreboard>;
   revealContest(contest: number, revealed: boolean): Promise<void>;
   adminContest(contest: number): Promise<AdminContest>;
+  r2Problems(): Promise<R2Problem[]>;
+  r2Mine(): Promise<R2Submission[]>; // egne indsendelser, ældste først
+  r2Submit(problem: string, images: Blob[], note: string): Promise<void>; // uploader billederne (JPEG) og indsender
+  r2Withdraw(id: number): Promise<void>;
+  r2Seen(problem: string): Promise<void>;
+  imageUrls(paths: string[]): Promise<Record<string, string>>; // midlertidige links til billederne
+  adminR2(): Promise<AdminR2>;
+  adminR2Storage(): Promise<StorageUse>;
+  adminR2Feedback(id: number, verdict: Verdict, feedback: string): Promise<void>;
+  adminR2Delete(id: number): Promise<void>;
 }
 
 function fail(error: { message: string; code?: string } | null): void {
@@ -67,6 +90,8 @@ function fail(error: { message: string; code?: string } | null): void {
 
 export function supabaseApi(url: string, key: string): Api {
   const sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  const bucket = () => sb.storage.from('runde2');
+  const signed = new Map<string, { url: string; until: number }>();
   const toUser = (u: { id: string; email?: string } | null | undefined): User | null => (u ? { id: u.id, email: u.email ?? '' } : null);
   return {
     mock: false,
@@ -179,6 +204,74 @@ export function supabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('admin_contest', { p_contest: contest });
       fail(error);
       return data as AdminContest;
+    },
+    async r2Problems() {
+      const { data, error } = await sb.from('r2_problems').select('*').order('topic').order('nr');
+      fail(error);
+      return data ?? [];
+    },
+    async r2Mine() {
+      const { data, error } = await sb.from('r2_submissions').select('*').order('created_at');
+      fail(error);
+      return data ?? [];
+    },
+    async r2Submit(problem, images, note) {
+      const { data: s } = await sb.auth.getSession();
+      const uid = s.session?.user.id;
+      if (!uid) throw new Error('Du er ikke logget ind.');
+      const paths: string[] = [];
+      try {
+        for (const img of images) {
+          const path = `${uid}/${crypto.randomUUID()}.jpg`;
+          const { error } = await bucket().upload(path, img, { contentType: 'image/jpeg', upsert: false });
+          if (error) throw new Error(`Upload fejlede: ${error.message}`);
+          paths.push(path);
+        }
+        const { error } = await sb.rpc('r2_submit', { p_problem: problem, p_images: paths, p_note: note });
+        fail(error);
+      } catch (e) {
+        if (paths.length) await bucket().remove(paths); // ingen forældreløse filer
+        throw e;
+      }
+    },
+    async r2Withdraw(id) {
+      const { data, error } = await sb.rpc('r2_withdraw', { p_id: id });
+      fail(error);
+      if ((data as string[])?.length) await bucket().remove(data as string[]);
+    },
+    async r2Seen(problem) {
+      const { error } = await sb.rpc('r2_seen', { p_problem: problem });
+      fail(error);
+    },
+    async imageUrls(paths) {
+      // Signerede links gemmes i 50 min., så browseren kan genbruge billedet fra sin cache (sparer båndbredde).
+      const now = Date.now();
+      const missing = paths.filter((p) => !(signed.get(p)?.until! > now));
+      if (missing.length) {
+        const { data, error } = await bucket().createSignedUrls(missing, 3600);
+        if (error) throw new Error(error.message);
+        for (const d of data ?? []) if (d.signedUrl && d.path) signed.set(d.path, { url: d.signedUrl, until: now + 50 * 60e3 });
+      }
+      return Object.fromEntries(paths.filter((p) => signed.has(p)).map((p) => [p, signed.get(p)!.url]));
+    },
+    async adminR2() {
+      const { data, error } = await sb.rpc('admin_r2');
+      fail(error);
+      return data as AdminR2;
+    },
+    async adminR2Storage() {
+      const { data, error } = await sb.rpc('admin_r2_storage');
+      fail(error);
+      return data as StorageUse;
+    },
+    async adminR2Feedback(id, verdict, feedback) {
+      const { error } = await sb.rpc('admin_r2_feedback', { p_id: id, p_verdict: verdict, p_feedback: feedback });
+      fail(error);
+    },
+    async adminR2Delete(id) {
+      const { data, error } = await sb.rpc('admin_r2_delete', { p_id: id });
+      fail(error);
+      if ((data as string[])?.length) await bucket().remove(data as string[]);
     },
   };
 }

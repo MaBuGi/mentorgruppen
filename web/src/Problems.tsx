@@ -204,7 +204,7 @@ export function ProblemCard({ problem, attempts, submit, onAttempt, onStale, rea
 
       <div className="flex flex-col gap-4 sm:flex-row">
         <MathHtml html={problem.text} className="flex-1 leading-relaxed" />
-        {problem.figure && <img src={problem.figure.startsWith('data:') ? problem.figure : `./fig/${problem.figure}`} alt="Figur" className="mx-auto max-h-48 self-start sm:max-w-[42%]" loading="lazy" />}
+        {problem.figure && <img src={problem.figure.startsWith('data:') ? problem.figure : `./fig/${problem.figure}`} alt="Figur" className="figure mx-auto max-h-48 self-start sm:max-w-[42%]" loading="lazy" />}
       </div>
 
       <div className="mt-4 grid gap-2">

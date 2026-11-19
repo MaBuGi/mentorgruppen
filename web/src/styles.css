@@ -1,20 +1,100 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
 
+/* Tokyo Night (night). Komponenterne bruger Tailwinds almindelige farvenavne (white, slate, emerald …);
+   her bliver de omdefineret til Tokyo Night-paletten, så hele siden skifter tema ét sted.
+   "white" er kortenes baggrund, og slate-skalaen er vendt om: 50–200 er mørke flader, 500–900 er lys tekst. */
 @theme {
-  --color-tc: #004b5e;
-  --color-tc-light: #e6f0f3;
-  --color-tc-dark: #00313d;
-  --color-gold: #e0a526;
-  --color-silver: #9aa6ad;
-  --color-bronze: #b8743c;
+  --color-night: #16161e;     /* topbjælke */
+  --color-fg: #c0caf5;
+  --color-white: #24283b;     /* kort, knapper, inputfelter */
+  --color-black: #16161e;
+
+  --color-slate-50: #1f2335;
+  --color-slate-100: #292e42;
+  --color-slate-200: #3b4261;
+  --color-slate-300: #414868;
+  --color-slate-400: #565f89;
+  --color-slate-500: #737aa2;
+  --color-slate-600: #9aa5ce;
+  --color-slate-700: #a9b1d6;
+  --color-slate-800: #c0caf5;
+  --color-slate-900: #c0caf5;
+  --color-slate-950: #e0e6ff;
+
+  --color-tc: #7aa2f7;        /* blå accent; tekst på den er mørk (text-white = #24283b) */
+  --color-tc-dark: #9abdf5;   /* hover: lysere i mørkt tema */
+  --color-tc-light: #283457;  /* markeret */
+
+  --color-emerald-50: color-mix(in srgb, #9ece6a 12%, #24283b);
+  --color-emerald-100: color-mix(in srgb, #9ece6a 22%, #24283b);
+  --color-emerald-200: color-mix(in srgb, #9ece6a 38%, #24283b);
+  --color-emerald-400: color-mix(in srgb, #9ece6a 68%, #24283b);
+  --color-emerald-500: #9ece6a;
+  --color-emerald-600: #9ece6a;
+  --color-emerald-700: #9ece6a;
+  --color-emerald-800: #b9e08f;
+  --color-emerald-900: #d6f0b8;
+
+  --color-rose-50: color-mix(in srgb, #f7768e 12%, #24283b);
+  --color-rose-100: color-mix(in srgb, #f7768e 22%, #24283b);
+  --color-rose-200: color-mix(in srgb, #f7768e 38%, #24283b);
+  --color-rose-300: color-mix(in srgb, #f7768e 60%, #24283b);
+  --color-rose-400: #f7768e;
+  --color-rose-500: #f7768e;
+  --color-rose-700: #f7768e;
+  --color-rose-800: #ffa3b4;
+
+  --color-red-50: color-mix(in srgb, #f7768e 12%, #24283b);
+  --color-red-700: #f7768e;
+
+  --color-amber-50: color-mix(in srgb, #e0af68 12%, #24283b);
+  --color-amber-100: color-mix(in srgb, #e0af68 22%, #24283b);
+  --color-amber-200: #e0af68;
+  --color-amber-400: #e0af68;
+  --color-amber-800: #e0af68;
+  --color-amber-900: #f0cb8f;
+  --color-amber-950: #1a1b26;
+
+  --color-violet-100: color-mix(in srgb, #bb9af7 22%, #24283b);
+  --color-violet-800: #bb9af7;
+
+  --color-gold: #e0af68;
+  --color-silver: #a9b1d6;
+  --color-bronze: #ff9e64;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
+:root { color-scheme: dark; }
+
 body {
-  background: #f4f7f8;
-  color: #1c2a30;
+  background: #1a1b26;
+  color: #c0caf5;
 }
+
+::selection { background: #283457; color: #c0caf5; }
 
 .prose-math .katex { font-size: 1.05em; }
 .prose-math img { max-width: 100%; }
+/* Figurerne er sort streg på hvidt/gennemsigtigt: læg dem på en lys flade. */
+img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; padding: 0.35rem; }
+
+/* TalentCamp-emblemet tegnes op som i præsentationen (manim Write): omrids (2,2 s), derefter fyld; teksten skrives på 1,2 s. */
+.emblem-draw path {
+  fill-opacity: 0;
+  stroke: currentColor;
+  stroke-width: 18;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: emblem-stroke 2.2s ease-in-out forwards, emblem-fill 0.8s 2.1s ease-out forwards;
+}
+@keyframes emblem-stroke { to { stroke-dashoffset: 0; } }
+@keyframes emblem-fill { to { fill-opacity: 1; stroke-width: 0; } }
+.mentor-write { animation: mentor-write 1.2s ease-out both; }
+@keyframes mentor-write {
+  from { clip-path: inset(0 100% 0 0); opacity: 0.4; }
+  to { clip-path: inset(0 0 0 0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .emblem-draw path, .mentor-write { animation: none; fill-opacity: 1; stroke-width: 0; }
+}

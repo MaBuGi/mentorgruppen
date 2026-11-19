@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Api } from './api';
 import { Card } from './App';
+import Emblem, { MentorTitle } from './Emblem';
 
 // Supabase sender en mail med en 6-cifret kode (og et link, der også logger ind).
 export default function Login({ api }: { api: Api }) {
@@ -19,8 +20,8 @@ export default function Login({ api }: { api: Api }) {
   return (
     <div className="mx-auto max-w-md pt-6">
       <Card className="p-7">
-        <img src="./logo.jpg" alt="" className="mx-auto mb-4 h-24" />
-        <h1 className="text-center text-2xl font-bold text-tc">Træningsgym</h1>
+        <Emblem draw className="mx-auto h-40 w-40" />
+        <h1><MentorTitle draw className="mt-4 text-center text-2xl" /></h1>
         <p className="mt-2 text-center text-sm text-slate-600">
           Rigtigt i første forsøg giver 30 point, andet forsøg 15 og tredje 5.
         </p>

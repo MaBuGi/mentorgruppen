@@ -5,22 +5,26 @@ import { WeekTabs, defaultWeek } from './Problems';
 import { fmtDateTime } from './format';
 import ScoreboardView from './Scoreboard';
 import AdminKonkurrence from './AdminKonkurrence';
+import AdminRunde2 from './AdminRunde2';
 
 type Sort = 'point' | 'navn' | 'aktivitet';
-type Mode = 'gym' | 'konkurrence';
+type Mode = 'gym' | 'runde2' | 'konkurrence';
+const MODES: [Mode, string][] = [['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['konkurrence', 'Konkurrence (arkiv)']];
 
-export default function Admin({ api, weeks }: { api: Api; weeks: Week[] }) {
-  const [mode, setMode] = useState<Mode>(() => (sessionStorageGet('admin-mode') === 'konkurrence' ? 'konkurrence' : 'gym'));
+export default function Admin({ api, weeks, onPending }: { api: Api; weeks: Week[]; onPending?: (n: number) => void }) {
+  const [mode, setMode] = useState<Mode>(() => MODES.find(([m]) => m === sessionStorageGet('admin-mode'))?.[0] ?? 'gym');
   const pick = (m: Mode) => { setMode(m); sessionStorageSet('admin-mode', m); };
   return (
     <div className="space-y-5">
       <div className="inline-flex rounded-lg bg-white p-1 text-sm shadow-sm ring-1 ring-slate-200">
-        {([['gym', 'Træningsgym'], ['konkurrence', 'Konkurrence']] as [Mode, string][]).map(([k, label]) => (
+        {MODES.map(([k, label]) => (
           <button key={k} onClick={() => pick(k)}
             className={'rounded-md px-3 py-1.5 font-medium ' + (mode === k ? 'bg-tc text-white' : 'text-slate-600 hover:text-tc')}>{label}</button>
         ))}
       </div>
-      {mode === 'gym' ? <AdminGym api={api} weeks={weeks} /> : <AdminKonkurrence api={api} />}
+      {mode === 'gym' && <AdminGym api={api} weeks={weeks} />}
+      {mode === 'runde2' && <AdminRunde2 api={api} onPending={onPending} />}
+      {mode === 'konkurrence' && <AdminKonkurrence api={api} />}
     </div>
   );
 }
@@ -163,7 +167,7 @@ const SOLVED: Record<number, string> = { 30: 'bg-emerald-600 text-white', 15: 'b
 export function Cell({ cell, answer }: { cell?: AdminCell; answer: string }) {
   if (!cell) return <td className="p-0.5"><div className="h-6 rounded bg-slate-100" /></td>;
   const locked = !cell.solved && cell.letters.length >= 3;
-  const cls = cell.solved ? SOLVED[cell.points] : locked ? 'bg-rose-500 text-white' : 'bg-amber-200 text-amber-900';
+  const cls = cell.solved ? SOLVED[cell.points] : locked ? 'bg-rose-500 text-white' : 'bg-amber-200 text-amber-950';
   const label = cell.solved ? cell.points : locked ? '✗' : cell.letters.length;
   return (
     <td className="p-0.5" title={`Svar: ${cell.letters.split('').join(', ')} (rigtigt: ${answer})`}>
@@ -197,7 +201,7 @@ function downloadCsv(data: AdminProgress, users: AdminUser[], week: number) {
   const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `traeningsgym-uge${week}.csv`;
+  a.download = `mentorgruppen-uge${week}.csv`;
   a.click();
   URL.revokeObjectURL(a.href);
 }

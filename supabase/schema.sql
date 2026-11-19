@@ -610,3 +610,240 @@ revoke all on function public.create_team(int, text), public.join_team(bigint), 
 grant execute on function public.create_team(int, text), public.join_team(bigint), public.contest_teams(int),
   public.my_team(int), public.contest_submit(text, text), public.team_scoreboard(int), public.reveal_contest(int, boolean),
   public.admin_contest(int) to authenticated;
+
+-- ================================================================== Runde 2 (løsninger som billeder + feedback)
+-- Åbne opgaver (Abel 2. runde og finale) i fire emner. Eleven skriver en løsning på papir, tager billeder af den
+-- (1–6 sider) og indsender dem; en administrator giver en vurdering (løst / delvis / ikke løst endnu) og skriftlig
+-- feedback. Eleven kan indsende igen, når der er givet feedback, og ser alle sine egne indsendelser med feedback.
+--
+-- Billederne ligger i den PRIVATE Storage-bucket 'runde2' (aldrig i databasen og aldrig på GitHub) under
+-- '<user_id>/<uuid>.jpg'. Hjemmesiden skalerer dem ned (≤ 2000 px, JPEG) før upload, så en side fylder ≈ 0,2–0,5 MB.
+-- Eleven kan kun uploade til og læse sin egen mappe; administratorer kan læse alt (via signerede links).
+-- seed_runde2.sql indsætter opgaverne og (i r2_keys, kun for administratorer) svar og idé.
+
+create table if not exists public.r2_problems (
+  id       text primary key,                -- fx 'r2/2024-25/finale-3a'
+  topic    text not null check (topic in ('algebra', 'kombinatorik', 'talteori', 'geometri')),
+  nr       int not null,                    -- rækkefølgen inden for emnet
+  source   text not null,                   -- fx 'Abel 2024/25, finale, opg. 3a'
+  text     text not null,                   -- HTML med KaTeX-matematik i \( \)
+  figure   text,
+  opens_at timestamptz not null default now(),
+  unique (topic, nr)
+);
+
+create table if not exists public.r2_keys (
+  problem_id text primary key references public.r2_problems(id) on delete cascade,
+  answer     text,                          -- kun for 2. runde-opgaver (HTML)
+  idea       text                           -- kort idé til den, der retter (HTML)
+);
+
+create table if not exists public.r2_submissions (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  problem_id  text not null references public.r2_problems(id) on delete cascade,
+  images      text[] not null,              -- stier i bucket 'runde2'
+  note        text check (char_length(note) <= 2000),
+  created_at  timestamptz not null default now(),
+  verdict     text check (verdict in ('loest', 'delvis', 'ikke')),
+  feedback    text check (char_length(feedback) <= 5000),
+  reviewed_by text,                         -- administratorens visningsnavn
+  reviewed_at timestamptz,
+  seen_at     timestamptz                   -- hvornår eleven så den seneste feedback
+);
+create index if not exists r2_submissions_user_idx on public.r2_submissions (user_id, problem_id);
+create index if not exists r2_submissions_pending_idx on public.r2_submissions (created_at) where reviewed_at is null;
+
+alter table public.r2_problems    enable row level security;
+alter table public.r2_keys        enable row level security;
+alter table public.r2_submissions enable row level security;
+
+revoke all on public.r2_problems, public.r2_keys, public.r2_submissions from anon, authenticated;
+grant select on public.r2_problems, public.r2_submissions to authenticated;
+
+drop policy if exists r2_problems_read on public.r2_problems;
+create policy r2_problems_read on public.r2_problems for select to authenticated using (opens_at <= now());
+
+drop policy if exists r2_submissions_own on public.r2_submissions;
+create policy r2_submissions_own on public.r2_submissions for select to authenticated using (user_id = auth.uid());
+-- r2_keys har ingen policies. Indsendelser oprettes, trækkes tilbage og rettes kun gennem funktionerne nedenfor.
+
+-- Storage: privat bucket med en grænse på 3 MB pr. fil og kun billedformater.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('runde2', 'runde2', false, 3145728, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- Upload kun i egen mappe og højst 100 filer pr. elev (så ingen kan fylde projektets 1 GB op).
+drop policy if exists r2_upload on storage.objects;
+create policy r2_upload on storage.objects for insert to authenticated
+  with check (bucket_id = 'runde2'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and (select count(*) from storage.objects o
+         where o.bucket_id = 'runde2' and (storage.foldername(o.name))[1] = auth.uid()::text) < 100);
+
+drop policy if exists r2_read on storage.objects;
+create policy r2_read on storage.objects for select to authenticated
+  using (bucket_id = 'runde2' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- Eleven kan slette egne billeder, men ikke dem, der allerede har fået feedback. Administratorer kan slette alt.
+drop policy if exists r2_delete on storage.objects;
+create policy r2_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'runde2' and (public.is_admin() or (
+    (storage.foldername(name))[1] = auth.uid()::text
+    and not exists (select 1 from public.r2_submissions s
+                    where s.user_id = auth.uid() and s.reviewed_at is not null and storage.objects.name = any(s.images)))));
+
+-- Indsend en løsning (billederne skal være uploadet først). Returnerer {id}.
+create or replace function public.r2_submit(p_problem text, p_images text[], p_note text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  n int := coalesce(array_length(p_images, 1), 0);
+  img text;
+  sid bigint;
+begin
+  if uid is null then
+    raise exception 'Du er ikke logget ind.';
+  end if;
+  if not exists (select 1 from public.profiles where user_id = uid) then
+    raise exception 'Vælg et navn, før du indsender.';
+  end if;
+  if not exists (select 1 from public.r2_problems where id = p_problem and opens_at <= now()) then
+    raise exception 'Ukendt opgave.';
+  end if;
+  if n < 1 or n > 6 then
+    raise exception 'Indsend 1–6 billeder.';
+  end if;
+  if (select count(distinct x) from unnest(p_images) x) <> n then
+    raise exception 'Det samme billede er med to gange.';
+  end if;
+  foreach img in array p_images loop
+    if img is null or img !~ ('^' || uid::text || '/[0-9a-f-]{36}\.(jpg|png|webp)$') then
+      raise exception 'Ugyldigt billede.';
+    end if;
+  end loop;
+  p_note := nullif(btrim(coalesce(p_note, '')), '');
+  if char_length(p_note) > 2000 then
+    raise exception 'Kommentaren er for lang (højst 2000 tegn).';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('r2/' || uid::text || '/' || p_problem));
+  if exists (select 1 from public.r2_submissions where user_id = uid and problem_id = p_problem and reviewed_at is null) then
+    raise exception 'Du har allerede en løsning, der venter på feedback. Træk den tilbage, hvis du vil sende en ny.';
+  end if;
+  if (select count(*) from public.r2_submissions where user_id = uid and problem_id = p_problem) >= 10 then
+    raise exception 'Du har indsendt 10 løsninger til denne opgave. Spørg en træner.';
+  end if;
+  if exists (select 1 from public.r2_submissions s where s.images && p_images) then
+    raise exception 'Billedet er allerede brugt.';
+  end if;
+  insert into public.r2_submissions (user_id, problem_id, images, note) values (uid, p_problem, p_images, p_note)
+    returning id into sid;
+  return json_build_object('id', sid);
+end;
+$$;
+
+-- Træk en løsning tilbage, før der er givet feedback. Returnerer billedstierne, som hjemmesiden så sletter i Storage.
+create or replace function public.r2_withdraw(p_id bigint) returns text[]
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  imgs text[];
+begin
+  delete from public.r2_submissions where id = p_id and user_id = auth.uid() and reviewed_at is null
+    returning images into imgs;
+  if imgs is null then
+    raise exception 'Løsningen kan ikke trækkes tilbage (den har måske lige fået feedback).';
+  end if;
+  return imgs;
+end;
+$$;
+
+-- Eleven har set feedbacken på en opgave.
+create or replace function public.r2_seen(p_problem text) returns void
+language sql volatile security definer set search_path = public as $$
+  update public.r2_submissions set seen_at = now()
+  where user_id = auth.uid() and problem_id = p_problem and reviewed_at is not null and seen_at is null;
+$$;
+
+-- Alt til retning: opgaver med svar/idé og alle indsendelser med elevens navn og e-mail. Kun for administratorer.
+create or replace function public.admin_r2() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return json_build_object(
+    'problems', coalesce((
+      select json_agg(json_build_object('id', p.id, 'topic', p.topic, 'nr', p.nr, 'source', p.source, 'text', p.text,
+                                        'figure', p.figure, 'answer', k.answer, 'idea', k.idea) order by p.topic, p.nr)
+      from public.r2_problems p left join public.r2_keys k on k.problem_id = p.id), '[]'::json),
+    'submissions', coalesce((
+      select json_agg(json_build_object('id', s.id, 'problem_id', s.problem_id, 'user_id', s.user_id,
+                                        'name', pr.display_name, 'email', au.email, 'images', s.images, 'note', s.note,
+                                        'created_at', s.created_at, 'verdict', s.verdict, 'feedback', s.feedback,
+                                        'reviewed_by', s.reviewed_by, 'reviewed_at', s.reviewed_at, 'seen_at', s.seen_at)
+                      order by s.created_at)
+      from public.r2_submissions s join auth.users au on au.id = s.user_id
+      left join public.profiles pr on pr.user_id = s.user_id), '[]'::json)
+  );
+end;
+$$;
+
+-- Plads brugt i bucket 'runde2'. security invoker: læser storage.objects gennem administratorens egen læseadgang.
+create or replace function public.admin_r2_storage() returns json
+language sql stable security invoker set search_path = public as $$
+  select json_build_object('files', count(*), 'bytes', coalesce(sum((o.metadata ->> 'size')::bigint), 0))
+  from storage.objects o where o.bucket_id = 'runde2' and public.is_admin();
+$$;
+
+-- Giv (eller ret) feedback. Eleven får den markeret som ny.
+create or replace function public.admin_r2_feedback(p_id bigint, p_verdict text, p_feedback text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  who text;
+  s public.r2_submissions;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  if p_verdict is null or p_verdict not in ('loest', 'delvis', 'ikke') then
+    raise exception 'Vælg en vurdering.';
+  end if;
+  p_feedback := nullif(btrim(coalesce(p_feedback, '')), '');
+  if char_length(p_feedback) > 5000 then
+    raise exception 'Feedbacken er for lang (højst 5000 tegn).';
+  end if;
+  select coalesce(pr.display_name, split_part(auth.jwt() ->> 'email', '@', 1)) into who
+    from (select 1) x left join public.profiles pr on pr.user_id = auth.uid();
+  update public.r2_submissions set verdict = p_verdict, feedback = p_feedback, reviewed_by = who,
+    reviewed_at = now(), seen_at = null
+    where id = p_id returning * into s;
+  if not found then
+    raise exception 'Løsningen findes ikke (længere).';
+  end if;
+  return json_build_object('id', s.id, 'verdict', s.verdict, 'feedback', s.feedback, 'reviewed_by', s.reviewed_by,
+                           'reviewed_at', s.reviewed_at);
+end;
+$$;
+
+-- Slet en indsendelse (fx et forkert billede). Returnerer billedstierne, som hjemmesiden sletter i Storage.
+create or replace function public.admin_r2_delete(p_id bigint) returns text[]
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  imgs text[];
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  delete from public.r2_submissions where id = p_id returning images into imgs;
+  return coalesce(imgs, '{}');
+end;
+$$;
+
+revoke all on function public.r2_submit(text, text[], text), public.r2_withdraw(bigint), public.r2_seen(text),
+  public.admin_r2(), public.admin_r2_storage(), public.admin_r2_feedback(bigint, text, text), public.admin_r2_delete(bigint)
+  from public, anon;
+grant execute on function public.r2_submit(text, text[], text), public.r2_withdraw(bigint), public.r2_seen(text),
+  public.admin_r2(), public.admin_r2_storage(), public.admin_r2_feedback(bigint, text, text), public.admin_r2_delete(bigint)
+  to authenticated;

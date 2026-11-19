@@ -1,6 +1,8 @@
 # Indeholder de rigtige svar: må aldrig committes
 supabase/seed.sql
 supabase/seed_konkurrence.sql
+supabase/seed_konkurrence_ekstra.sql
+supabase/seed_runde2.sql
 node_modules
 web/dist
 web/.env
@@ -10,4 +12,5 @@ konkurrence/
 tools/__pycache__/
 # Opgaveteksterne og kval-svarene må ikke ligge offentligt før konkurrencen er slut (15/11 kl. 17.15)
 content/konkurrence.js
+content/konkurrence_ekstra.js
 content/konkurrence_fig/
