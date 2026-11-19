@@ -651,6 +651,9 @@ create table if not exists public.r2_submissions (
   reviewed_at timestamptz,
   seen_at     timestamptz                   -- hvornår eleven så den seneste feedback
 );
+-- latex: AI-transskription af billederne (knappen "LaTeX" hos admins/assistenter), gemt så den kun koster tokens én gang.
+alter table public.r2_submissions add column if not exists latex text check (char_length(latex) <= 100000);
+alter table public.r2_submissions add column if not exists latex_meta jsonb; -- {model, input_tokens, output_tokens, cost_usd, at}
 create index if not exists r2_submissions_user_idx on public.r2_submissions (user_id, problem_id);
 create index if not exists r2_submissions_pending_idx on public.r2_submissions (created_at) where reviewed_at is null;
 
@@ -782,7 +785,8 @@ begin
       select json_agg(json_build_object('id', s.id, 'problem_id', s.problem_id, 'user_id', s.user_id,
                                         'name', pr.display_name, 'email', au.email, 'images', s.images, 'note', s.note,
                                         'created_at', s.created_at, 'verdict', s.verdict, 'feedback', s.feedback,
-                                        'reviewed_by', s.reviewed_by, 'reviewed_at', s.reviewed_at, 'seen_at', s.seen_at)
+                                        'reviewed_by', s.reviewed_by, 'reviewed_at', s.reviewed_at, 'seen_at', s.seen_at,
+                                        'latex', s.latex, 'latex_meta', s.latex_meta)
                       order by s.created_at)
       from public.r2_submissions s join auth.users au on au.id = s.user_id
       left join public.profiles pr on pr.user_id = s.user_id), '[]'::json)
@@ -847,3 +851,258 @@ revoke all on function public.r2_submit(text, text[], text), public.r2_withdraw(
 grant execute on function public.r2_submit(text, text[], text), public.r2_withdraw(bigint), public.r2_seen(text),
   public.admin_r2(), public.admin_r2_storage(), public.admin_r2_feedback(bigint, text, text), public.admin_r2_delete(bigint)
   to authenticated;
+
+-- ================================================================== Roller: admin og assistent
+-- admins-tabellen har nu en rolle. 'admin' kan alt (også styre holdet af assistenter); 'assistent' har admin-adgang
+-- (ser alt og giver feedback), men kan ikke tilføje/fjerne andre. topics: de emner assistenten retter (null = alle).
+-- notify: mail ved hver ny Runde 2-løsning i ens emner (null = ja for assistenter, nej for admins).
+
+alter table public.admins add column if not exists role text not null default 'admin';
+alter table public.admins add column if not exists topics text[];
+alter table public.admins add column if not exists notify boolean;
+alter table public.admins add column if not exists added_at timestamptz not null default now();
+do $$ begin
+  alter table public.admins add constraint admins_role_check check (role in ('admin', 'assistent'));
+exception when duplicate_object then null;
+end $$;
+do $$ begin
+  alter table public.admins add constraint admins_topics_check
+    check (topics is null or topics <@ array['algebra', 'kombinatorik', 'talteori', 'geometri']);
+exception when duplicate_object then null;
+end $$;
+
+-- Egen rolle: {role, topics, notify} eller null, hvis man hverken er admin eller assistent.
+create or replace function public.my_staff() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('role', a.role, 'topics', a.topics, 'notify', coalesce(a.notify, a.role = 'assistent'))
+  from public.admins a where lower(a.email) = lower(auth.jwt() ->> 'email');
+$$;
+
+create or replace function public.is_owner() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admins a where lower(a.email) = lower(auth.jwt() ->> 'email') and a.role = 'admin');
+$$;
+
+-- Holdet (admins og assistenter) med visningsnavn, hvis de har logget ind. Kun for admins.
+create or replace function public.admin_staff() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_owner() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('email', lower(a.email), 'role', a.role, 'topics', a.topics,
+                                      'notify', coalesce(a.notify, a.role = 'assistent'), 'name', pr.display_name,
+                                      'me', lower(a.email) = lower(auth.jwt() ->> 'email'))
+                    order by a.role, lower(a.email))
+    from public.admins a
+    left join auth.users au on lower(au.email) = lower(a.email)
+    left join public.profiles pr on pr.user_id = au.id), '[]'::json);
+end;
+$$;
+
+-- Tilføj eller ret en admin/assistent. Kun for admins. Der skal altid være mindst én admin.
+create or replace function public.admin_set_staff(p_email text, p_role text, p_topics text[], p_notify boolean) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_owner() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  p_email := lower(btrim(coalesce(p_email, '')));
+  if p_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+    raise exception 'Ugyldig e-mail.';
+  end if;
+  if p_role is null or p_role not in ('admin', 'assistent') then
+    raise exception 'Ukendt rolle.';
+  end if;
+  if p_email = lower(auth.jwt() ->> 'email') and p_role <> 'admin' then
+    raise exception 'Du kan ikke fjerne din egen admin-rolle.';
+  end if;
+  if p_topics is not null and (cardinality(p_topics) = 0
+      or not p_topics <@ array['algebra', 'kombinatorik', 'talteori', 'geometri']) then
+    raise exception 'Ukendt emne.';
+  end if;
+  update public.admins set role = p_role, topics = p_topics, notify = p_notify where lower(email) = p_email;
+  if not found then
+    insert into public.admins (email, role, topics, notify) values (p_email, p_role, p_topics, p_notify);
+  end if;
+  if not exists (select 1 from public.admins where role = 'admin') then
+    raise exception 'Der skal være mindst én admin.';
+  end if;
+end;
+$$;
+
+create or replace function public.admin_remove_staff(p_email text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_owner() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  if lower(btrim(p_email)) = lower(auth.jwt() ->> 'email') then
+    raise exception 'Du kan ikke fjerne dig selv.';
+  end if;
+  delete from public.admins where lower(email) = lower(btrim(p_email));
+end;
+$$;
+
+-- Slå mails om nye løsninger til/fra for én selv (admins og assistenter).
+create or replace function public.staff_set_notify(p_notify boolean) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  update public.admins set notify = coalesce(p_notify, false) where lower(email) = lower(auth.jwt() ->> 'email');
+  if not found then
+    raise exception 'Kun for administratorer og assistenter.';
+  end if;
+end;
+$$;
+
+revoke all on function public.my_staff(), public.is_owner(), public.admin_staff(),
+  public.admin_set_staff(text, text, text[], boolean), public.admin_remove_staff(text), public.staff_set_notify(boolean)
+  from public, anon;
+grant execute on function public.my_staff(), public.is_owner(), public.admin_staff(),
+  public.admin_set_staff(text, text, text[], boolean), public.admin_remove_staff(text), public.staff_set_notify(boolean)
+  to authenticated;
+
+-- ------------------------------------------------------------------ notifikation ved ny løsning
+-- Ved hver ny indsendelse bygger r2_notification() én mail pr. modtager (assistenter, og admins der har slået det til,
+-- hvis emnet passer) med hvor mange løsninger modtageren nu har til rettelse. Triggeren sender den med pg_net til
+-- Edge Function 'notify' (supabase/functions/notify), som sender mailene over SMTP. URL og hemmelighed ligger i
+-- Supabase Vault (r2_notify_url, r2_notify_secret); mangler de (eller pg_net), sker der intet, og indsendelsen
+-- virker som før.
+
+create or replace function public.r2_notification(p_id bigint) returns json
+language sql stable security definer set search_path = public as $$
+  with s as (
+    select s.*, p.topic, p.nr, p.source, pr.display_name
+    from public.r2_submissions s join public.r2_problems p on p.id = s.problem_id
+    left join public.profiles pr on pr.user_id = s.user_id
+    where s.id = p_id
+  ),
+  rcpt as (
+    select lower(a.email) as email, a.topics, a.role
+    from public.admins a, s
+    where coalesce(a.notify, a.role = 'assistent') and (a.topics is null or s.topic = any(a.topics))
+  ),
+  pending as (
+    select r.email, p.topic, p.nr, count(*)::int as n
+    from rcpt r join public.r2_submissions x on x.reviewed_at is null
+    join public.r2_problems p on p.id = x.problem_id and (r.topics is null or p.topic = any(r.topics))
+    group by r.email, p.topic, p.nr
+  ),
+  per as (
+    select r.email, r.role, coalesce(sum(pe.n), 0)::int as total,
+           string_agg(initcap(pe.topic) || ' ' || pe.nr || case when pe.n > 1 then ' (' || pe.n || ')' else '' end,
+                      ', ' order by pe.topic, pe.nr) as list
+    from rcpt r left join pending pe on pe.email = r.email
+    group by r.email, r.role
+  )
+  select json_build_object('submission', s.id, 'messages', coalesce((
+    select json_agg(json_build_object(
+      'to', per.email,
+      'subject', format('Ny løsning: %s %s fra %s', initcap(s.topic), s.nr, coalesce(s.display_name, 'en elev')),
+      'text', format(E'%s har indsendt en løsning til %s · opgave %s (%s), %s %s.\n%s\nDu har nu %s %s at rette: %s.\n\nRet den her: https://mabugi.github.io/traeningsgym/#admin/r2/%s\n\n(Du får denne mail, fordi du er %s i Mentorgruppen. Mails kan slås fra under Admin → Runde 2.)',
+        coalesce(s.display_name, 'En elev'), initcap(s.topic), s.nr, s.source,
+        cardinality(s.images), case when cardinality(s.images) = 1 then 'side' else 'sider' end,
+        case when s.note is null then '' else E'\nKommentar: "' || s.note || E'"\n' end,
+        per.total, case when per.total = 1 then 'løsning' else 'løsninger' end, coalesce(per.list, 'ingen'),
+        s.id, per.role)
+    ) order by per.email) from per), '[]'::json))
+  from s;
+$$;
+revoke all on function public.r2_notification(bigint) from public, anon, authenticated;
+
+do $$ begin
+  create extension if not exists pg_net;
+exception when others then
+  raise notice 'pg_net findes ikke her; notifikationer er slået fra.';
+end $$;
+
+create or replace function public.r2_notify_trigger() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  url text;
+  secret text;
+begin
+  if to_regclass('vault.decrypted_secrets') is null or to_regnamespace('net') is null then
+    return new;
+  end if;
+  execute $q$select (select decrypted_secret from vault.decrypted_secrets where name = 'r2_notify_url'),
+                    (select decrypted_secret from vault.decrypted_secrets where name = 'r2_notify_secret')$q$
+    into url, secret;
+  if url is null or secret is null then
+    return new;
+  end if;
+  execute 'select net.http_post(url := $1, body := $2, headers := $3)'
+    using url, public.r2_notification(new.id)::jsonb,
+          jsonb_build_object('Content-Type', 'application/json', 'x-notify-secret', secret);
+  return new;
+exception when others then
+  raise warning 'Runde 2-notifikation fejlede: %', sqlerrm; -- en fejlet mail må aldrig stoppe en indsendelse
+  return new;
+end;
+$$;
+drop trigger if exists r2_notify on public.r2_submissions;
+create trigger r2_notify after insert on public.r2_submissions for each row execute function public.r2_notify_trigger();
+
+-- ------------------------------------------------------------------ LaTeX (AI-transskription af billederne)
+-- Knappen "LaTeX" kalder Edge Function 'latex' (supabase/functions/latex), som sender billederne til Claude og gemmer
+-- resultatet i r2_submissions.latex, så hver løsning kun koster tokens én gang.
+
+-- Det Edge Function'en skal bruge: billederne, opgaveteksten og et evt. gemt resultat. Kun for admins/assistenter.
+create or replace function public.admin_r2_latex_job(p_id bigint) returns json
+language plpgsql stable security definer set search_path = public as $$
+declare
+  r json;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  select json_build_object('id', s.id, 'images', s.images, 'latex', s.latex, 'latex_meta', s.latex_meta,
+                           'problem', p.text, 'source', p.source)
+    into r
+    from public.r2_submissions s join public.r2_problems p on p.id = s.problem_id where s.id = p_id;
+  if r is null then
+    raise exception 'Løsningen findes ikke.';
+  end if;
+  return r;
+end;
+$$;
+
+create or replace function public.admin_r2_save_latex(p_id bigint, p_latex text, p_meta jsonb) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  if char_length(p_latex) > 100000 then
+    raise exception 'LaTeX-teksten er for lang.';
+  end if;
+  update public.r2_submissions
+    set latex = nullif(btrim(p_latex), ''),
+        latex_meta = case when p_meta is null then latex_meta else p_meta || jsonb_build_object('at', now()) end
+    where id = p_id;
+  if not found then
+    raise exception 'Løsningen findes ikke.';
+  end if;
+end;
+$$;
+
+-- Samlet AI-forbrug (vises under Admin → Runde 2).
+create or replace function public.admin_r2_ai_usage() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return (select json_build_object('conversions', count(*),
+                                   'input_tokens', coalesce(sum((latex_meta ->> 'input_tokens')::bigint), 0),
+                                   'output_tokens', coalesce(sum((latex_meta ->> 'output_tokens')::bigint), 0),
+                                   'cost_usd', coalesce(sum((latex_meta ->> 'cost_usd')::numeric), 0))
+          from public.r2_submissions where latex_meta ? 'output_tokens');
+end;
+$$;
+
+revoke all on function public.admin_r2_latex_job(bigint), public.admin_r2_save_latex(bigint, text, jsonb),
+  public.admin_r2_ai_usage() from public, anon;
+grant execute on function public.admin_r2_latex_job(bigint), public.admin_r2_save_latex(bigint, text, jsonb),
+  public.admin_r2_ai_usage() to authenticated;

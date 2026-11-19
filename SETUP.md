@@ -136,3 +136,46 @@ Udrulning (rækkefølgen er vigtig):
 2. Push til `main`.
 
 Pladsforbrug i SQL: `select count(*), pg_size_pretty(sum((metadata->>'size')::bigint)) from storage.objects where bucket_id = 'runde2';`
+
+## Assistenter, mails om nye løsninger og LaTeX-knappen
+
+**Roller.** `admins` har nu en rolle: *admin* (alt) eller *assistent* (admin-adgang: ser alt og retter, men kan ikke ændre holdet).
+Admins styrer holdet under **Admin → Hold**: e-mail (den, personen logger ind med), rolle, hvilke Runde 2-emner personen retter
+(eller alle) og om der skal sendes mail ved nye løsninger. Assistenter lander på Admin → Runde 2 med deres egne emner valgt:
+øverst *rettebunken* (hvor mange løsninger der venter, pr. emne og pr. opgave; et klik på en opgave viser kun dens løsninger),
+og tallet på Admin-fanen og i fanens titel er antallet i deres emner. Admins og assistenter kan selv slå mails til/fra og
+slå skrivebordsnotifikationer til (virker, mens siden er åben).
+
+**Mail ved hver ny løsning.** En trigger på `r2_submissions` bygger mailene i databasen (`r2_notification()`: modtagere efter
+emne, antal ventende og et link `…/#admin/r2/<id>`) og sender dem med `pg_net` til Edge Function `notify`, der sender via SMTP.
+Mangler noget af opsætningen, sendes der intet, og indsendelser virker som før. Opsætning (én gang):
+1. Database → Extensions: slå **pg_net** til (før `schema.sql` køres; ellers kør `schema.sql` igen bagefter).
+2. Lav en lang tilfældig hemmelighed, fx `openssl rand -hex 32`.
+3. `supabase functions deploy notify --no-verify-jwt` og
+   `supabase secrets set NOTIFY_SECRET=<hemmelighed> SMTP_USER=<gmail> SMTP_PASS=<app-adgangskode>` (samme Gmail som login-mailene).
+4. SQL Editor:
+   ```sql
+   select vault.create_secret('https://<projekt>.supabase.co/functions/v1/notify', 'r2_notify_url');
+   select vault.create_secret('<hemmelighed>', 'r2_notify_secret');
+   ```
+Test: indsend en løsning i testtilstand på den rigtige side og se `select * from net._http_response order by id desc limit 5;`.
+
+**LaTeX-knappen.** Under hver løsning i Admin → Runde 2. Edge Function `latex` henter billederne (med den indloggede
+admins/assistents egen adgang; elever afvises af databasen), sender dem til Claude og gemmer resultatet i
+`r2_submissions.latex`. Resultatet genbruges, så hver løsning kun koster tokens én gang; det kan rettes i hånden, kopieres eller
+hentes som `.tex`. API-nøglen ligger kun i Supabase, aldrig i browseren.
+1. Lav en API-nøgle på https://platform.claude.com (sæt gerne en månedlig udgiftsgrænse).
+2. `supabase functions deploy latex` og `supabase secrets set ANTHROPIC_API_KEY=<nøgle>`.
+3. Valgfrit: `supabase secrets set LATEX_MODEL=claude-haiku-5-5` for den billige model.
+
+Pris pr. håndskrevet side (billedet ≈ 3.300 input-tokens, svaret + tænkning ≈ 1.000 output-tokens, `effort: low`):
+Opus 5.5 (standard) ≈ $0,03 (≈ 0,25 kr.), Haiku 5.5 ≈ $0,001. 300 løsninger à 2,5 sider ≈ $25 med Opus, ≈ $1 med Haiku.
+Forbruget står under Admin → Runde 2 (lager-kortet) og i `select admin_r2_ai_usage();`.
+
+```
+supabase/functions/notify/index.ts   mails om nye løsninger (kaldes kun af databasen, med x-notify-secret)
+supabase/functions/latex/index.ts    AI-transskription; tjek: deno check supabase/functions/*/index.ts
+test/assistent.test.mjs              roller, notifikationer (pg_net efterlignes) og LaTeX-cachen:  cd test && node assistent.test.mjs
+```
+I testtilstand (`npm run dev:mock`) findes en demo-assistent: log ind som `assistent@example.dk`. Mocken kalder ikke Claude,
+men viser en eksempel-transskription.

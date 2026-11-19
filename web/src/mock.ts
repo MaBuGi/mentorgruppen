@@ -7,7 +7,7 @@ import schema from '../../supabase/schema.sql?raw';
 import seed from '../../supabase/seed.sql?raw';
 import konkStub from '../../test/konkurrence_stub.sql?raw';
 import r2Stub from '../../test/runde2_stub.sql?raw';
-import type { Api, User } from './api';
+import type { Api, LatexMeta, User } from './api';
 
 // Konkurrencen: supabase/seed_konkurrence.sql, hvis den findes (gitignored), ellers en lille stub fra test/.
 const konkReal = import.meta.glob('../../supabase/seed_konkurrence.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -57,6 +57,7 @@ export async function mockApi(): Promise<Api> {
     await db.exec(r2Seed);
     await db.exec(`update r2_problems set opens_at = least(opens_at, now() - interval '1 hour')`);
     if (!(await db.query(`select 1 from r2_submissions limit 1`)).rows.length) await demoR2(db);
+    await demoAssistant(db);
     localStorage.setItem(R2_KEY, r2Hash);
   }
 
@@ -114,6 +115,11 @@ export async function mockApi(): Promise<Api> {
     submit: (problem, letter) => one(`select submit_answer($1, $2) as r`, [problem, letter]),
     scoreboard: (week) => one(`select scoreboard($1) as r`, [week]),
     isAdmin: () => one(`select is_admin() as r`),
+    myStaff: () => one(`select my_staff() as r`),
+    adminStaff: () => one(`select admin_staff() as r`),
+    async adminSetStaff(email, role, topics, notify) { await q(`select admin_set_staff($1, $2, $3, $4)`, [email, role, topics, notify]); },
+    async adminRemoveStaff(email) { await q(`select admin_remove_staff($1)`, [email]); },
+    async staffSetNotify(notify) { await q(`select staff_set_notify($1)`, [notify]); },
     adminProgress: (week) => one(`select admin_progress($1) as r`, [week]),
     contests: () => q(`select * from contests order by id`),
     contestProblems: (contest) => q(`select * from contest_problems where contest_id = $1 order by nr`, [contest]),
@@ -154,6 +160,23 @@ export async function mockApi(): Promise<Api> {
     adminR2Storage: () => one(`select admin_r2_storage() as r`),
     async adminR2Feedback(id, verdict, feedback) { await q(`select admin_r2_feedback($1, $2, $3)`, [id, verdict, feedback]); },
     async adminR2Delete(id) { await removeFiles(await one<string[]>(`select admin_r2_delete($1) as r`, [id])); },
+    // Mocken kalder ikke Claude: den laver en eksempel-transskription med et realistisk tokenforbrug.
+    async adminR2Latex(id, force = false) {
+      const job = await one<{ images: string[]; latex: string | null; latex_meta: LatexMeta | null; source: string }>(
+        `select admin_r2_latex_job($1) as r`, [id]);
+      if (job.latex && !force) return { latex: job.latex, meta: job.latex_meta, cached: true };
+      await new Promise((r) => setTimeout(r, 1200));
+      const pages = job.images.length;
+      const latex = job.images.map((_, i) => `% --- side ${i + 1} ---\n` + (i === 0
+        ? `\\textbf{Løsning.} Antag at $a,b>0$. Så gælder\n\\[\n\\begin{aligned}\n(a-b)^2 &\\ge 0 \\\\\na^2+b^2 &\\ge 2ab,\n\\end{aligned}\n\\]\nså følger det at $\\frac{a}{b}+\\frac{b}{a}\\ge 2$.`
+        : `Lighed gælder netop når $a=b$. \\textbf{[ulæseligt]} Dermed er påstanden vist. $\\square$`)).join('\n\n');
+      const meta: LatexMeta = { model: 'mock (claude-opus-5-5)', pages, input_tokens: 3300 * pages + 350, output_tokens: 700 * pages + 300, cost_usd: 0 };
+      meta.cost_usd = Math.round((meta.input_tokens * 4 + meta.output_tokens * 20) / 1e6 * 1e5) / 1e5;
+      await q(`select admin_r2_save_latex($1, $2, $3)`, [id, latex, meta]);
+      return { latex, meta: { ...meta, at: new Date().toISOString() }, cached: false };
+    },
+    async adminR2SaveLatex(id, latex) { await q(`select admin_r2_save_latex($1, $2, null)`, [id, latex]); },
+    adminR2AiUsage: () => one(`select admin_r2_ai_usage() as r`),
   };
 
   // Som Storage-API'et: sletningen går gennem RLS (som den indloggede bruger).
@@ -249,6 +272,16 @@ function demoPage(lines: string[], seedN: number): string {
   g.fillStyle = '#1d3a8a'; g.font = 'italic 30px "Comic Sans MS", "Segoe Print", cursive';
   lines.forEach((l, i) => { g.save(); g.translate(60, 110 + i * 75); g.rotate(((seedN * (i + 3)) % 7 - 3) / 400); g.fillText(l, 0, 0); g.restore(); });
   return c.toDataURL('image/jpeg', 0.8);
+}
+
+// En demo-assistent (log ind som assistent@example.dk), der retter algebra og kombinatorik.
+async function demoAssistant(db: PGlite) {
+  const id = (await db.query<{ id: string }>(
+    `insert into auth.users (email, last_sign_in_at) values ('assistent@example.dk', now())
+     on conflict (email) do update set email = excluded.email returning id`)).rows[0].id;
+  await db.query(`insert into profiles (user_id, display_name) values ($1, 'Assistent Søren') on conflict do nothing`, [id]);
+  await db.query(`insert into admins (email, role, topics) values ('assistent@example.dk', 'assistent', '{algebra,kombinatorik}')
+                  on conflict do nothing`);
 }
 
 // Tre demoelever har indsendt løsninger til de første opgaver; én af dem har fået feedback.

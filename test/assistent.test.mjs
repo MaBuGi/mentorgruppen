@@ -1,0 +1,139 @@
+// Tester rollerne admin/assistent, mail-notifikationen ved nye Runde 2-løsninger og LaTeX-cachen i PGlite.
+// Kør fra GM_TC/traeningsgym/test:  node assistent.test.mjs
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const db = new PGlite();
+await db.exec(read('./auth_shim.sql'));
+await db.exec(read('../supabase/schema.sql'));
+await db.exec(read('../supabase/schema.sql')); // kan køres igen
+await db.exec(read('./runde2_stub.sql'));
+
+let passed = 0;
+const ok = (name) => { passed++; console.log('  ✓', name); };
+const users = {};
+const mail = (name) => (name === 'admin' ? 'mathiasbuhlgilje@gmail.com' : `${name}@example.dk`);
+for (const name of ['eva', 'otto', 'admin', 'ida', 'bo']) {
+  users[name] = (await db.query(`insert into auth.users (email) values ($1) returning id`, [mail(name)])).rows[0].id;
+  await db.query(`insert into profiles (user_id, display_name) values ($1, $2)`, [users[name], `Navn ${name}`]);
+}
+async function as(user, sql, params = []) {
+  return db.transaction(async (tx) => {
+    await tx.query(`select set_config('request.jwt.claims', $1, true)`,
+      [JSON.stringify({ sub: users[user], email: mail(user), role: 'authenticated' })]);
+    await tx.exec(`set local role authenticated`);
+    return (await tx.query(sql, params)).rows;
+  });
+}
+const one = async (u, sql, params = []) => (await as(u, sql, params))[0].r;
+const fails = (u, sql, params, pattern) => assert.rejects(() => as(u, sql, params), pattern);
+let n = 0;
+const upload = async (u) => {
+  const name = `${users[u]}/00000000-0000-4000-8000-${String(++n).padStart(12, '0')}.jpg`;
+  await as(u, `insert into storage.objects (bucket_id, name, owner_id) values ('runde2', $1, auth.uid()::text)`, [name]);
+  return name;
+};
+const submit = async (u, pid) => (await one(u, `select r2_submit($1, $2, null) as r`, [pid, [await upload(u)]])).id;
+
+console.log('roller');
+assert.deepEqual(await one('admin', `select my_staff() as r`), { role: 'admin', topics: null, notify: false });
+assert.equal(await one('eva', `select my_staff() as r`), null);
+await fails('eva', `select admin_set_staff('x@y.dk', 'assistent', null, null)`, [], /Kun for administratorer/);
+await as('admin', `select admin_set_staff('  IDA@example.dk ', 'assistent', '{algebra,talteori}', null)`);
+await as('admin', `select admin_set_staff('bo@example.dk', 'assistent', null, null)`);
+assert.deepEqual(await one('ida', `select my_staff() as r`), { role: 'assistent', topics: ['algebra', 'talteori'], notify: true });
+assert.equal(await one('ida', `select is_admin() as r`), true);
+assert.equal(await one('ida', `select is_owner() as r`), false);
+ok('admin kan gøre en bruger til assistent; assistenten har admin-adgang, men er ikke admin');
+await fails('ida', `select admin_set_staff('x@y.dk', 'admin', null, null)`, [], /Kun for administratorer/);
+await fails('ida', `select admin_remove_staff('bo@example.dk')`, [], /Kun for administratorer/);
+await fails('ida', `select admin_staff()`, [], /Kun for administratorer/);
+await fails('eva', `select * from admins`, [], /permission denied/);
+ok('assistenter kan ikke ændre holdet');
+await fails('admin', `select admin_set_staff('nej', 'assistent', null, null)`, [], /Ugyldig e-mail/);
+await fails('admin', `select admin_set_staff('a@b.dk', 'gud', null, null)`, [], /Ukendt rolle/);
+await fails('admin', `select admin_set_staff('a@b.dk', 'assistent', '{biologi}', null)`, [], /Ukendt emne/);
+await fails('admin', `select admin_set_staff('a@b.dk', 'assistent', '{}', null)`, [], /Ukendt emne/);
+await fails('admin', `select admin_remove_staff($1)`, [mail('admin')], /dig selv/);
+await fails('admin', `select admin_set_staff($1, 'assistent', null, null)`, [mail('admin')], /egen admin-rolle/);
+ok('ugyldige roller, emner og e-mails afvises; man kan ikke fjerne sig selv eller sin egen admin-rolle');
+const staff = await one('admin', `select admin_staff() as r`);
+const ida = staff.find((s) => s.email === 'ida@example.dk');
+assert.equal(ida.name, 'Navn ida');
+assert.equal(ida.notify, true);
+assert.ok(staff.find((s) => s.email === mail('admin')).me);
+ok('admin ser holdet med navne');
+
+console.log('assistenten retter');
+const s1 = await submit('eva', 'stub/r2-a');
+const all = await one('ida', `select admin_r2() as r`);
+assert.equal(all.submissions.length, 1);
+await as('ida', `select admin_r2_feedback($1, 'loest', 'Flot')`, [s1]);
+assert.equal((await as('eva', `select reviewed_by from r2_submissions where id = $1`, [s1]))[0].reviewed_by, 'Navn ida');
+ok('assistenten ser løsninger og giver feedback under eget navn');
+
+console.log('notifikation');
+await submit('eva', 'stub/r2-k');             // kombinatorik
+const s3 = await submit('otto', 'stub/r2-a'); // algebra
+await submit('otto', 'stub/r2-t');            // talteori
+let note = (await db.query(`select r2_notification($1) as r`, [s3])).rows[0].r;
+assert.deepEqual(note.messages.map((m) => m.to), ['bo@example.dk', 'ida@example.dk']);
+const toIda = note.messages.find((m) => m.to === 'ida@example.dk');
+assert.match(toIda.subject, /Algebra 1 fra Navn otto/);
+assert.match(toIda.text, /Du har nu 2 løsninger at rette: Algebra 1, Talteori 1\./);
+assert.match(toIda.text, new RegExp(`#admin/r2/${s3}\\b`));
+assert.match(note.messages.find((m) => m.to === 'bo@example.dk').text, /Du har nu 3 løsninger at rette/);
+ok('mail til assistenter, hvis emnet passer, med antal og liste over ventende opgaver');
+await as('admin', `select staff_set_notify(true)`);
+await as('bo', `select staff_set_notify(false)`);
+note = (await db.query(`select r2_notification($1) as r`, [s3])).rows[0].r;
+assert.deepEqual(note.messages.map((m) => m.to), ['ida@example.dk', mail('admin')].sort());
+await fails('eva', `select staff_set_notify(true)`, [], /Kun for administratorer og assistenter/);
+await fails('eva', `select r2_notification(1)`, [], /permission denied/);
+ok('mails kan slås til/fra pr. person; elever kan hverken det eller læse notifikationer');
+const before = await submit('eva', 'stub/r2-g'); // uden pg_net og Vault: indsendelsen virker, der sendes intet
+await db.exec(`
+  create schema net;
+  create table net.calls (url text, body jsonb, headers jsonb);
+  create function net.http_post(url text, body jsonb, headers jsonb) returns bigint language sql
+    as $$ insert into net.calls values (url, body, headers); select 1::bigint $$;
+  create schema vault;
+  create table vault.decrypted_secrets (name text, decrypted_secret text);
+  insert into vault.decrypted_secrets values ('r2_notify_url', 'https://x.supabase.co/functions/v1/notify'), ('r2_notify_secret', 'hemmelig');`);
+const s5 = (await one('otto', `select r2_withdraw($1) as r`, [s3]), await submit('otto', 'stub/r2-a'));
+const calls = (await db.query(`select * from net.calls`)).rows;
+assert.equal(calls.length, 1);
+assert.equal(calls[0].url, 'https://x.supabase.co/functions/v1/notify');
+assert.equal(calls[0].headers['x-notify-secret'], 'hemmelig');
+assert.equal(calls[0].body.submission, s5);
+assert.ok(before < s5);
+await db.exec(`drop function net.http_post(text, jsonb, jsonb); create function net.http_post(url text, body jsonb, headers jsonb)
+  returns bigint language plpgsql as $$ begin raise exception 'nede'; end $$;`);
+await submit('eva', 'stub/r2-t');
+ok('triggeren sender notifikationen med pg_net; en fejl i pg_net stopper aldrig en indsendelse');
+await as('admin', `select admin_remove_staff('bo@example.dk')`);
+assert.equal(await one('bo', `select is_admin() as r`), false);
+ok('admin kan fjerne en assistent');
+
+console.log('LaTeX');
+await fails('eva', `select admin_r2_latex_job($1)`, [s5], /Kun for administratorer/);
+await fails('eva', `select admin_r2_save_latex($1, 'x', null)`, [s5], /Kun for administratorer/);
+const job = await one('ida', `select admin_r2_latex_job($1) as r`, [s5]);
+assert.equal(job.images.length, 1);
+assert.equal(job.latex, null);
+assert.ok(job.problem.length > 0);
+await as('ida', `select admin_r2_save_latex($1, $2, $3)`, [s5, 'Lad $a=1$.', { model: 'm', input_tokens: 1700, output_tokens: 900, cost_usd: 0.025 }]);
+const again = await one('admin', `select admin_r2_latex_job($1) as r`, [s5]);
+assert.equal(again.latex, 'Lad $a=1$.');
+assert.equal(again.latex_meta.output_tokens, 900);
+await as('ida', `select admin_r2_save_latex($1, $2, null)`, [s5, 'Lad $a=2$.']); // rettet i hånden: meta bevares
+const row = (await one('admin', `select admin_r2() as r`)).submissions.find((s) => s.id === s5);
+assert.equal(row.latex, 'Lad $a=2$.');
+assert.equal(row.latex_meta.output_tokens, 900);
+assert.deepEqual(await one('admin', `select admin_r2_ai_usage() as r`), { conversions: 1, input_tokens: 1700, output_tokens: 900, cost_usd: 0.025 });
+await fails('ida', `select admin_r2_latex_job(999999)`, [], /findes ikke/);
+ok('LaTeX gemmes én gang pr. løsning og kan rettes; forbruget summeres; elever har ikke adgang');
+
+console.log(`\n${passed} tests bestået`);

@@ -1,30 +1,40 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AdminCell, AdminProgress, AdminUser, Api, Week } from './api';
+import type { AdminCell, AdminProgress, AdminUser, Api, Staff, Week } from './api';
 import { Card, Spinner } from './App';
 import { WeekTabs, defaultWeek } from './Problems';
 import { fmtDateTime } from './format';
 import ScoreboardView from './Scoreboard';
 import AdminKonkurrence from './AdminKonkurrence';
 import AdminRunde2 from './AdminRunde2';
+import AdminStaff from './AdminStaff';
 
 type Sort = 'point' | 'navn' | 'aktivitet';
-type Mode = 'gym' | 'runde2' | 'konkurrence';
-const MODES: [Mode, string][] = [['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['konkurrence', 'Konkurrence (arkiv)']];
+type Mode = 'gym' | 'runde2' | 'konkurrence' | 'hold';
+const MODES: [Mode, string][] = [['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['konkurrence', 'Konkurrence (arkiv)'], ['hold', 'Hold']];
 
-export default function Admin({ api, weeks, onPending }: { api: Api; weeks: Week[]; onPending?: (n: number) => void }) {
-  const [mode, setMode] = useState<Mode>(() => MODES.find(([m]) => m === sessionStorageGet('admin-mode'))?.[0] ?? 'gym');
+// Assistenter starter på Runde 2 (det er dem, der retter), og kun admins ser "Hold" (admins og assistenter).
+export default function Admin({ api, weeks, staff, onPending }: { api: Api; weeks: Week[]; staff: Staff; onPending?: (n: number) => void }) {
+  const modes = MODES.filter(([m]) => m !== 'hold' || staff.role === 'admin');
+  const [mode, setMode] = useState<Mode>(() => (location.hash.startsWith('#admin/r2') ? 'runde2' : null)
+    ?? modes.find(([m]) => m === sessionStorageGet('admin-mode'))?.[0] ?? (staff.role === 'assistent' ? 'runde2' : 'gym'));
   const pick = (m: Mode) => { setMode(m); sessionStorageSet('admin-mode', m); };
+  useEffect(() => {
+    const onHash = () => { if (location.hash.startsWith('#admin/r2')) setMode('runde2'); };
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
+  }, []);
   return (
     <div className="space-y-5">
       <div className="inline-flex rounded-lg bg-white p-1 text-sm shadow-sm ring-1 ring-slate-200">
-        {MODES.map(([k, label]) => (
+        {modes.map(([k, label]) => (
           <button key={k} onClick={() => pick(k)}
             className={'rounded-md px-3 py-1.5 font-medium ' + (mode === k ? 'bg-tc text-white' : 'text-slate-600 hover:text-tc')}>{label}</button>
         ))}
       </div>
       {mode === 'gym' && <AdminGym api={api} weeks={weeks} />}
-      {mode === 'runde2' && <AdminRunde2 api={api} onPending={onPending} />}
+      {mode === 'runde2' && <AdminRunde2 api={api} staff={staff} onPending={onPending} />}
       {mode === 'konkurrence' && <AdminKonkurrence api={api} />}
+      {mode === 'hold' && staff.role === 'admin' && <AdminStaff api={api} />}
     </div>
   );
 }

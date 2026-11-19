@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { makeApi, type Api, type User, type Week } from './api';
+import { makeApi, type AdminR2, type Api, type Staff, type User, type Week } from './api';
 import Login from './Login';
 import NameSetup from './NameSetup';
 import Problems from './Problems';
@@ -9,9 +9,16 @@ import Emblem, { MentorTitle } from './Emblem';
 
 // Konkurrence-fanen er lukket (holdkonkurrencen var 15/11); resultatet kan stadig ses under Admin → Konkurrence.
 type Tab = 'opgaver' | 'runde2' | 'admin';
+// #admin/r2/123 (link i notifikationsmailen) åbner Admin → Runde 2 med løsning 123.
 const tabFromHash = (): Tab => {
-  const h = location.hash.replace('#', '');
+  const h = location.hash.replace('#', '').split('/')[0];
   return h === 'admin' || h === 'runde2' ? h : 'opgaver';
+};
+
+// Løsninger uden feedback i de emner, man retter (assistenter med valgte emner ser kun deres egne i tallet).
+export const myPending = (d: AdminR2, staff: Staff | null) => {
+  const topic = Object.fromEntries(d.problems.map((p) => [p.id, p.topic]));
+  return d.submissions.filter((s) => !s.reviewed_at && (!staff?.topics || staff.topics.includes(topic[s.problem_id]))).length;
 };
 
 export default function App() {
@@ -19,7 +26,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [name, setName] = useState<string | null | undefined>(undefined);
-  const [admin, setAdmin] = useState(false);
+  const [staff, setStaff] = useState<Staff | null>(null); // admin eller assistent; null for elever
+  const admin = staff !== null;
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [tab, setTab] = useState<Tab>(tabFromHash());
   const [unseen, setUnseen] = useState(0); // Runde 2: ny feedback, eleven ikke har set
@@ -42,17 +50,38 @@ export default function App() {
     if (!api || !user) return;
     setName(undefined);
     try {
-      const [n, a, w] = await Promise.all([api.getProfile(), api.isAdmin(), api.weeks()]);
+      const [n, st, w] = await Promise.all([api.getProfile(), api.myStaff().catch(() => null), api.weeks()]);
       setName(n);
-      setAdmin(a);
+      setStaff(st);
       setWeeks(w);
       api.r2Mine().then((s) => setUnseen(s.filter((x) => x.reviewed_at && !x.seen_at).length)).catch(() => {});
-      if (a) api.adminR2().then((d) => setPending(d.submissions.filter((x) => !x.reviewed_at).length)).catch(() => {});
     } catch (e) {
       setError((e as Error).message);
     }
   }, [api, user]);
   useEffect(() => { void loadUser(); }, [loadUser]);
+
+  // Admins og assistenter: tjek hvert minut for nye løsninger (tallet på Admin-fanen og i fanens titel), og vis en
+  // skrivebordsnotifikation, når der kommer flere, hvis man har slået det til (Admin → Runde 2).
+  useEffect(() => {
+    if (!api || !staff) return;
+    let last: number | null = null;
+    const check = () => api.adminR2().then((d) => {
+      const n = myPending(d, staff);
+      if (last !== null && n > last && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        const note = new Notification('Mentorgruppen: ny løsning', { body: `${n} ${n === 1 ? 'løsning venter' : 'løsninger venter'} på feedback.`, tag: 'r2' });
+        note.onclick = () => { focus(); location.hash = 'admin/r2'; };
+      }
+      last = n;
+      setPending(n);
+    }).catch(() => {});
+    void check();
+    const t = setInterval(check, 60_000);
+    return () => clearInterval(t);
+  }, [api, staff]);
+  useEffect(() => {
+    document.title = (pending && admin ? `(${pending}) ` : '') + 'Mentorgruppen · TalentCamp';
+  }, [pending, admin]);
 
   const go = (t: Tab) => { location.hash = t; setTab(t); };
 
@@ -74,6 +103,7 @@ export default function App() {
       right={
         <div className="flex items-center gap-3 text-sm">
           <span className="hidden font-medium sm:inline">{name}</span>
+          {staff?.role === 'assistent' && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">Assistent</span>}
           <button className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-100 hover:text-fg" onClick={() => api.signOut()}>Log ud</button>
         </div>
       }
@@ -81,7 +111,7 @@ export default function App() {
     >
       {shown === 'opgaver' && <Problems api={api} weeks={weeks} />}
       {shown === 'runde2' && <Runde2 api={api} onUnseen={setUnseen} />}
-      {shown === 'admin' && <Admin api={api} weeks={weeks} onPending={setPending} />}
+      {shown === 'admin' && staff && <Admin api={api} weeks={weeks} staff={staff} onPending={setPending} />}
     </Shell>
   );
 }

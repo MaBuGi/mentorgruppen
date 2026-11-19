@@ -39,10 +39,21 @@ export type R2Submission = {
   id: number; problem_id: string; images: string[]; note: string | null; created_at: string;
   verdict: Verdict | null; feedback: string | null; reviewed_by: string | null; reviewed_at: string | null; seen_at: string | null;
 };
-export type AdminR2Submission = R2Submission & { user_id: string; name: string | null; email: string };
+export type LatexMeta = { model: string; pages?: number; input_tokens: number; output_tokens: number; cost_usd: number; at?: string };
+export type AdminR2Submission = R2Submission & {
+  user_id: string; name: string | null; email: string; latex: string | null; latex_meta: LatexMeta | null;
+};
 export type AdminR2Problem = Omit<R2Problem, 'opens_at'> & { answer: string | null; idea: string | null };
 export type AdminR2 = { problems: AdminR2Problem[]; submissions: AdminR2Submission[] };
 export type StorageUse = { files: number; bytes: number };
+export type AiUsage = { conversions: number; input_tokens: number; output_tokens: number; cost_usd: number };
+export type LatexResult = { latex: string; meta: LatexMeta | null; cached: boolean };
+
+// Holdet: 'admin' kan alt; 'assistent' har admin-adgang (ser alt, retter), men styrer ikke holdet.
+// topics: de emner, man retter (null = alle). notify: mail ved hver ny Runde 2-løsning i ens emner.
+export type Role = 'admin' | 'assistent';
+export type Staff = { role: Role; topics: Topic[] | null; notify: boolean };
+export type StaffMember = Staff & { email: string; name: string | null; me: boolean };
 
 export interface Api {
   mock: boolean;
@@ -59,6 +70,11 @@ export interface Api {
   submit(problem: string, letter: string): Promise<SubmitResult>;
   scoreboard(week: number | null): Promise<Scoreboard>;
   isAdmin(): Promise<boolean>;
+  myStaff(): Promise<Staff | null>; // egen rolle, eller null for elever
+  adminStaff(): Promise<StaffMember[]>;
+  adminSetStaff(email: string, role: Role, topics: Topic[] | null, notify: boolean | null): Promise<void>;
+  adminRemoveStaff(email: string): Promise<void>;
+  staffSetNotify(notify: boolean): Promise<void>;
   adminProgress(week: number): Promise<AdminProgress>;
   contests(): Promise<Contest[]>;
   contestProblems(contest: number): Promise<ContestProblem[]>; // tom før opens_at
@@ -80,6 +96,9 @@ export interface Api {
   adminR2Storage(): Promise<StorageUse>;
   adminR2Feedback(id: number, verdict: Verdict, feedback: string): Promise<void>;
   adminR2Delete(id: number): Promise<void>;
+  adminR2Latex(id: number, force?: boolean): Promise<LatexResult>; // AI-transskription (Edge Function 'latex'), gemmes
+  adminR2SaveLatex(id: number, latex: string): Promise<void>; // efter rettelse i hånden
+  adminR2AiUsage(): Promise<AiUsage>;
 }
 
 function fail(error: { message: string; code?: string } | null): void {
@@ -152,6 +171,28 @@ export function supabaseApi(url: string, key: string): Api {
     async isAdmin() {
       const { data } = await sb.rpc('is_admin');
       return data === true;
+    },
+    async myStaff() {
+      const { data, error } = await sb.rpc('my_staff');
+      fail(error);
+      return (data as Staff) ?? null;
+    },
+    async adminStaff() {
+      const { data, error } = await sb.rpc('admin_staff');
+      fail(error);
+      return (data as StaffMember[]) ?? [];
+    },
+    async adminSetStaff(email, role, topics, notify) {
+      const { error } = await sb.rpc('admin_set_staff', { p_email: email, p_role: role, p_topics: topics, p_notify: notify });
+      fail(error);
+    },
+    async adminRemoveStaff(email) {
+      const { error } = await sb.rpc('admin_remove_staff', { p_email: email });
+      fail(error);
+    },
+    async staffSetNotify(notify) {
+      const { error } = await sb.rpc('staff_set_notify', { p_notify: notify });
+      fail(error);
     },
     async adminProgress(week) {
       const { data, error } = await sb.rpc('admin_progress', { p_week: week });
@@ -272,6 +313,24 @@ export function supabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('admin_r2_delete', { p_id: id });
       fail(error);
       if ((data as string[])?.length) await bucket().remove(data as string[]);
+    },
+    async adminR2Latex(id, force = false) {
+      const { data, error } = await sb.functions.invoke('latex', { body: { id, force } });
+      if (error) {
+        // Edge Function'en svarer {error: "..."}; vis den besked i stedet for den generiske.
+        const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
+        throw new Error(body?.error ?? 'LaTeX-tjenesten svarede ikke. Er funktionen "latex" deployet?');
+      }
+      return data as LatexResult;
+    },
+    async adminR2SaveLatex(id, latex) {
+      const { error } = await sb.rpc('admin_r2_save_latex', { p_id: id, p_latex: latex, p_meta: null });
+      fail(error);
+    },
+    async adminR2AiUsage() {
+      const { data, error } = await sb.rpc('admin_r2_ai_usage');
+      fail(error);
+      return data as AiUsage;
     },
   };
 }
