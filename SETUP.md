@@ -59,7 +59,7 @@ web/public/fig/          figurer klippet ud af opgaver.pdf
 
    Gmail kan sende ca. 500 mails om dagen. Resend, Brevo og lignende virker også.
 4. Gå til **Authentication → Rate Limits** og hæv *emails per hour*, hvis mange elever logger ind samtidig.
-5. Gå til **Authentication → URL Configuration**. Sæt *Site URL* til sidens adresse (fx `https://mabugi.github.io/traeningsgym/`), og tilføj den samme adresse under *Redirect URLs*.
+5. Gå til **Authentication → URL Configuration**. Sæt *Site URL* til sidens adresse (fx `https://mabugi.github.io/mentorgruppen/`), og tilføj den samme adresse under *Redirect URLs*.
 
 ## 3. Hjemmesiden
 
@@ -72,7 +72,7 @@ npm run dev                     # mod det rigtige Supabase
 npm run dev:mock                # helt uden Supabase: database i browseren, demo-elever, login-kode 123456
 ```
 
-Udgivelse: repoet MaBuGi/traeningsgym bygger automatisk ved push til `main` (`.github/workflows/pages.yml`).
+Udgivelse: repoet MaBuGi/mentorgruppen bygger automatisk ved push til `main` (`.github/workflows/pages.yml`).
 Supabase-adressen og den offentlige nøgle ligger som repo-variablerne `SUPABASE_URL` og `SUPABASE_ANON_KEY`.
 Det byggede site indeholder hverken svar eller testdatabase (mock-delen fjernes ved build).
 
@@ -139,7 +139,7 @@ Pladsforbrug i SQL: `select count(*), pg_size_pretty(sum((metadata->>'size')::bi
 
 ## Ansøgning til Runde 2-træningen
 
-Siden **#ansog** (fx https://mabugi.github.io/traeningsgym/#ansog) er en offentlig formular, der virker uden login: navn, e-mail,
+Siden **#ansog** (fx https://mabugi.github.io/mentorgruppen/#ansog) er en offentlig formular, der virker uden login: navn, e-mail,
 skole, klassetrin, en forælders e-mail (påkrævet) og elevens mål til 2. runde (opgave 1-2, 3 eller 4-5; bruges kun til at
 sammensætte grupper). Der er link til den fra login-siden og fanen **Ansøg** for indloggede.
 Siden viser fristen med nedtælling og, fra 5 ansøgere, hvor mange der har ansøgt. Efter ansøgningen kan eleven dele linket

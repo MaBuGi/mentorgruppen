@@ -20,7 +20,7 @@
 const CONFIG = {
   SENDER_NAME: 'Mentorgruppen',
   SUBJECT: 'Du er optaget på Runde 2-træningen',            // TODO: ret emnet
-  TRAENINGSGYM_URL: 'https://mabugi.github.io/traeningsgym/',
+  TRAENINGSGYM_URL: 'https://mabugi.github.io/mentorgruppen/',
 };
 
 // TODO: indsæt den rigtige tekst. {{fornavn}}, {{navn}}, {{skole}}, {{klasse}} og {{maal}} erstattes for hver ansøger.
