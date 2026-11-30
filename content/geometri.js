@@ -1,4 +1,4 @@
-/* Træningsgym · Geometri: opgave 16–45 i ../../geometri/opgaver.pdf (1–15 er brugt i breakout), oversat til dansk.
+/* Mentorgruppen · Geometri: opgave 16–45 i ../../geometri/opgaver.pdf (1–15 er brugt i breakout), oversat til dansk.
    q(id, tekst, [A–E], figur) — svaret hentes fra ../../geometri/loesninger.txt af tools/build_weeks.py.
    figur = [side, x, y, bredde, højde] i PDF-punkter fra øverste venstre hjørne af siden i opgaver.pdf.
    Brug \( \) til matematik (KaTeX). */

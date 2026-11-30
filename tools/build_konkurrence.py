@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bygger Konkurrence-sættet (30 opgaver) til Træningsgym.
+"""Bygger Konkurrence-sættet (30 opgaver) til Mentorgruppen.
 
 Kør fra GM_TC/traeningsgym:  python3 tools/build_konkurrence.py
 - læser content/konkurrence.js (algebra-tekster hentes fra ../algebra/arcade/content.js)
@@ -218,7 +218,7 @@ PREAMBLE = r"""\documentclass[11pt]{article}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\headrule}{\hbox to\headwidth{\color{myblue}\leaders\hrule height \headrulewidth\hfill}}
-\fancyhead[L]{\small\sffamily\color{myblue}\textbf{HEADER} \textperiodcentered{} Træningsgym}
+\fancyhead[L]{\small\sffamily\color{myblue}\textbf{HEADER} \textperiodcentered{} Mentorgruppen}
 \fancyhead[R]{\small\sffamily\color{graa}TalentCamp \textperiodcentered{} Mentorgruppen}
 \fancyfoot[C]{\small\sffamily\color{graa}\thepage}
 \newtcolorbox{opgkort}{enhanced, colback=lysblaa, colframe=lysblaa, arc=3pt, boxrule=0pt,

@@ -1,4 +1,4 @@
--- Træningsgym: tabeller, adgangsregler og funktioner.
+-- Mentorgruppen: tabeller, adgangsregler og funktioner.
 -- Køres én gang i Supabase → SQL Editor (kan køres igen; den sletter ingen data). Kør derefter seed.sql.
 --
 -- Sikkerhedsmodellen:

@@ -1,4 +1,4 @@
-name: Træningsgym → GitHub Pages
+name: Mentorgruppen → GitHub Pages
 on:
   push:
     branches: [main]

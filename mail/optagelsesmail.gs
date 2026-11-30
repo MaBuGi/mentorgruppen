@@ -20,7 +20,7 @@
 const CONFIG = {
   SENDER_NAME: 'Mentorgruppen',
   SUBJECT: 'Du er optaget på Runde 2-træningen',            // TODO: ret emnet
-  TRAENINGSGYM_URL: 'https://mabugi.github.io/mentorgruppen/',
+  MENTORGRUPPEN_URL: 'https://mabugi.github.io/mentorgruppen/',
 };
 
 // TODO: indsæt den rigtige tekst. {{fornavn}}, {{navn}}, {{skole}}, {{klasse}} og {{maal}} erstattes for hver ansøger.
@@ -84,7 +84,7 @@ function sendTestEmail() {
 
 function send_(a, to, cc, prefix) {
   const vars = {
-    fornavn: String(a.name).split(' ')[0], navn: a.name, skole: a.school, klasse: a.grade, maal: a.goal || '', link: CONFIG.TRAENINGSGYM_URL,
+    fornavn: String(a.name).split(' ')[0], navn: a.name, skole: a.school, klasse: a.grade, maal: a.goal || '', link: CONFIG.MENTORGRUPPEN_URL,
   };
   const text = BODY.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vars ? vars[k] : m));
   const msg = {

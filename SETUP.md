@@ -1,4 +1,4 @@
-# Træningsgym: opsætning
+# Mentorgruppen: opsætning
 
 Hver uge åbner 30 Abel-opgaver (runde 1) i ét emne:
 
@@ -39,7 +39,7 @@ web/public/fig/          figurer klippet ud af opgaver.pdf
 
    Emne:
    ```
-   Din kode til Træningsgym
+   Din kode til Mentorgruppen
    ```
 
    Indhold:
@@ -55,7 +55,7 @@ web/public/fig/          figurer klippet ud af opgaver.pdf
    | Port | `465` |
    | User | gmail-adressen |
    | Password | app-adgangskoden |
-   | Sender name | `TalentCamp Træningsgym` |
+   | Sender name | `TalentCamp Mentorgruppen` |
 
    Gmail kan sende ca. 500 mails om dagen. Resend, Brevo og lignende virker også.
 4. Gå til **Authentication → Rate Limits** og hæv *emails per hour*, hvis mange elever logger ind samtidig.
