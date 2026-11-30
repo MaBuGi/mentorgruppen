@@ -3,7 +3,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import type { Scoreboard, ScoreRow } from './api';
 import { Card, Spinner } from './App';
 
-const MEDAL = ['#e0a526', '#9aa6ad', '#b8743c'];
+const MEDAL = ['#e0af68', '#a9b1d6', '#ff9e64'];
 const day = new Intl.DateTimeFormat('da-DK', { day: 'numeric', month: 'short', timeZone: 'Europe/Copenhagen' });
 const dayTime = new Intl.DateTimeFormat('da-DK', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' });
 const clock = new Intl.DateTimeFormat('da-DK', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' });
@@ -73,11 +73,11 @@ export default function ScoreboardView({ load, start, end: endAt, subtitle, titl
             <div className="h-80 w-full">
               <ResponsiveContainer>
                 <LineChart data={merged(chartRows(data.rows), from, end)} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                  <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
+                  <CartesianGrid stroke="#3b4261" strokeDasharray="3 3" />
                   <XAxis dataKey="t" type="number" scale="time" domain={[from, end]}
-                    ticks={short ? undefined : dayTicks(from, end)} tickFormatter={(t) => (short ? clock : day).format(t)} tick={{ fontSize: 12 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 12 }} width={44} />
-                  <Tooltip labelFormatter={(t) => dayTime.format(t as number)} formatter={(v, n) => [`${v} point`, n]} />
+                    ticks={short ? undefined : dayTicks(from, end)} tickFormatter={(t) => (short ? clock : day).format(t)} tick={{ fontSize: 12, fill: 'currentColor' }} stroke="#414868" />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'currentColor' }} stroke="#414868" width={44} />
+                  <Tooltip contentStyle={{ background: 'var(--color-slate-50)', border: '1px solid var(--color-slate-200)', borderRadius: 8, color: 'var(--color-fg)' }} labelFormatter={(t) => dayTime.format(t as number)} formatter={(v, n) => [`${v} point`, n]} />
                   <Legend />
                   {chartRows(data.rows).map((r, i) => (
                     <Line key={r.name} name={r.name} dataKey={`k${i}`} type="stepAfter"

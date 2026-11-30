@@ -610,3 +610,445 @@ revoke all on function public.create_team(int, text), public.join_team(bigint), 
 grant execute on function public.create_team(int, text), public.join_team(bigint), public.contest_teams(int),
   public.my_team(int), public.contest_submit(text, text), public.team_scoreboard(int), public.reveal_contest(int, boolean),
   public.admin_contest(int) to authenticated;
+
+-- ================================================================== Runde 2 (løsninger som billeder + feedback)
+-- Åbne opgaver (Abel 2. runde og finale) i fire emner. Eleven skriver en løsning på papir, tager billeder af den
+-- (1–6 sider) og indsender dem; en administrator giver en vurdering (løst / delvis / ikke løst endnu) og skriftlig
+-- feedback. Eleven kan indsende igen, når der er givet feedback, og ser alle sine egne indsendelser med feedback.
+--
+-- Billederne ligger i den PRIVATE Storage-bucket 'runde2' (aldrig i databasen og aldrig på GitHub) under
+-- '<user_id>/<uuid>.jpg'. Hjemmesiden skalerer dem ned (≤ 2000 px, JPEG) før upload, så en side fylder ≈ 0,2–0,5 MB.
+-- Eleven kan kun uploade til og læse sin egen mappe; administratorer kan læse alt (via signerede links).
+-- seed_runde2.sql indsætter opgaverne og (i r2_keys, kun for administratorer) svar og idé.
+
+create table if not exists public.r2_problems (
+  id       text primary key,                -- fx 'r2/2024-25/finale-3a'
+  topic    text not null check (topic in ('algebra', 'kombinatorik', 'talteori', 'geometri')),
+  nr       int not null,                    -- rækkefølgen inden for emnet
+  source   text not null,                   -- fx 'Abel 2024/25, finale, opg. 3a'
+  text     text not null,                   -- HTML med KaTeX-matematik i \( \)
+  figure   text,
+  opens_at timestamptz not null default now(),
+  unique (topic, nr)
+);
+
+create table if not exists public.r2_keys (
+  problem_id text primary key references public.r2_problems(id) on delete cascade,
+  answer     text,                          -- kun for 2. runde-opgaver (HTML)
+  idea       text                           -- kort idé til den, der retter (HTML)
+);
+
+create table if not exists public.r2_submissions (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  problem_id  text not null references public.r2_problems(id) on delete cascade,
+  images      text[] not null,              -- stier i bucket 'runde2'
+  note        text check (char_length(note) <= 2000),
+  created_at  timestamptz not null default now(),
+  verdict     text check (verdict in ('loest', 'delvis', 'ikke')),
+  feedback    text check (char_length(feedback) <= 5000),
+  reviewed_by text,                         -- administratorens visningsnavn
+  reviewed_at timestamptz,
+  seen_at     timestamptz                   -- hvornår eleven så den seneste feedback
+);
+create index if not exists r2_submissions_user_idx on public.r2_submissions (user_id, problem_id);
+create index if not exists r2_submissions_pending_idx on public.r2_submissions (created_at) where reviewed_at is null;
+
+alter table public.r2_problems    enable row level security;
+alter table public.r2_keys        enable row level security;
+alter table public.r2_submissions enable row level security;
+
+revoke all on public.r2_problems, public.r2_keys, public.r2_submissions from anon, authenticated;
+grant select on public.r2_problems, public.r2_submissions to authenticated;
+
+drop policy if exists r2_problems_read on public.r2_problems;
+create policy r2_problems_read on public.r2_problems for select to authenticated using (opens_at <= now());
+
+drop policy if exists r2_submissions_own on public.r2_submissions;
+create policy r2_submissions_own on public.r2_submissions for select to authenticated using (user_id = auth.uid());
+-- r2_keys har ingen policies. Indsendelser oprettes, trækkes tilbage og rettes kun gennem funktionerne nedenfor.
+
+-- Storage: privat bucket med en grænse på 3 MB pr. fil og kun billedformater.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('runde2', 'runde2', false, 3145728, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- Upload kun i egen mappe og højst 100 filer pr. elev (så ingen kan fylde projektets 1 GB op).
+drop policy if exists r2_upload on storage.objects;
+create policy r2_upload on storage.objects for insert to authenticated
+  with check (bucket_id = 'runde2'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and (select count(*) from storage.objects o
+         where o.bucket_id = 'runde2' and (storage.foldername(o.name))[1] = auth.uid()::text) < 100);
+
+drop policy if exists r2_read on storage.objects;
+create policy r2_read on storage.objects for select to authenticated
+  using (bucket_id = 'runde2' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- Eleven kan slette egne billeder, men ikke dem, der allerede har fået feedback. Administratorer kan slette alt.
+drop policy if exists r2_delete on storage.objects;
+create policy r2_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'runde2' and (public.is_admin() or (
+    (storage.foldername(name))[1] = auth.uid()::text
+    and not exists (select 1 from public.r2_submissions s
+                    where s.user_id = auth.uid() and s.reviewed_at is not null and storage.objects.name = any(s.images)))));
+
+-- Indsend en løsning (billederne skal være uploadet først). Returnerer {id}.
+create or replace function public.r2_submit(p_problem text, p_images text[], p_note text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  n int := coalesce(array_length(p_images, 1), 0);
+  img text;
+  sid bigint;
+begin
+  if uid is null then
+    raise exception 'Du er ikke logget ind.';
+  end if;
+  if not exists (select 1 from public.profiles where user_id = uid) then
+    raise exception 'Vælg et navn, før du indsender.';
+  end if;
+  if not exists (select 1 from public.r2_problems where id = p_problem and opens_at <= now()) then
+    raise exception 'Ukendt opgave.';
+  end if;
+  if n < 1 or n > 6 then
+    raise exception 'Indsend 1–6 billeder.';
+  end if;
+  if (select count(distinct x) from unnest(p_images) x) <> n then
+    raise exception 'Det samme billede er med to gange.';
+  end if;
+  foreach img in array p_images loop
+    if img is null or img !~ ('^' || uid::text || '/[0-9a-f-]{36}\.(jpg|png|webp)$') then
+      raise exception 'Ugyldigt billede.';
+    end if;
+  end loop;
+  p_note := nullif(btrim(coalesce(p_note, '')), '');
+  if char_length(p_note) > 2000 then
+    raise exception 'Kommentaren er for lang (højst 2000 tegn).';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('r2/' || uid::text || '/' || p_problem));
+  if exists (select 1 from public.r2_submissions where user_id = uid and problem_id = p_problem and reviewed_at is null) then
+    raise exception 'Du har allerede en løsning, der venter på feedback. Træk den tilbage, hvis du vil sende en ny.';
+  end if;
+  if (select count(*) from public.r2_submissions where user_id = uid and problem_id = p_problem) >= 10 then
+    raise exception 'Du har indsendt 10 løsninger til denne opgave. Spørg en træner.';
+  end if;
+  if exists (select 1 from public.r2_submissions s where s.images && p_images) then
+    raise exception 'Billedet er allerede brugt.';
+  end if;
+  insert into public.r2_submissions (user_id, problem_id, images, note) values (uid, p_problem, p_images, p_note)
+    returning id into sid;
+  return json_build_object('id', sid);
+end;
+$$;
+
+-- Træk en løsning tilbage, før der er givet feedback. Returnerer billedstierne, som hjemmesiden så sletter i Storage.
+create or replace function public.r2_withdraw(p_id bigint) returns text[]
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  imgs text[];
+begin
+  delete from public.r2_submissions where id = p_id and user_id = auth.uid() and reviewed_at is null
+    returning images into imgs;
+  if imgs is null then
+    raise exception 'Løsningen kan ikke trækkes tilbage (den har måske lige fået feedback).';
+  end if;
+  return imgs;
+end;
+$$;
+
+-- Eleven har set feedbacken på en opgave.
+create or replace function public.r2_seen(p_problem text) returns void
+language sql volatile security definer set search_path = public as $$
+  update public.r2_submissions set seen_at = now()
+  where user_id = auth.uid() and problem_id = p_problem and reviewed_at is not null and seen_at is null;
+$$;
+
+-- Alt til retning: opgaver med svar/idé og alle indsendelser med elevens navn og e-mail. Kun for administratorer.
+create or replace function public.admin_r2() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return json_build_object(
+    'problems', coalesce((
+      select json_agg(json_build_object('id', p.id, 'topic', p.topic, 'nr', p.nr, 'source', p.source, 'text', p.text,
+                                        'figure', p.figure, 'answer', k.answer, 'idea', k.idea) order by p.topic, p.nr)
+      from public.r2_problems p left join public.r2_keys k on k.problem_id = p.id), '[]'::json),
+    'submissions', coalesce((
+      select json_agg(json_build_object('id', s.id, 'problem_id', s.problem_id, 'user_id', s.user_id,
+                                        'name', pr.display_name, 'email', au.email, 'images', s.images, 'note', s.note,
+                                        'created_at', s.created_at, 'verdict', s.verdict, 'feedback', s.feedback,
+                                        'reviewed_by', s.reviewed_by, 'reviewed_at', s.reviewed_at, 'seen_at', s.seen_at)
+                      order by s.created_at)
+      from public.r2_submissions s join auth.users au on au.id = s.user_id
+      left join public.profiles pr on pr.user_id = s.user_id), '[]'::json)
+  );
+end;
+$$;
+
+-- Plads brugt i bucket 'runde2'. security invoker: læser storage.objects gennem administratorens egen læseadgang.
+create or replace function public.admin_r2_storage() returns json
+language sql stable security invoker set search_path = public as $$
+  select json_build_object('files', count(*), 'bytes', coalesce(sum((o.metadata ->> 'size')::bigint), 0))
+  from storage.objects o where o.bucket_id = 'runde2' and public.is_admin();
+$$;
+
+-- Giv (eller ret) feedback. Eleven får den markeret som ny.
+create or replace function public.admin_r2_feedback(p_id bigint, p_verdict text, p_feedback text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  who text;
+  s public.r2_submissions;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  if p_verdict is null or p_verdict not in ('loest', 'delvis', 'ikke') then
+    raise exception 'Vælg en vurdering.';
+  end if;
+  p_feedback := nullif(btrim(coalesce(p_feedback, '')), '');
+  if char_length(p_feedback) > 5000 then
+    raise exception 'Feedbacken er for lang (højst 5000 tegn).';
+  end if;
+  select coalesce(pr.display_name, split_part(auth.jwt() ->> 'email', '@', 1)) into who
+    from (select 1) x left join public.profiles pr on pr.user_id = auth.uid();
+  update public.r2_submissions set verdict = p_verdict, feedback = p_feedback, reviewed_by = who,
+    reviewed_at = now(), seen_at = null
+    where id = p_id returning * into s;
+  if not found then
+    raise exception 'Løsningen findes ikke (længere).';
+  end if;
+  return json_build_object('id', s.id, 'verdict', s.verdict, 'feedback', s.feedback, 'reviewed_by', s.reviewed_by,
+                           'reviewed_at', s.reviewed_at);
+end;
+$$;
+
+-- Slet en indsendelse (fx et forkert billede). Returnerer billedstierne, som hjemmesiden sletter i Storage.
+create or replace function public.admin_r2_delete(p_id bigint) returns text[]
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  imgs text[];
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  delete from public.r2_submissions where id = p_id returning images into imgs;
+  return coalesce(imgs, '{}');
+end;
+$$;
+
+revoke all on function public.r2_submit(text, text[], text), public.r2_withdraw(bigint), public.r2_seen(text),
+  public.admin_r2(), public.admin_r2_storage(), public.admin_r2_feedback(bigint, text, text), public.admin_r2_delete(bigint)
+  from public, anon;
+grant execute on function public.r2_submit(text, text[], text), public.r2_withdraw(bigint), public.r2_seen(text),
+  public.admin_r2(), public.admin_r2_storage(), public.admin_r2_feedback(bigint, text, text), public.admin_r2_delete(bigint)
+  to authenticated;
+
+-- ------------------------------------------------------------------ ansøgning til Runde 2-træningen
+-- En offentlig formular (siden #ansog, kræver ikke login): navn, e-mail, skole, klassetrin, en forælders e-mail og
+-- elevens mål til 2. runde.
+-- Alle bliver optaget; en admin sender den fælles optagelsesmail fra Admin → Ansøgninger (eller slår "send med det
+-- samme" til). Mailen sendes ikke af Supabase, men af Google Apps Script (mail/optagelsesmail.gs), som henter køen med
+-- mail_queue() og melder tilbage med mail_done(). Begge kræver mail_token, som kun står i apply_settings (ingen adgang
+-- udefra) og i Apps Scripts egne indstillinger. Hent den i SQL Editor:  select mail_token from apply_settings;
+
+create table if not exists public.apply_settings (
+  id          int primary key default 1 check (id = 1),
+  open        boolean not null default true,      -- formularen kan bruges
+  deadline    timestamptz,                         -- den frist, der vises (formularen lukker ikke af sig selv)
+  intro       text check (char_length(intro) <= 5000),
+  auto_accept boolean not null default false,      -- optagelsesmailen sendes med det samme ved ansøgning
+  mail_token  text not null default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')
+);
+insert into public.apply_settings (id) values (1) on conflict (id) do nothing;
+-- Fristen: mandag 7. december 2026 kl. 23.59 (sættes kun, hvis der ikke allerede er valgt en i Admin).
+update public.apply_settings set deadline = '2026-12-07 23:59:00+01' where id = 1 and deadline is null;
+
+create table if not exists public.applications (
+  id                bigint generated always as identity primary key,
+  name              text not null check (char_length(name) between 2 and 100),
+  email             text not null check (char_length(email) <= 200),
+  school            text not null check (char_length(school) between 2 and 120),
+  grade             text not null check (char_length(grade) <= 40),
+  parent_email      text not null check (char_length(parent_email) <= 200),
+  created_at        timestamptz not null default now(),
+  mail_requested_at timestamptz,                   -- sat i kø til optagelsesmailen
+  mail_sent_at      timestamptz,
+  mail_error        text
+);
+-- Elevens mål til 2. runde; bruges kun til at sammensætte grupper.
+alter table public.applications add column if not exists goal text check (goal in ('Løse opgave 1-2', 'Løse opgave 3', 'Løse opgave 4-5'));
+create unique index if not exists applications_email_idx on public.applications (lower(email));
+create index if not exists applications_queue_idx on public.applications (mail_requested_at)
+  where mail_requested_at is not null and mail_sent_at is null;
+
+alter table public.apply_settings enable row level security;
+alter table public.applications   enable row level security;
+revoke all on public.apply_settings, public.applications from anon, authenticated;
+-- Ingen policies: alt går gennem funktionerne nedenfor.
+
+-- Det, formularen viser: åben, frist, intro og hvor mange der har ansøgt. For alle (også uden login).
+create or replace function public.apply_info() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('open', s.open, 'deadline', s.deadline, 'intro', s.intro,
+                           'count', (select count(*) from public.applications))
+  from public.apply_settings s where s.id = 1;
+$$;
+
+-- Ansøg. Returnerer {status: 'new' | 'exists', mail: boolean}. En e-mail kan kun ansøge én gang; en eksisterende
+-- ansøgning ændres aldrig herfra (ellers kunne alle, der kender en e-mail, ændre forælderens adresse).
+drop function if exists public.apply(text, text, text, text, text); -- udgaven uden mål
+create or replace function public.apply(p_name text, p_email text, p_school text, p_grade text, p_parent_email text, p_goal text)
+returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  s public.apply_settings;
+  re constant text := '^[^@\s]+@[^@\s]+\.[^@\s]+$';
+begin
+  select * into s from public.apply_settings where id = 1;
+  if not s.open then
+    raise exception 'Ansøgningen er lukket.';
+  end if;
+  p_name := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+  p_email := lower(btrim(coalesce(p_email, '')));
+  p_school := btrim(regexp_replace(coalesce(p_school, ''), '\s+', ' ', 'g'));
+  p_grade := btrim(coalesce(p_grade, ''));
+  p_parent_email := lower(btrim(coalesce(p_parent_email, '')));
+  if char_length(p_name) < 2 or char_length(p_name) > 100 then
+    raise exception 'Skriv dit fulde navn.';
+  end if;
+  if p_email !~ re or char_length(p_email) > 200 then
+    raise exception 'Din e-mail ser forkert ud.';
+  end if;
+  if char_length(p_school) < 2 or char_length(p_school) > 120 then
+    raise exception 'Skriv navnet på din skole.';
+  end if;
+  if p_grade not in ('7. klasse', '8. klasse', '9. klasse', '10. klasse', '1. g', '2. g', '3. g', 'Andet') then
+    raise exception 'Vælg dit klassetrin.';
+  end if;
+  if p_parent_email !~ re or char_length(p_parent_email) > 200 then
+    raise exception 'Din forælders e-mail ser forkert ud.';
+  end if;
+  if p_parent_email = p_email then
+    raise exception 'Din forælders e-mail skal være en anden end din egen.';
+  end if;
+  if p_goal is null or p_goal not in ('Løse opgave 1-2', 'Løse opgave 3', 'Løse opgave 4-5') then
+    raise exception 'Vælg dit mål til 2. runde.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('apply/' || p_email));
+  if exists (select 1 from public.applications where lower(email) = p_email) then
+    return json_build_object('status', 'exists', 'mail', false);
+  end if;
+  -- Bremse mod spam: højst 60 nye ansøgninger på 10 minutter i alt.
+  if (select count(*) from public.applications where created_at > now() - interval '10 minutes') >= 60 then
+    raise exception 'Der kommer mange ansøgninger lige nu. Prøv igen om et par minutter.';
+  end if;
+  insert into public.applications (name, email, school, grade, parent_email, goal, mail_requested_at)
+    values (p_name, p_email, p_school, p_grade, p_parent_email, p_goal, case when s.auto_accept then now() end);
+  return json_build_object('status', 'new', 'mail', s.auto_accept);
+end;
+$$;
+
+-- Alt til Admin → Ansøgninger (uden mail_token).
+create or replace function public.admin_applications() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return json_build_object(
+    'settings', (select json_build_object('open', s.open, 'deadline', s.deadline, 'intro', s.intro, 'auto_accept', s.auto_accept)
+                 from public.apply_settings s where s.id = 1),
+    'applications', coalesce((
+      select json_agg(json_build_object('id', a.id, 'name', a.name, 'email', a.email, 'school', a.school, 'grade', a.grade,
+                                        'parent_email', a.parent_email, 'goal', a.goal, 'created_at', a.created_at,
+                                        'mail_requested_at', a.mail_requested_at, 'mail_sent_at', a.mail_sent_at,
+                                        'mail_error', a.mail_error) order by a.created_at)
+      from public.applications a), '[]'::json));
+end;
+$$;
+
+create or replace function public.admin_apply_settings(p_open boolean, p_deadline timestamptz, p_intro text, p_auto_accept boolean)
+returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  p_intro := nullif(btrim(coalesce(p_intro, '')), '');
+  if char_length(p_intro) > 5000 then
+    raise exception 'Teksten er for lang (højst 5000 tegn).';
+  end if;
+  update public.apply_settings set open = coalesce(p_open, true), deadline = p_deadline, intro = p_intro,
+    auto_accept = coalesce(p_auto_accept, false) where id = 1;
+end;
+$$;
+
+-- Sæt optagelsesmailen i kø. p_ids = null: alle, der hverken har fået den eller står i kø (og dem, hvor den fejlede).
+-- Med id'er: netop dem (også igen, hvis de allerede har fået den).
+-- Returnerer antallet, der blev sat i kø.
+create or replace function public.admin_send_acceptance(p_ids bigint[]) returns int
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  n int;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  update public.applications set mail_requested_at = now(), mail_sent_at = null, mail_error = null
+    where (p_ids is null and mail_sent_at is null and (mail_requested_at is null or mail_error is not null)) or id = any(p_ids);
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+create or replace function public.admin_application_delete(p_id bigint) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  delete from public.applications where id = p_id;
+end;
+$$;
+
+-- Til Apps Script: mails i kø (højst 50 ad gangen) og kvittering for hver.
+create or replace function public.mail_queue(p_token text) returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if p_token is null or p_token <> (select mail_token from public.apply_settings where id = 1) then
+    raise exception 'Forkert mail_token.';
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('id', a.id, 'name', a.name, 'email', a.email, 'parent_email', a.parent_email,
+                                      'school', a.school, 'grade', a.grade, 'goal', a.goal) order by a.mail_requested_at, a.id)
+    from (select * from public.applications where mail_requested_at is not null and mail_sent_at is null and mail_error is null
+          order by mail_requested_at, id limit 50) a), '[]'::json);
+end;
+$$;
+
+create or replace function public.mail_done(p_token text, p_id bigint, p_error text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if p_token is null or p_token <> (select mail_token from public.apply_settings where id = 1) then
+    raise exception 'Forkert mail_token.';
+  end if;
+  update public.applications
+    set mail_sent_at = case when p_error is null then now() end, mail_error = left(p_error, 500)
+    where id = p_id and mail_sent_at is null;
+end;
+$$;
+
+revoke all on function public.apply_info(), public.apply(text, text, text, text, text, text), public.admin_applications(),
+  public.admin_apply_settings(boolean, timestamptz, text, boolean), public.admin_send_acceptance(bigint[]),
+  public.admin_application_delete(bigint), public.mail_queue(text), public.mail_done(text, bigint, text)
+  from public, anon, authenticated;
+grant execute on function public.apply_info(), public.apply(text, text, text, text, text, text), public.mail_queue(text),
+  public.mail_done(text, bigint, text) to anon, authenticated;
+grant execute on function public.admin_applications(), public.admin_apply_settings(boolean, timestamptz, text, boolean),
+  public.admin_send_acceptance(bigint[]), public.admin_application_delete(bigint) to authenticated;

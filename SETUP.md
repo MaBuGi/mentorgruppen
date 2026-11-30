@@ -112,3 +112,70 @@ Tider rettes i Table Editor → `contests` (`opens_at`, `closes_at`, `freeze_min
 - **Ret en opgave.** Ret i `content/<emne>.js`, kør `python3 tools/build_weeks.py`, og kør `seed.sql` igen.
 - **Nye uger.** Tilføj en linje i `WEEKS`. For et nyt emne skal der også oprettes en `content/<emne>.js`. Kør derefter build og seed.
 - **En elev vil skifte navn eller slettes.** Brug Table Editor → `profiles`, eller Authentication → Users → Delete.
+
+## Runde 2 (løsninger som billeder + feedback)
+
+Fanen **Runde 2** erstatter Konkurrence-fanen (holdkonkurrencens resultat ligger stadig under Admin → Konkurrence (arkiv)).
+20 åbne opgaver fra Abel 2. runde og finale, fem pr. emne (Algebra, Kombinatorik, Talteori, Geometri). Eleven uploader billeder
+af sin håndskrevne løsning (1–6 sider); en admin giver en vurdering (Løst / Delvist løst / Ikke løst endnu) og skriftlig feedback
+under Admin → Runde 2. Eleven ser feedbacken med et rødt badge og kan indsende en ny version.
+
+Lager: billederne ligger i den **private** Supabase Storage-bucket `runde2` (aldrig i databasen og aldrig i GitHub-repoet, som er
+offentligt). Browseren skalerer hver side ned til højst 1800 px JPEG (≈ 0,2–0,5 MB) før upload; bucketten afviser filer over 3 MB
+og andet end billeder, og hver elev kan højst have 100 filer. Gratisplanens 1 GB rækker til ≈ 3000 sider. Admin → Runde 2 viser
+forbruget. Admins ser billederne via signerede links, der gemmes i 50 min. i browseren (sparer båndbredde).
+
+```
+tools/build_runde2.py      vælger opgaverne (PICK) fra ../Runde2/data og skriver supabase/seed_runde2.sql (svar + idé, gitignored)
+test/runde2.test.mjs       tests af adgang, upload-regler, indsendelse og feedback:  cd test && node runde2.test.mjs
+test/runde2_stub.sql       testopgaver, bruges af testen og af dev:mock, hvis seed_runde2.sql mangler
+```
+
+Udrulning (rækkefølgen er vigtig):
+1. SQL Editor: kør `supabase/schema.sql` (opretter også bucketten og Storage-reglerne) og derefter `supabase/seed_runde2.sql`.
+2. Push til `main`.
+
+Pladsforbrug i SQL: `select count(*), pg_size_pretty(sum((metadata->>'size')::bigint)) from storage.objects where bucket_id = 'runde2';`
+
+## Ansøgning til Runde 2-træningen
+
+Siden **#ansog** (fx https://mabugi.github.io/traeningsgym/#ansog) er en offentlig formular, der virker uden login: navn, e-mail,
+skole, klassetrin, en forælders e-mail (påkrævet) og elevens mål til 2. runde (opgave 1-2, 3 eller 4-5; bruges kun til at
+sammensætte grupper). Der er link til den fra login-siden og fanen **Ansøg** for indloggede.
+Siden viser fristen med nedtælling og, fra 5 ansøgere, hvor mange der har ansøgt. Efter ansøgningen kan eleven dele linket
+eller logge ind og træne med det samme (e-mailen er udfyldt). En e-mail kan kun ansøge én gang, og en ansøgning kan ikke
+ændres fra formularen (ret eller slet den under Admin).
+
+**Kun ansøgning:** Med `ONLY_APPLY = true` i `web/src/config.ts` viser alle adresser kun ansøgningen, og der er intet login-link.
+Administratorer logger ind på den skjulte adresse **#login** og ser hele siden. Andre, der logger ind, ser stadig kun
+ansøgningen (med "Log ud"). Det er kun skjult i hjemmesiden; databasen giver stadig indloggede elever adgang til opgaverne.
+Sæt den til `false` og push for at åbne for det hele igen.
+
+**Admin → Ansøgninger:** frist, tekst øverst, åben/lukket, "Send optagelsesmail med det samme", listen over ansøgere med
+mailstatus, CSV, og knappen **Send til N ansøgere** (den fælles optagelsesmail til alle, der ikke har fået den). Fristen
+lukker ikke formularen; efter fristen vises den bare ikke længere.
+
+**Optagelsesmailen** sendes af Google Apps Script fra din Gmail (`mail/optagelsesmail.gs`), med kopi til forælderen.
+Hjemmesiden sætter kun ansøgere i kø; scriptet henter køen med `mail_queue()` og melder tilbage med `mail_done()`. Begge
+kræver `mail_token`, som kun findes i databasen og i scriptets indstillinger.
+
+1. SQL Editor: kør `supabase/schema.sql`, og hent tokenet: `select mail_token from apply_settings;`
+2. script.google.com → Nyt projekt → indsæt `mail/optagelsesmail.gs`. Ret `CONFIG.SUBJECT` og `BODY` (teksten til mailen).
+3. Projektindstillinger → Script Properties: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (den offentlige) og `MAIL_TOKEN`.
+4. Kør `sendTestEmail()` (godkend adgang til Gmail), og tjek mailen.
+5. Kør `installTrigger()` én gang. Køen sendes derefter hvert minut.
+6. Valgfrit, så mailen kommer med det samme: Implementér → Ny implementering → Web-app, "Udfør som: mig", "Adgang: alle".
+   Læg adressen i repo-variablen `MAIL_URL` (og i `web/.env.local` som `VITE_MAIL_URL`) og push. Kaldet sender kun det, der
+   allerede står i køen, så det er ufarligt, at adressen er offentlig.
+
+Gmail-kvoten for MailApp er ca. 100 modtagere om dagen på en almindelig Gmail-konto (1500 med Workspace), og kopien til
+forælderen tæller med: ≈ 50 ansøgere om dagen. Er kvoten brugt, bliver resten i køen og sendes næste dag. En mail, der
+fejler (fx ugyldig adresse), vises som "Fejl" og prøves ikke igen, før du trykker **Send igen**.
+Nyt token (fx hvis det er lækket): `update apply_settings set mail_token = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');`
+og ret det i Apps Script.
+
+```
+mail/optagelsesmail.gs     Apps Script, der sender optagelsesmailen
+test/ansoegning.test.mjs   tests af formular, admin og mailkø:  cd test && node ansoegning.test.mjs
+```
+`npm run dev:mock` har fem demoansøgere; "sendte" mails skrives i browserens konsol.

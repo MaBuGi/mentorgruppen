@@ -8,6 +8,13 @@ Kør fra GM_TC/traeningsgym:  python3 tools/build_konkurrence.py
 - rækkefølgen er den i content/konkurrence.js; tjekker at nøglen (Abel-nr; kval-opgave k = KVAL_KEY(k)) aldrig falder
 - klipper figurer ud af opgaver.pdf og tegner alle geometrifigurer med TikZ (content/konkurrence_fig/*.tikz) -> web/public/fig/
 - skriver supabase/seed_konkurrence.sql (med svar; .gitignore'd) og konkurrence/{konkurrence,facit}.tex + .pdf
+
+Ekstraopgaver under konkurrencen:  python3 tools/build_konkurrence.py --ekstra
+- læser content/konkurrence_ekstra.js; opgaverne bliver nr. N+1, N+2, … (tilføjes bagerst)
+- tjekker det samme + at ingen af dem allerede er i content/konkurrence.js
+- skriver supabase/seed_konkurrence_ekstra.sql, som KUN indsætter/opdaterer disse opgaver
+  (ingen omnummerering og ingen sletning: holdenes forsøg på de første N røres ikke)
+  og konkurrence/ekstra.pdf + konkurrence/ekstra_facit.pdf
 """
 import base64, json, re, subprocess, sys
 from pathlib import Path
@@ -21,6 +28,7 @@ TITLE = 'Konkurrence'
 OPENS = '2026-11-15 16:15'   # dansk tid
 CLOSES = '2026-11-15 17:15'
 N = 30
+EKSTRA = '--ekstra' in sys.argv
 SMASH = Path.home() / 'TC/HowToWinMathCompetitions/Geometri_Runde_1/geometry_smash/abelkonkurransen_geometri.tex'
 OUT = HERE / 'konkurrence'
 # Figurerne må ikke ligge i det offentlige repo før konkurrencen: de lægges i konkurrence/fig (gitignored)
@@ -61,8 +69,8 @@ def kval_figures():
     return set(figs)
 
 
-def load():
-    probs = load_js(HERE / 'content' / 'konkurrence.js', 'KONK')
+def load(name='konkurrence.js'):
+    probs = load_js(HERE / 'content' / name, 'KONK')
     arcade = {p['id']: p for p in load_js(GM / 'algebra' / 'arcade' / 'content.js', 'ABEL')}
     for p in probs:
         if p['src'] == 'abel' and p['text'] is None:
@@ -75,7 +83,9 @@ def load():
 def main():
     errors = []
     FIG.mkdir(parents=True, exist_ok=True)
-    probs = load()
+    base = load()
+    probs = load('konkurrence_ekstra.js') if EKSTRA else base
+    start = len(base) + 1 if EKSTRA else 1
     gym = gym_ids()
     smash = set(re.findall(r'label\{opg:(\d{4}-\d+)\}', SMASH.read_text(encoding='utf-8')))
     offs, used = {}, {}
@@ -114,7 +124,12 @@ def main():
     ids = [p['pid'] for p in probs]
     if len(set(ids)) != len(ids):
         errors.append('dubletter i content/konkurrence.js')
-    if len(probs) != N:
+    if EKSTRA:
+        old = {f"{p['topic']}/{p['id']}" if p['src'] == 'abel' else f"geometri/{p['id']}" for p in base}
+        errors += [f"{i}: er allerede i content/konkurrence.js" for i in ids if i in old]
+        if len(base) != N:
+            errors.append(f'content/konkurrence.js har {len(base)} opgaver, ventede {N}')
+    elif len(probs) != N:
         errors.append(f'{len(probs)} opgaver, ventede {N}')
     if errors:
         print('\n'.join('FEJL: ' + e for e in errors))
@@ -124,7 +139,7 @@ def main():
     for a, b in zip(probs, probs[1:]):
         if b['key'] < a['key']:
             errors.append(f"{b['pid']} (nøgle {b['key']}) står efter {a['pid']} (nøgle {a['key']})")
-    unused = drawn - {p['figure'] for p in probs if p['src'] == 'kval'}
+    unused = drawn - {p['figure'] for p in base + (probs if EKSTRA else []) if p['src'] == 'kval'}
     if unused:
         errors.append(f'ubrugte TikZ-figurer: {sorted(unused)}')
     if errors:
@@ -133,11 +148,11 @@ def main():
 
     from collections import Counter
     print('emner:', dict(Counter(p['topic'] for p in probs)), '· svar:', dict(sorted(Counter(p['ans'] for p in probs).items())))
-    for nr, p in enumerate(probs, 1):
+    for nr, p in enumerate(probs, start):
         print(f"{nr:2} {p['topic']:13} {p['source']:45} {p['ans']}{'  [figur]' if p['figure'] else ''}")
 
-    write_sql(probs)
-    write_tex(probs)
+    write_sql(probs, start)
+    write_tex(probs, start)
 
 
 def data_uri(name):
@@ -146,16 +161,21 @@ def data_uri(name):
     return 'data:image/png;base64,' + base64.b64encode((FIG / name).read_bytes()).decode()
 
 
-def write_sql(probs):
+def write_sql(probs, start=1):
     def lit(s):
         return '$q$' + s + '$q$' if s is not None else 'null'
-    sql = ['-- GENERERET af tools/build_konkurrence.py. Indeholder svarene: må ikke committes eller lægges på hjemmesiden.',
+    if EKSTRA:
+        sql = ['-- GENERERET af tools/build_konkurrence.py --ekstra. Indeholder svarene: må ikke committes.',
+               f'-- Tilføjer opgave {start}–{start + len(probs) - 1} bagerst i konkurrencen. Rører ikke de første {start - 1}, holdene eller forsøgene.',
+               '-- Eleverne skal genindlæse siden for at se dem.', 'begin;']
+    else:
+        sql = ['-- GENERERET af tools/build_konkurrence.py. Indeholder svarene: må ikke committes eller lægges på hjemmesiden.',
            '-- Kør efter schema.sql. Kan køres igen: opgaver og svar opdateres; hold og forsøg bevares.', 'begin;',
            f"insert into contests (id, title, opens_at, closes_at) values ({CONTEST}, '{TITLE}', "
            f"timestamptz '{OPENS} Europe/Copenhagen', timestamptz '{CLOSES} Europe/Copenhagen')\n"
            f"  on conflict (id) do update set title = excluded.title, opens_at = excluded.opens_at, closes_at = excluded.closes_at;",
            f"update contest_problems set nr = -nr where contest_id = {CONTEST};"]
-    for nr, p in enumerate(probs, 1):
+    for nr, p in enumerate(probs, start):
         sql.append(f"insert into contest_problems (id, contest_id, nr, topic, source, text, opts, figure) values ('{p['pid']}', "
                    f"{CONTEST}, {nr}, '{p['topic']}', '{p['source']}', {lit(p['text'])}, "
                    f"{lit(json.dumps(p['opts'], ensure_ascii=False))}::jsonb, {lit(data_uri(p['figure']))})\n"
@@ -163,10 +183,12 @@ def write_sql(probs):
                    f"source = excluded.source, text = excluded.text, opts = excluded.opts, figure = excluded.figure;")
         sql.append(f"insert into contest_answers (problem_id, letter) values ('{p['pid']}', '{p['ans']}') "
                    f"on conflict (problem_id) do update set letter = excluded.letter;")
-    sql.append(f'delete from contest_problems where contest_id = {CONTEST} and nr < 0;')
+    if not EKSTRA:
+        sql.append(f'delete from contest_problems where contest_id = {CONTEST} and nr < 0;')
     sql.append('commit;')
-    (HERE / 'supabase' / 'seed_konkurrence.sql').write_text('\n'.join(sql) + '\n', encoding='utf-8')
-    print('skrev supabase/seed_konkurrence.sql')
+    name = 'seed_konkurrence_ekstra.sql' if EKSTRA else 'seed_konkurrence.sql'
+    (HERE / 'supabase' / name).write_text('\n'.join(sql) + '\n', encoding='utf-8')
+    print('skrev supabase/' + name)
 
 
 EMNE = {'algebra': 'Algebra', 'kombinatorik': 'Kombinatorik', 'talteori': 'Talteori', 'geometri': 'Geometri'}
@@ -227,11 +249,11 @@ def head(header, title, subtitle):
     return PREAMBLE.replace('HEADER', header).replace('SUBTITLE', subtitle).replace('TITLE', title)
 
 
-def write_tex(probs):
+def write_tex(probs, start=1):
     """konkurrence.tex: opgaverne (uden svar). facit.tex: svarene for sig."""
     OUT.mkdir(exist_ok=True)
     cards = []
-    for nr, p in enumerate(probs, 1):
+    for nr, p in enumerate(probs, start):
         opts = '\\quad '.join(f'\\textbf{{{L}}}\\;{tex_math(o)}' for L, o in zip('ABCDE', p['opts']))
         if sum(len(o) for o in p['opts']) > 110:
             opts = '\\\\\n'.join(f'\\textbf{{{L}}}\\;{tex_math(o)}' for L, o in zip('ABCDE', p['opts']))
@@ -245,12 +267,16 @@ Rigtigt svar giver 30, 15 eller 5 point i 1., 2.\ eller 3.\ forsøg, og forsøge
 \bigskip
 
 """)
-    compile_tex('konkurrence', head('Konkurrence', 'Konkurrence', f'{len(probs)} opgaver \\textperiodcentered{{}} {WHEN}')
+    if EKSTRA:
+        intro = f"Ekstraopgaver, der lægges til bagerst i konkurrencen som opgave {start}--{start + len(probs) - 1}.\n\\bigskip\n\n"
+    pre = 'ekstra' if EKSTRA else 'konkurrence'
+    compile_tex(pre, head('Konkurrence', 'Ekstraopgaver' if EKSTRA else 'Konkurrence',
+                          f'{len(probs)} opgaver \\textperiodcentered{{}} {WHEN}')
                 + intro + '\n'.join(cards) + '\n\\end{document}\n')
 
     rows = '\n'.join(f"{nr} & \\textbf{{{p['ans']}}} & {tex_math(p['opts']['ABCDE'.index(p['ans'])]).replace(chr(92) + 'dfrac', chr(92) + 'tfrac')} & "
                      f"{EMNE[p['topic']]} & {{\\small {p['source']}}} \\\\"
-                     for nr, p in enumerate(probs, 1))
+                     for nr, p in enumerate(probs, start))
     table = (r"""\renewcommand{\arraystretch}{1.2}
 {\small
 \begin{longtable}{r c >{\raggedright\arraybackslash}p{4.6cm} l l}
@@ -263,8 +289,8 @@ Rigtigt svar giver 30, 15 eller 5 point i 1., 2.\ eller 3.\ forsøg, og forsøge
 \end{longtable}}
 \end{document}
 """)
-    compile_tex('facit', head('Konkurrence', 'Facit', f'Konkurrence \\textperiodcentered{{}} {WHEN}') + table)
-    print('skrev konkurrence/konkurrence.tex/.pdf og konkurrence/facit.tex/.pdf')
+    compile_tex('ekstra_facit' if EKSTRA else 'facit', head('Konkurrence', 'Facit' + (' (ekstra)' if EKSTRA else ''), f'Konkurrence \\textperiodcentered{{}} {WHEN}') + table)
+    print(f'skrev konkurrence/{pre}.pdf og konkurrence/{"ekstra_facit" if EKSTRA else "facit"}.pdf')
 
 
 if __name__ == '__main__':
