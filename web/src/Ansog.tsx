@@ -11,12 +11,11 @@ import { ONLY_APPLY } from './config';
 
 const DONE_KEY = 'traeningsgym-ansog'; // husker, at man har ansøgt fra denne browser
 type Done = { name: string; email: string; mail: boolean; again: boolean };
-const DEFAULT_INTRO = `Vil du gerne gøre det godt i 2. runde af Georg Mohr? Træn med Mentorgruppen fra 12. december til 12. januar. Alle kan ansøge, også selvom du ikke var med i 1. runde.
+const DEFAULT_INTRO = `Vil du gerne gøre det godt i 2. runde af Georg Mohr? Så træn med Mentorgruppen. Alle kan ansøge, også selvom du ikke gik videre fra 1. runde.
 
-Du får en personlig træningsplan ud fra dine ambitioner, dit niveau og hvor meget tid du vil bruge. I juleferien mødes du tre gange online i 1,5 time med en gruppe på 3–5 elever, sat sammen efter hvor meget I har trænet før (husk småkager). Lørdag den 9. januar kl. 9–16 er der en fælles træningsdag online, hvor du skriver en aflevering med opgaver fra 2. runde.
+Formatet er anderledes end det netop afholdte forløb i november. Du er i en gruppe på 3-5 elever, sat sammen efter mål og niveau, og vi mødes tre gange online i 1.5 time i juleferien. Mellem møderne får du opgaver på hjemmesiden og videoer der gennemgår Teorien. Desuden afholder vi en fælles online træningsdag Lørdag 9. januar kl. 9–16, hvor du får et opgavesæt svarende til Runde 2.
 
-Forløbet foregår på TalentCampDKs Discord-server og undervises af Mathias Gilje. Det koster 700 kr. Efter fristen får du en mail med betalingsinformation og link til Discord.
-
+Forløbet foregår på Mentorgruppens Discord-server og hjemmeside og undervises af Mathias Gilje. Det koster 700 kr at deltage. Efter fristen får du en mail med betalingsinformation og link til Discord.
 Aspirantgruppen og 8.–9. klasse har hver deres separate forløb.
 
 NB: Er du gået videre til 2. runde, deltager du i selve konkurrencen via din egen skole. Vi afholder ikke konkurrencen.`;
