@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GOALS, GRADES, type Api, type ApplyForm, type ApplyInfo, type ApplyResult } from './api';
 import { Card, Spinner } from './App';
 import Emblem from './Emblem';
@@ -23,6 +23,8 @@ NB: Er du gået videre til 2. runde, deltager du i selve konkurrencen via din eg
 const input = 'w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-tc focus:ring-2 focus:ring-tc/20';
 const BASE = import.meta.env.BASE_URL; // './' (se vite.config.ts)
 export const APPLY_URL = () => `${location.origin}${location.pathname}#ansog`;
+// Linket i invitationsmailen (…/mentorgruppen/?video#ansog) starter teaseren med det samme.
+const AUTOPLAY = new URLSearchParams(location.search).has('video');
 
 export default function Ansog({ api, loggedIn, email: myEmail }: { api: Api; loggedIn: boolean; email?: string }) {
   const [info, setInfo] = useState<ApplyInfo | null>(null);
@@ -57,10 +59,7 @@ export default function Ansog({ api, loggedIn, email: myEmail }: { api: Api; log
         </div>
         {done ? <Success done={done} loggedIn={loggedIn} onReset={reset} /> : (
           <div className="px-7 py-6">
-            <video controls playsInline preload="metadata" poster={BASE + 'teaser_poster.jpg'}
-              className="mb-6 aspect-video w-full rounded-lg bg-black ring-1 ring-slate-300">
-              <source src={BASE + 'teaser.mp4'} type="video/mp4" />
-            </video>
+            <Teaser />
             <div className="space-y-3 whitespace-pre-line text-[15px] leading-relaxed">{info.intro ?? DEFAULT_INTRO}</div>
             {info.open ? <Form api={api} myEmail={myEmail} deadline={info.deadline} onDone={finish} /> : (
               <p className="mt-6 rounded-lg bg-slate-100 p-4 text-center font-medium">Ansøgningen er lukket. Tak for interessen!</p>
@@ -70,6 +69,38 @@ export default function Ansog({ api, loggedIn, email: myEmail }: { api: Api; log
       </Card>
       {!loggedIn && !ONLY_APPLY && (
         <p className="text-center text-sm"><a href="#opgaver" className="font-medium underline">Log ind</a></p>
+      )}
+    </div>
+  );
+}
+
+// Teaservideoen. Med ?video i adressen starter den af sig selv. Browsere tillader kun automatisk afspilning med lyd,
+// hvis siden har fået et klik, så afvises det, starter den uden lyd med en tydelig "Tryk for lyd"-knap.
+function Teaser() {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [muted, setMuted] = useState(false);
+  useEffect(() => {
+    const v = ref.current;
+    if (!AUTOPLAY || !v) return;
+    v.scrollIntoView({ block: 'center' });
+    v.play().catch(() => { v.muted = true; setMuted(true); return v.play(); }).catch(() => {});
+  }, []);
+  const unmute = () => { const v = ref.current; if (v) { v.muted = false; v.play().catch(() => {}); } setMuted(false); };
+  return (
+    <div className="relative mb-6">
+      <video ref={ref} controls playsInline preload={AUTOPLAY ? 'auto' : 'metadata'} poster={BASE + 'teaser_poster.jpg'}
+        onVolumeChange={(e) => { if (!e.currentTarget.muted) setMuted(false); }}
+        className="aspect-video w-full rounded-lg bg-black ring-1 ring-slate-300">
+        <source src={BASE + 'teaser.mp4'} type="video/mp4" />
+      </video>
+      {muted && (
+        <button type="button" onClick={unmute} style={{ background: 'rgba(0,0,0,.78)', color: '#fff' }}
+          className="absolute left-3 top-3 z-10 rounded-full px-4 py-2 text-sm font-semibold shadow-lg ring-1 ring-white/40">
+          <svg viewBox="0 0 24 24" className="mr-1.5 inline h-4 w-4 align-[-3px]" fill="currentColor" aria-hidden="true">
+            <path d="M3 9v6h4l5 5V4L7 9H3z" /><path d="M16 8.5a5 5 0 0 1 0 7" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
+          </svg>
+          Tryk for lyd
+        </button>
       )}
     </div>
   );
