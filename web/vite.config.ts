@@ -33,7 +33,10 @@ function mockMedia(): Plugin {
         const url = decodeURIComponent((req.url ?? '/').split('?')[0]);
         if (url === '/index.json') {
           const list = existsSync(dir) ? readdirSync(dir).flatMap((slug) =>
-            ['opgave.mp4', 'loesning.mp4'].filter((f) => existsSync(join(dir, slug, f))).map((f) => `${slug}/${f}`)) : [];
+            slug === 'koncept'
+              // Koncept-videoer: koncept/<id>/<navn>.mp4
+              ? readdirSync(join(dir, slug)).flatMap((id) => readdirSync(join(dir, slug, id)).filter((f) => f.endsWith('.mp4')).map((f) => `koncept/${id}/${f}`))
+              : ['opgave.mp4', 'loesning.mp4'].filter((f) => existsSync(join(dir, slug, f))).map((f) => `${slug}/${f}`)) : [];
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(list));
           return;

@@ -139,6 +139,7 @@ export interface Api {
   imageUrls(paths: string[]): Promise<Record<string, string>>; // midlertidige links til billederne
   r2Hint(problem: string): Promise<string>; // opgavens idé (HTML); logges, så træneren kan se det
   r2Video(problem: string, kind: R2VideoKind): Promise<string | null>; // signeret link, eller null (ingen adgang/ingen video)
+  kVideo(path: string): Promise<string | null>; // koncept-video i r2_media, fx 'koncept/pascal/del1.mp4'
   adminKoncepter(): Promise<AdminKoncepter>;
   mitMaal(): Promise<Niveau | null>; // målet fra ansøgningen (opg. 1–2, 3 eller 4–5), eller null
   kStatus(): Promise<KStatus[]>; // koncept-opgaverne: egen status
@@ -393,6 +394,14 @@ export function supabaseApi(url: string, key: string): Api {
     async r2Video(problem, kind) {
       // Signeringen går gennem RLS-policyen r2_media_read: ingen adgang (eller ingen fil) giver en fejl -> null.
       const path = `${r2Slug(problem)}/${kind}.mp4`;
+      const hit = videos.get(path);
+      if (hit && hit.until > Date.now()) return hit.url;
+      const { data, error } = await sb.storage.from('r2_media').createSignedUrl(path, 3600);
+      if (error || !data?.signedUrl) return null;
+      videos.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60e3 });
+      return data.signedUrl;
+    },
+    async kVideo(path) {
       const hit = videos.get(path);
       if (hit && hit.until > Date.now()) return hit.url;
       const { data, error } = await sb.storage.from('r2_media').createSignedUrl(path, 3600);

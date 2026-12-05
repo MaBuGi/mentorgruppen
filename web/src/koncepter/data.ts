@@ -4,7 +4,11 @@
 import type { Niveau } from '../api';
 
 export type Felt = 'regneteknik' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
-export type Video = { yt: string; start?: number } | { r2: string }; // YouTube-id eller mappe i bucket 'r2_media'
+// Et trin i et video-forløb: en video (fil i bucket 'r2_media' under koncept/<id>/) eller en opgave at tænke over,
+// evt. med et ur (min minutter), før næste video.
+export type Trin = { fil: string; titel: string } | { opgave: string; min?: number };
+// YouTube-id, en Runde 2-opgaves video, eller et forløb af videoer og opgaver (koncept-videoer i 'r2_media').
+export type Video = { yt: string; start?: number } | { r2: string } | { forloeb: Trin[] };
 export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video };
 
 export const FELTER: { id: Felt; navn: string; tegn: string }[] = [
@@ -55,7 +59,11 @@ export const KONCEPTER: Koncept[] = [
   k('geometri', 'inversion', 'Inversion', 'Spejl i en cirkel: linjer bliver til cirkler.', 'inversion'),
 
   k('kombinatorik', 'taeldet', 'Tæl det!', 'Gange- og additionsprincippet, rækkefølge eller ej.', 'taeldet'),
-  k('kombinatorik', 'pascal', 'Pascals trekant', 'Binomialkoefficienter og tæl på to måder.', 'pascal'),
+  k('kombinatorik', 'pascal', 'Pascals trekant', 'Binomialkoefficienter og tæl på to måder.', 'pascal', { forloeb: [
+    { fil: 'del1.mp4', titel: 'Del 1' },
+    { opgave: 'Brug 10 min på at finde de mønstre du kan.', min: 10 },
+    { fil: 'del2.mp4', titel: 'Del 2' },
+  ] }),
   k('kombinatorik', 'spilstrategier', 'Spilstrategier', 'Vindende stillinger og symmetri.', 'spil'),
   k('kombinatorik', 'grafteori', 'Grafteori', 'Punkter og kanter: grader, veje og træer.', 'graf'),
   k('kombinatorik', 'rekursion', 'Rekursion', 'Løs det store problem med de små.', 'rekursion'),

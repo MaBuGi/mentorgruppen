@@ -199,8 +199,9 @@ function R2Card({ api, problem, subs, unseen, reload }: {
 // En Runde 2-video fra den private bucket (signeret link). Opgavevideoen (autoplay) afspilles lydløst én gang, første
 // gang kortet ses, og bliver stående på sidste billede; den kan altid afspilles igen. Linket hentes først, når videoen
 // nærmer sig skærmen, så siden ikke henter alle videoer på én gang. Uden adgang eller uden video vises intet.
-export function R2Video({ api, problem, kind, autoplay, missing, onEnded }: {
-  api: Api; problem: string; kind: R2VideoKind; autoplay?: boolean; missing?: string; onEnded?: () => void;
+// path: en koncept-video (koncept/<id>/<navn>.mp4) i stedet for en opgaves video. sound: videoen har tale (ikke lydløs).
+export function R2Video({ api, problem, kind, path, sound, autoplay, missing, onEnded }: {
+  api: Api; problem?: string; kind?: R2VideoKind; path?: string; sound?: boolean; autoplay?: boolean; missing?: string; onEnded?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -218,9 +219,9 @@ export function R2Video({ api, problem, kind, autoplay, missing, onEnded }: {
   useEffect(() => {
     if (!near) return;
     let live = true;
-    api.r2Video(problem, kind).then((u) => { if (live) setSrc(u); }).catch(() => { if (live) setSrc(null); });
+    (path ? api.kVideo(path) : api.r2Video(problem!, kind!)).then((u) => { if (live) setSrc(u); }).catch(() => { if (live) setSrc(null); });
     return () => { live = false; };
-  }, [near, api, problem, kind]);
+  }, [near, api, problem, kind, path]);
   // Start opgavevideoen første gang mindst halvdelen af den er synlig.
   useEffect(() => {
     if (!autoplay || !src) return;
@@ -240,7 +241,7 @@ export function R2Video({ api, problem, kind, autoplay, missing, onEnded }: {
     <div ref={box} className={src ? 'relative mt-3 overflow-hidden rounded-lg bg-[#1a1b26]' : 'mt-3'}>
       {src && (
         <>
-          <video ref={video} src={src} muted playsInline controls preload={autoplay ? 'auto' : 'metadata'}
+          <video ref={video} src={src} muted={!sound} playsInline controls preload={autoplay ? 'auto' : 'metadata'}
             className="aspect-video w-full" onEnded={() => { setEnded(true); onEnded?.(); }} onPlay={() => setEnded(false)}
             controlsList="nodownload noplaybackrate" disablePictureInPicture onContextMenu={(e) => e.preventDefault()} />
           {ended && (

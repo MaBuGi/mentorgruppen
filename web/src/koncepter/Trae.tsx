@@ -207,7 +207,7 @@ function Hub({ id, navn, tegn, pos, opacity, delay }: { id: Felt; navn: string; 
 
 // Et koncept: ikonet svæver over en piedestal i feltets farve, med en ring for fremdriften og navnet under.
 function Knude({ k, f, valgt, delay, onClick }: { k: Koncept; f: Fremdrift; valgt: boolean; delay: number; onClick: (e: React.MouseEvent) => void }) {
-  const tom = f.total === 0;
+  const tom = f.total === 0 && !k.video;
   const klaret = !tom && f.loest === f.total;
   return (
     <button onClick={onClick} aria-expanded={valgt} title={k.navn}

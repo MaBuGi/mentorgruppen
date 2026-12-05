@@ -33,11 +33,13 @@ def main():
     a = ap.parse_args()
 
     files = sorted(p for p in MEDIA.glob('*/*.mp4') if p.name in KINDS and (not a.slugs or p.parent.name in a.slugs))
+    # Koncept-videoer (træet): media/runde2/koncept/<id>/<navn>.mp4 -> 'koncept/<id>/<navn>.mp4' i bucketen.
+    files += sorted(p for p in MEDIA.glob('koncept/*/*.mp4') if not a.slugs or f'koncept/{p.parent.name}' in a.slugs)
     if not files:
         sys.exit(f'ingen videoer i {MEDIA}')
     total = sum(p.stat().st_size for p in files)
     for p in files:
-        print(f'  {p.parent.name}/{p.name}  {p.stat().st_size / 1e6:.1f} MB')
+        print(f'  {p.relative_to(MEDIA).as_posix()}  {p.stat().st_size / 1e6:.1f} MB')
     print(f'{len(files)} filer, {total / 1e6:.0f} MB')
     if not a.yes:
         print('Intet uploadet. Kør med --yes for at uploade.')
@@ -48,7 +50,7 @@ def main():
     if not url or not key:
         sys.exit('Sæt SUPABASE_URL og SUPABASE_SERVICE_ROLE_KEY.')
     for p in files:
-        name = f'{p.parent.name}/{p.name}'
+        name = p.relative_to(MEDIA).as_posix()
         req = urllib.request.Request(f'{url}/storage/v1/object/{BUCKET}/{name}', data=p.read_bytes(), method='POST', headers={
             'Authorization': f'Bearer {key}', 'apikey': key, 'Content-Type': 'video/mp4', 'x-upsert': 'true',
             'Cache-Control': 'max-age=3600'})

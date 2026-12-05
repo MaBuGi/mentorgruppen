@@ -1172,7 +1172,7 @@ grant execute on function public.r2_hint(text) to authenticated;
 --   loesning.mp4: kun når eleven selv har en løsning til opgaven, som har fået feedback (reviewed_at er sat);
 --   administratorer og assistenter: alt.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('r2_media', 'r2_media', false, 20971520, array['video/mp4'])
+values ('r2_media', 'r2_media', false, 52428800, array['video/mp4'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
   allowed_mime_types = excluded.allowed_mime_types;
 
@@ -1366,7 +1366,9 @@ language sql stable security definer set search_path = public as $$
     or (split_part(p_name, '/', 2) = 'opgave.mp4'
         and exists (select 1 from public.r2_problems p where p.id = public.r2_media_problem(p_name) and p.opens_at <= now()))
     or (split_part(p_name, '/', 2) = 'loesning.mp4'
-        and public.r2_unlocked(auth.uid(), public.r2_media_problem(p_name))))
+        and public.r2_unlocked(auth.uid(), public.r2_media_problem(p_name)))
+    -- Koncept-videoer (træet): koncept/<koncept-id>/<navn>.mp4, fx koncept/pascal/del1.mp4, for alle indloggede.
+    or (split_part(p_name, '/', 1) = 'koncept' and p_name ~ '^koncept/[a-z0-9-]+/[a-z0-9_-]+\.mp4$'))
 $$;
 revoke all on function public.r2_media_allowed(text) from public, anon;
 grant execute on function public.r2_media_allowed(text) to authenticated;

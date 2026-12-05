@@ -101,4 +101,11 @@ await as('admin', `select admin_r2_delete($1)`, [s3]);
 assert.deepEqual(await visible('eva'), ['2099-00_runde2-1/opgave.mp4']);
 ok('slettes løsningen med feedback, lukker løsningsvideoen igen');
 
+console.log('koncept-videoer');
+assert.equal(await one('eva', `select r2_media_allowed('koncept/pascal/del1.mp4') as r`), true);
+assert.equal(await one('eva', `select r2_media_allowed('koncept/pascal/../x.mp4') as r`), false);
+assert.equal(await one('eva', `select r2_media_allowed('koncept/pascal/del1.png') as r`), false);
+assert.equal((await db.query(`select r2_media_allowed('koncept/pascal/del1.mp4') as r`)).rows[0].r, false); // ikke logget ind
+ok('koncept-videoer (koncept/<id>/<navn>.mp4) kan ses af alle indloggede, ikke af andre');
+
 console.log(`\n${passed} tests bestået`);

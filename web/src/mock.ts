@@ -201,6 +201,10 @@ export async function mockApi(): Promise<Api> {
       const ok = (await q<{ name: string }>(`select name from storage.objects where bucket_id = 'r2_media' and name = $1`, [name])).length;
       return ok ? `./r2-media/${name}` : null;
     },
+    async kVideo(path) {
+      const ok = await one<boolean>(`select r2_media_allowed($1) and exists (select 1 from storage.objects where bucket_id = 'r2_media' and name = $1) as r`, [path]);
+      return ok ? `./r2-media/${path}` : null;
+    },
     mitMaal: () => one(`select mit_maal() as r`),
     adminKoncepter: () => one(`select admin_koncepter() as r`),
     kStatus: () => one(`select koncept_status() as r`),

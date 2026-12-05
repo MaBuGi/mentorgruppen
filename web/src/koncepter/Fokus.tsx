@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api, R2Problem, R2Submission } from '../api';
 import MathHtml from '../MathHtml';
 import { R2Video, StatusBadge, SubmissionView, UploadForm, statusOf } from '../Runde2';
-import { NIVEAU, feltFarve, feltNavn, koncept, type Koncept } from './data';
+import { NIVEAU, feltFarve, feltNavn, koncept, type Koncept, type Trin } from './data';
 import { IkonHint, IkonKamera, IkonKryds, IkonLaas, IkonLaasOp, IkonLydFra, IkonLydTil, IkonPlay, KONCEPT_IKON } from './icons';
 import { fremdrift, type KData } from './state';
 import { fanfare, forkert, klik, rigtig, saetLyd, sendt, useLyd } from './lyd';
@@ -179,11 +179,100 @@ function VideoTrin({ api, k, harOpg, onOpg }: { api: Api; k: Koncept; harOpg: bo
         </div>
       )}
       {v && 'r2' in v && <R2Video api={api} problem={v.r2} kind="opgave" onEnded={() => setSlut(true)} />}
+      {v && 'forloeb' in v && <Forloeb api={api} k={k} trin={v.forloeb} onSlut={() => setSlut(true)} />}
       <div className="flex justify-center">
-        <Knap primær={slut || !v || 'yt' in v} farve={farve} onClick={onOpg} disabled={!harOpg} className={slut ? 'pop' : ''}>
-          {harOpg ? 'Til opgaverne →' : 'Opgaverne kommer snart'}
-        </Knap>
+        {harOpg ? (
+          <Knap primær={slut || !v || 'yt' in v} farve={farve} onClick={onOpg} className={slut ? 'pop' : ''}>Til opgaverne →</Knap>
+        ) : (
+          <a href="#trae" className={'rounded-xl px-5 py-2.5 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50 ' + (slut ? 'pop' : '')}>← Tilbage til træet</a>
+        )}
       </div>
+    </div>
+  );
+}
+
+// Et forløb: video, opgave (med ur), video … Næste trin vises, når eleven er klar (eller videoen er slut), så man ikke
+// springer over opgaven. Alle trin, man har nået, bliver stående på siden.
+function Forloeb({ api, k, trin, onSlut }: { api: Api; k: Koncept; trin: Trin[]; onSlut: () => void }) {
+  const farve = feltFarve(k.felt);
+  const [naaet, setNaaet] = useState(0); // sidste synlige trin
+  const videre = (i: number) => {
+    if (i < naaet) return;
+    if (i + 1 >= trin.length) { onSlut(); return; }
+    setNaaet(i + 1);
+    setTimeout(() => document.getElementById(`trin-${i + 1}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
+  return (
+    <div className="space-y-8">
+      {trin.slice(0, naaet + 1).map((t, i) => (
+        <section key={i} id={`trin-${i}`} className="pop-ind scroll-mt-24">
+          {'fil' in t ? (
+            <>
+              <h2 className="text-lg font-bold" style={{ color: farve }}>{t.titel}</h2>
+              <R2Video api={api} path={`koncept/${k.id}/${t.fil}`} sound onEnded={() => videre(i)} missing="Videoen er ikke lagt op endnu." />
+              {i === naaet && i + 1 < trin.length && (
+                <div className="mt-3 flex justify-end">
+                  <button onClick={() => { klik(); videre(i); }} className="text-sm font-semibold text-slate-500 underline hover:text-fg">Videre →</button>
+                </div>
+              )}
+            </>
+          ) : (
+            <TaenkeOpgave tekst={t.opgave} min={t.min} farve={farve} sidst={i + 1 >= trin.length} aktiv={i === naaet} onVidere={() => videre(i)} />
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// "Brug 10 min på …": et kort med et ur, man selv starter. Når tiden er gået, lyder en lille fanfare, og knappen videre
+// lyser op; man kan også gå videre før.
+function TaenkeOpgave({ tekst, min, farve, sidst, aktiv, onVidere }: {
+  tekst: string; min?: number; farve: string; sidst: boolean; aktiv: boolean; onVidere: () => void;
+}) {
+  const [slut, setSlut] = useState<number | null>(null); // tidspunkt, uret udløber
+  const [nu, setNu] = useState(Date.now());
+  useEffect(() => {
+    if (slut === null) return;
+    const t = setInterval(() => setNu(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [slut]);
+  const tilbage = slut === null ? null : Math.max(0, slut - nu);
+  const faerdig = tilbage === 0;
+  useEffect(() => { if (faerdig) fanfare(); }, [faerdig]);
+  const mmss = (ms: number) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  return (
+    <div className="rounded-2xl border-2 bg-white p-6 shadow-sm" style={{ borderColor: farve }}>
+      <div className="text-xs font-bold uppercase tracking-widest" style={{ color: farve }}>Din tur</div>
+      <MathHtml html={tekst} className="mt-2 block text-xl font-semibold" />
+      {min && (
+        <div className="mt-5 flex flex-wrap items-center gap-4">
+          {tilbage === null ? (
+            <button onClick={() => { klik(); setSlut(Date.now() + min * 60e3); setNu(Date.now()); }}
+              className="rounded-xl px-5 py-2.5 font-bold text-on-f shadow transition hover:-translate-y-0.5" style={{ background: farve }}>
+              ⏱ Start {min} min
+            </button>
+          ) : (
+            <div className={'font-mono text-4xl font-bold tabular-nums ' + (faerdig ? 'pop' : '')} style={{ color: faerdig ? farve : undefined }}>
+              {faerdig ? 'Tiden er gået!' : mmss(tilbage)}
+            </div>
+          )}
+          {tilbage !== null && !faerdig && (
+            <div className="h-2 min-w-40 flex-1 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full transition-all" style={{ width: `${100 - (tilbage / (min * 60e3)) * 100}%`, background: farve }} />
+            </div>
+          )}
+        </div>
+      )}
+      {aktiv && !sidst && (
+        <div className="mt-4 flex justify-end">
+          <button onClick={() => { klik(); onVidere(); }}
+            className={'rounded-xl px-5 py-2.5 font-bold transition ' + (faerdig ? 'pop text-on-f shadow' : 'text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50')}
+            style={faerdig ? { background: farve } : undefined}>
+            {faerdig ? 'Videre til næste video →' : 'Jeg er klar til næste video →'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
