@@ -12,7 +12,7 @@ import { ThemeToggle } from './theme';
 import Trae from './koncepter/Trae';
 import Fokus, { parseFokus, vagt } from './koncepter/Fokus';
 import { useKData } from './koncepter/state';
-import { IkonAdmin, IkonPlan, IkonStrategi, IkonTrae } from './koncepter/icons';
+import { IkonAdmin, IkonStrategi, IkonTrae } from './koncepter/icons';
 import Indstillinger, { Menu } from './Indstillinger';
 
 // Forsiden er træet med koncepterne (#trae); et koncept åbnes i fokus-tilstand (#koncept/<id>…, uden menuen).
@@ -42,6 +42,7 @@ export default function App() {
   const [name, setName] = useState<string | null | undefined>(undefined);
   const [staff, setStaff] = useState<Staff | null>(null); // admin eller assistent; null for elever
   const admin = staff !== null;
+  const [alpha, setAlpha] = useState(false); // Alpha-tester: ser hele siden nu, men intet admin
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [tab, setTab] = useState<Tab>(tabFromHash());
   const [hash, setHash] = useState(location.hash);
@@ -80,9 +81,10 @@ export default function App() {
     if (!api || !user) return;
     setName(undefined);
     try {
-      const [n, st, w] = await Promise.all([api.getProfile(), api.myStaff().catch(() => null), api.weeks()]);
+      const [n, st, al, w] = await Promise.all([api.getProfile(), api.myStaff().catch(() => null), api.isAlpha().catch(() => false), api.weeks()]);
       setName(n);
       setStaff(st);
+      setAlpha(al);
       setWeeks(w);
     } catch (e) {
       setError((e as Error).message);
@@ -114,9 +116,10 @@ export default function App() {
 
   if (error) return <Shell><Card><h2 className="text-lg font-semibold text-red-700">Noget gik galt</h2><p className="mt-2 text-sm">{error}</p></Card></Shell>;
   if (!api || user === undefined || (user && name === undefined)) return <Shell><Spinner /></Shell>;
-  // Kun ansøgning (config.ts): elever ser kun ansøgningen; login kun via #login, og kun administratorer ser resten.
+  // Kun ansøgning (config.ts): alle ser kun ansøgningen; login kun via #login, og kun administratorer, assistenter og
+  // Alpha-testere ser resten (Alpha uden admin-delen).
   if (ONLY_APPLY && !user && location.hash !== '#login') return <Shell><Ansog api={api} loggedIn={false} /></Shell>;
-  if (ONLY_APPLY && user && !admin) {
+  if (ONLY_APPLY && user && !admin && !alpha) {
     return (
       <Shell right={<button className="rounded-md px-2 py-1 text-sm hover:bg-slate-100" onClick={() => api.signOut()}>Log ud</button>}>
         <Ansog api={api} loggedIn={false} email={user.email} />
@@ -156,7 +159,6 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
       nav={[
         { id: 'trae', label: 'Træet', icon: <IkonTrae />, badge: unseenK },
         { id: 'strategier', label: 'Strategier', icon: <IkonStrategi /> },
-        { id: 'ansog', label: 'Ansøg', icon: <IkonPlan /> },
         ...(admin ? [{ id: 'admin', label: 'Admin', icon: <IkonAdmin />, badge: pending }] : []),
       ]}
       active={shown}

@@ -78,6 +78,8 @@ export type LatexResult = { latex: string; meta: LatexMeta | null; cached: boole
 export type Role = 'admin' | 'assistent';
 export type Staff = { role: Role; topics: Topic[] | null; notify: boolean };
 export type StaffMember = Staff & { email: string; name: string | null; me: boolean };
+// Alpha-testere: almindelige elever, der må se hele siden, mens den ellers kun viser ansøgningen (ONLY_APPLY).
+export type AlphaMember = { email: string; name: string | null; added_at: string };
 
 // Ansøgning til Runde 2-træningen (offentlig formular, siden #ansog). Optagelsesmailen sendes af Apps Script.
 export const GRADES = ['7. klasse', '8. klasse', '9. klasse', '10. klasse', '1. g', '2. g', '3. g', 'Andet'] as const;
@@ -114,6 +116,9 @@ export interface Api {
   adminStaff(): Promise<StaffMember[]>;
   adminSetStaff(email: string, role: Role, topics: Topic[] | null, notify: boolean | null): Promise<void>;
   adminRemoveStaff(email: string): Promise<void>;
+  isAlpha(): Promise<boolean>;
+  adminAlpha(): Promise<AlphaMember[]>; // kun admins
+  adminSetAlpha(email: string, on: boolean): Promise<void>; // kun admins
   staffSetNotify(notify: boolean): Promise<void>;
   adminProgress(week: number): Promise<AdminProgress>;
   contests(): Promise<Contest[]>;
@@ -259,6 +264,20 @@ export function supabaseApi(url: string, key: string): Api {
     },
     async adminRemoveStaff(email) {
       const { error } = await sb.rpc('admin_remove_staff', { p_email: email });
+      fail(error);
+    },
+    async isAlpha() {
+      const { data, error } = await sb.rpc('is_alpha');
+      fail(error);
+      return data === true;
+    },
+    async adminAlpha() {
+      const { data, error } = await sb.rpc('admin_alpha');
+      fail(error);
+      return (data as AlphaMember[]) ?? [];
+    },
+    async adminSetAlpha(email, on) {
+      const { error } = await sb.rpc('admin_set_alpha', { p_email: email, p_on: on });
       fail(error);
     },
     async staffSetNotify(notify) {

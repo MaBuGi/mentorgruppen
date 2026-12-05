@@ -1650,3 +1650,56 @@ grant execute on function public.apply_info(), public.apply(text, text, text, te
   public.mail_done(text, bigint, text) to anon, authenticated;
 grant execute on function public.admin_applications(), public.admin_apply_settings(boolean, timestamptz, text, boolean),
   public.admin_send_acceptance(bigint[]), public.admin_application_delete(bigint) to authenticated;
+
+-- ================================================================== Alpha: testere, der ser siden før den åbner
+-- Mens hjemmesiden kun viser ansøgningen (ONLY_APPLY i web/src/config.ts), ser alle andre end administratorer,
+-- assistenter og Alpha-testere kun ansøgningen. Alpha giver INGEN admin-adgang: Alpha-testere er almindelige elever,
+-- der bare må se træet, Strategier osv. nu. Kun admins (rollen 'admin') kan tilføje og fjerne dem (Admin → Hold).
+create table if not exists public.alpha (
+  email    text primary key check (email = lower(email) and char_length(email) <= 200),
+  added_at timestamptz not null default now()
+);
+alter table public.alpha enable row level security;
+-- Ingen policies: alt går gennem funktionerne nedenfor.
+revoke all on public.alpha from anon, authenticated;
+
+create or replace function public.is_alpha() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.alpha a where a.email = lower(auth.jwt() ->> 'email'));
+$$;
+
+create or replace function public.admin_alpha() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_owner() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('email', a.email, 'added_at', a.added_at,
+                                      'name', (select pr.display_name from auth.users u join public.profiles pr on pr.user_id = u.id
+                                               where lower(u.email) = a.email limit 1))
+                    order by a.added_at desc)
+    from public.alpha a), '[]'::json);
+end;
+$$;
+
+create or replace function public.admin_set_alpha(p_email text, p_on boolean) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_owner() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  p_email := lower(btrim(coalesce(p_email, '')));
+  if p_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+    raise exception 'Ugyldig e-mail.';
+  end if;
+  if p_on then
+    insert into public.alpha (email) values (p_email) on conflict do nothing;
+  else
+    delete from public.alpha where email = p_email;
+  end if;
+end;
+$$;
+
+revoke all on function public.is_alpha(), public.admin_alpha(), public.admin_set_alpha(text, boolean) from public, anon;
+grant execute on function public.is_alpha(), public.admin_alpha(), public.admin_set_alpha(text, boolean) to authenticated;

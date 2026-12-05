@@ -55,13 +55,13 @@ export const KONCEPTER: Koncept[] = [
   k('geometri', 'inversion', 'Inversion', 'Spejl i en cirkel: linjer bliver til cirkler.', 'inversion'),
 
   k('kombinatorik', 'taeldet', 'Tæl det!', 'Gange- og additionsprincippet, rækkefølge eller ej.', 'taeldet'),
-  k('kombinatorik', 'skuffeprincippet', 'Skuffeprincippet', 'Flere duer end huller: to må dele.', 'skuffe'),
   k('kombinatorik', 'pascal', 'Pascals trekant', 'Binomialkoefficienter og tæl på to måder.', 'pascal'),
+  k('kombinatorik', 'spilstrategier', 'Spilstrategier', 'Vindende stillinger og symmetri.', 'spil'),
   k('kombinatorik', 'grafteori', 'Grafteori', 'Punkter og kanter: grader, veje og træer.', 'graf'),
   k('kombinatorik', 'rekursion', 'Rekursion', 'Løs det store problem med de små.', 'rekursion'),
   k('kombinatorik', 'invarianter', 'Invarianter', 'Find det, der aldrig ændrer sig.', 'invarianter'),
+  k('kombinatorik', 'skuffeprincippet', 'Skuffeprincippet', 'Flere duer end huller: to må dele.', 'skuffe'),
   k('kombinatorik', 'farvelaegning', 'Farvelægning', 'Farv brættet, og se, hvad der er umuligt.', 'farve'),
-  k('kombinatorik', 'spilstrategier', 'Spilstrategier', 'Vindende stillinger og symmetri.', 'spil'),
 ];
 export const koncept = (id: string) => KONCEPTER.find((c) => c.id === id);
 

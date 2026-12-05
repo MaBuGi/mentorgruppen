@@ -147,4 +147,23 @@ assert.deepEqual(await one('admin', `select admin_r2_ai_usage() as r`), { conver
 await fails('ida', `select admin_r2_latex_job(999999)`, [], /findes ikke/);
 ok('LaTeX gemmes én gang pr. løsning og kan rettes; forbruget summeres; elever har ikke adgang');
 
+console.log('Alpha');
+assert.equal(await one('otto', `select is_alpha() as r`), false);
+await fails('otto', `select admin_set_alpha('otto@example.dk', true)`, [], /Kun for administratorer/);
+await fails('ida', `select admin_set_alpha('otto@example.dk', true)`, [], /Kun for administratorer/); // assistent
+await fails('ida', `select admin_alpha()`, [], /Kun for administratorer/);
+await fails('admin', `select admin_set_alpha('nej', true)`, [], /Ugyldig e-mail/);
+await as('admin', `select admin_set_alpha('  OTTO@example.dk ', true)`);
+await as('admin', `select admin_set_alpha('otto@example.dk', true)`); // to gange er ufarligt
+assert.equal(await one('otto', `select is_alpha() as r`), true);
+assert.deepEqual((await one('admin', `select admin_alpha() as r`)).map((a) => [a.email, a.name]), [['otto@example.dk', 'Navn otto']]);
+ok('kun admins kan gøre en elev til Alpha-tester (e-mail uden forskel på store/små bogstaver)');
+assert.equal(await one('otto', `select is_admin() as r`), false);
+assert.equal(await one('otto', `select my_staff() as r`), null);
+await fails('otto', `select admin_r2()`, [], /Kun for administratorer/);
+await fails('otto', `select * from alpha`, [], /permission denied/);
+await as('admin', `select admin_set_alpha('otto@example.dk', false)`);
+assert.equal(await one('otto', `select is_alpha() as r`), false);
+ok('Alpha giver ingen admin-adgang og kan fjernes igen');
+
 console.log(`\n${passed} tests bestået`);

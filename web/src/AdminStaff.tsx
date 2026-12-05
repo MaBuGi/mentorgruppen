@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Api, Role, StaffMember, Topic } from './api';
+import type { AlphaMember, Api, Role, StaffMember, Topic } from './api';
+import { fmtDateTime } from './format';
 import { Card, Spinner } from './App';
 import { TOPICS } from './Runde2';
 
@@ -25,6 +26,7 @@ export default function AdminStaff({ api }: { api: Api }) {
 
   if (!staff) return error ? <Card className="text-sm text-red-700">{error}</Card> : <Spinner />;
   return (
+    <div className="space-y-5">
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
       <Card className="p-0">
         <table className="w-full text-sm">
@@ -57,6 +59,68 @@ export default function AdminStaff({ api }: { api: Api }) {
       <StaffForm key={`${editing?.email ?? 'ny'}-${round}`} api={api} member={editing}
         onDone={async () => { setEditing(null); setRound((r) => r + 1); await load(); }} />
     </div>
+    <AlphaKort api={api} />
+    </div>
+  );
+}
+
+// Alpha-testere: ser hele siden (træet, Strategier …), mens den ellers kun viser ansøgningen. Ingen admin-adgang.
+function AlphaKort({ api }: { api: Api }) {
+  const [list, setList] = useState<AlphaMember[] | null>(null);
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [fjern, setFjern] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try { setList(await api.adminAlpha()); } catch (e) { setError((e as Error).message); }
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+  async function run(f: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try { await f(); await load(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <Card>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h3 className="font-semibold text-tc">Alpha-testere</h3>
+        <span className="text-xs text-slate-500">
+          ser hele siden nu (træet, Strategier, Indstillinger), men intet admin. Alle andre ser kun ansøgningen. De logger ind
+          via <code>#login</code> med præcis denne e-mail.
+        </span>
+      </div>
+      <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.adminSetAlpha(email, true); setEmail(''); }); }}>
+        <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" required placeholder="navn@eksempel.dk"
+          className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-tc" />
+        <button disabled={busy || !email.trim()} className="rounded-lg bg-tc px-4 py-2 text-sm font-semibold text-white hover:bg-tc-dark disabled:opacity-50">
+          Tilføj
+        </button>
+      </form>
+      {error && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p>}
+      {!list ? <Spinner /> : list.length === 0 ? (
+        <p className="mt-3 text-sm text-slate-500">Ingen Alpha-testere endnu.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-slate-100 text-sm">
+          {list.map((a) => (
+            <li key={a.email} className="flex items-center gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{a.name ?? <i className="text-slate-400">har ikke logget ind</i>}</div>
+                <div className="truncate text-xs text-slate-500">{a.email} · tilføjet {fmtDateTime(a.added_at)}</div>
+              </div>
+              {fjern === a.email ? (
+                <>
+                  <span className="text-xs">Fjern adgangen?</span>
+                  <button disabled={busy} onClick={() => run(() => api.adminSetAlpha(a.email, false))} className="rounded-md bg-rose-500 px-2.5 py-1 text-xs font-semibold text-white">Ja, fjern</button>
+                  <button onClick={() => setFjern(null)} className="rounded-md px-2 py-1 text-xs hover:bg-slate-100">Nej</button>
+                </>
+              ) : (
+                <button onClick={() => setFjern(a.email)} className="text-xs text-slate-500 hover:text-rose-700">Fjern</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 

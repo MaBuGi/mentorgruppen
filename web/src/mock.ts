@@ -155,6 +155,9 @@ export async function mockApi(): Promise<Api> {
     adminStaff: () => one(`select admin_staff() as r`),
     async adminSetStaff(email, role, topics, notify) { await q(`select admin_set_staff($1, $2, $3, $4)`, [email, role, topics, notify]); },
     async adminRemoveStaff(email) { await q(`select admin_remove_staff($1)`, [email]); },
+    isAlpha: () => one(`select is_alpha() as r`),
+    adminAlpha: () => one(`select admin_alpha() as r`),
+    async adminSetAlpha(email, on) { await q(`select admin_set_alpha($1, $2)`, [email, on]); },
     async staffSetNotify(notify) { await q(`select staff_set_notify($1)`, [notify]); },
     adminProgress: (week) => one(`select admin_progress($1) as r`, [week]),
     contests: () => q(`select * from contests order by id`),
@@ -375,6 +378,8 @@ async function demoAssistant(db: PGlite) {
   await db.query(`insert into profiles (user_id, display_name) values ($1, 'Assistent Søren') on conflict do nothing`, [id]);
   await db.query(`insert into admins (email, role, topics) values ('assistent@example.dk', 'assistent', '{algebra,kombinatorik}')
                   on conflict do nothing`);
+  // En demo-Alpha-tester (log ind som alpha@example.dk via #login): ser hele siden, men intet admin.
+  await db.query(`insert into alpha (email) values ('alpha@example.dk') on conflict do nothing`);
 }
 
 // Tre demoelever har indsendt løsninger til de første opgaver; én af dem har fået feedback.
