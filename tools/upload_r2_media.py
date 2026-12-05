@@ -49,6 +49,19 @@ def main():
 
     url = os.environ.get('SUPABASE_URL', '').rstrip('/')
     key = os.environ.get('SUPABASE_SERVICE_ROLE_KEY', '')
+    key = key.strip().strip('"\'').strip()
+    art = ('secret key (sb_secret_…)' if key.startswith('sb_secret_') else
+           'FORKERT: publishable key – brug en secret key' if key.startswith('sb_publishable_') else
+           'legacy JWT (eyJ…)' if key.startswith('eyJ') and key.count('.') == 2 else
+           'FORKERT: ukendt format (stadig PASTE_KEY? afskåret ved kopiering?)')
+    if key and key.startswith('eyJ'):
+        import base64, json as _j
+        try:
+            rolle = _j.loads(base64.urlsafe_b64decode(key.split('.')[1] + '==')).get('role')
+            art += f', rolle={rolle}' + ('' if rolle == 'service_role' else ' – FORKERT: brug service_role, ikke anon')
+        except Exception:
+            art += ' – FORKERT: kan ikke læses'
+    print(f'Nøgle: {art}, {len(key)} tegn')
     if not url or not key:
         sys.exit('Sæt SUPABASE_URL og SUPABASE_SERVICE_ROLE_KEY.')
     for p in files:
