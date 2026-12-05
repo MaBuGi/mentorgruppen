@@ -320,6 +320,15 @@ const skuffe = (
     <Ball x={14} y={26} r={5} /><Ball x={22} y={22} r={5} /><Ball x={46} y={26} r={5} />
   </Svg>
 );
+// (a+b)ⁿ på en flise, med to små kasser for a og b.
+const binomial = (
+  <Svg>
+    <Tile y={6} />
+    <Box x={22} y={28} s={7} h={9} label="a" />
+    <Box x={42} y={28} s={7} h={9} label="b" />
+    <T x={32} y={17} s={13}>(a+b)ⁿ</T>
+  </Svg>
+);
 const pascal = (
   <Svg>
     {[[32, 10], [24, 22], [40, 22], [16, 34], [32, 34], [48, 34], [8, 46], [24, 46], [40, 46], [56, 46]].map(([x, y], i) => (
@@ -380,7 +389,7 @@ export const KONCEPT_IKON: Record<string, ReactNode> = {
   ligninger, ligningssystemer, andengrad, foelger, uligheder, polynomier, teleskop, funktional,
   kvadratsaetninger, primtal, modulaer, delelighed, paritet, sfd, sidsteciffer, diofantisk,
   arealer, trigonometri, vinkeljagt, inversion, pythagoras, ligedannet, cirkel, punktspotens,
-  taeldet, skuffe, pascal, graf, rekursion, invarianter, farve, spil,
+  taeldet, skuffe, pascal, binomial, graf, rekursion, invarianter, farve, spil,
   felt_regne,
 };
 

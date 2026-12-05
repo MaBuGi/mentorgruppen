@@ -6,7 +6,9 @@ import type { Niveau } from '../api';
 export type Felt = 'regneteknik' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
 // Et trin i et video-forløb: en video (fil i bucket 'r2_media' under koncept/<id>/) eller en opgave at tænke over
 // før næste video.
-export type Trin = { fil: string; titel: string } | { opgave: string };
+export type Trin = { fil: string; titel: string } | { opgave: string }
+  | { side: 'binom-notation'; titel: string } // en forklaringsside (React-komponent i Fokus.tsx)
+  | { klip: number; titel: string }; // en trinvis gennemgang: koncept/<id>/klip_01.mp4 …, styres med Enter/pilene
 // YouTube-id, en Runde 2-opgaves video, eller et forløb af videoer og opgaver (koncept-videoer i 'r2_media').
 export type Video = { yt: string; start?: number } | { r2: string } | { forloeb: Trin[] };
 export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video };
@@ -63,6 +65,10 @@ export const KONCEPTER: Koncept[] = [
     { fil: 'del1.mp4', titel: 'Del 1' },
     { opgave: 'Brug 10 min på at finde de mønstre du kan.' },
     { fil: 'del2.mp4', titel: 'Del 2' },
+  ] }),
+  k('kombinatorik', 'binomialsaetningen', 'Binomialsætningen', 'Udvid \\((a+b)^n\\) med tallene fra Pascals trekant, og bevis det med induktion.', 'binomial', { forloeb: [
+    { side: 'binom-notation', titel: 'Notationen' },
+    { klip: 33, titel: 'Binomialsætningen' },
   ] }),
   k('kombinatorik', 'spilstrategier', 'Spilstrategier', 'Vindende stillinger og symmetri.', 'spil'),
   k('kombinatorik', 'grafteori', 'Grafteori', 'Punkter og kanter: grader, veje og træer.', 'graf'),

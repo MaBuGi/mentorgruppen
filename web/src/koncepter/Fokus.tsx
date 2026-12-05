@@ -192,17 +192,39 @@ function VideoTrin({ api, k, harOpg, onOpg }: { api: Api; k: Koncept; harOpg: bo
   );
 }
 
-// Et forløb: video, opgave (med ur), video … Næste trin vises, når eleven er klar (eller videoen er slut), så man ikke
-// springer over opgaven. Alle trin, man har nået, bliver stående på siden.
+// Et forløb: video, opgave, forklaringsside, trinvis gennemgang … Næste trin vises, når eleven er klar (eller videoen
+// er slut), og alle trin, man har nået, bliver stående. Enter betyder altid "næste" (næste klip i en gennemgang, ellers
+// næste trin), ligesom i præsentationerne.
 function Forloeb({ api, k, trin, onSlut }: { api: Api; k: Koncept; trin: Trin[]; onSlut: () => void }) {
   const farve = feltFarve(k.felt);
   const [naaet, setNaaet] = useState(0); // sidste synlige trin
-  const videre = (i: number) => {
+  const styr = useRef<(() => void) | null>(null); // "næste" i en gennemgang
+  const videre = useCallback((i: number) => {
     if (i < naaet) return;
     if (i + 1 >= trin.length) { onSlut(); return; }
     setNaaet(i + 1);
     setTimeout(() => document.getElementById(`trin-${i + 1}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
-  };
+  }, [naaet, trin.length, onSlut]);
+  useEffect(() => {
+    const tast = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, button, a, [role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      const aktiv = trin[naaet];
+      if ('klip' in aktiv && styr.current) styr.current();
+      else videre(naaet);
+    };
+    addEventListener('keydown', tast);
+    return () => removeEventListener('keydown', tast);
+  }, [naaet, trin, videre]);
+  const VidereKnap = ({ i }: { i: number }) => (i === naaet && i + 1 < trin.length ? (
+    <div className="mt-3 flex items-center justify-end gap-3">
+      <span className="hidden text-xs text-slate-500 sm:inline">eller tryk Enter</span>
+      <button onClick={() => { klik(); videre(i); }} className="rounded-xl px-5 py-2.5 font-bold text-on-f shadow transition hover:-translate-y-0.5"
+        style={{ background: farve }}>Videre →</button>
+    </div>
+  ) : null);
   return (
     <div className="space-y-8">
       {trin.slice(0, naaet + 1).map((t, i) => (
@@ -211,17 +233,77 @@ function Forloeb({ api, k, trin, onSlut }: { api: Api; k: Koncept; trin: Trin[];
             <>
               <h2 className="text-lg font-bold" style={{ color: farve }}>{t.titel}</h2>
               <R2Video api={api} path={`koncept/${k.id}/${t.fil}`} sound onEnded={() => videre(i)} missing="Videoen er ikke lagt op endnu." />
-              {i === naaet && i + 1 < trin.length && (
-                <div className="mt-3 flex justify-end">
-                  <button onClick={() => { klik(); videre(i); }} className="text-sm font-semibold text-slate-500 underline hover:text-fg">Videre →</button>
-                </div>
-              )}
+              <VidereKnap i={i} />
+            </>
+          ) : 'opgave' in t ? (
+            <TaenkeOpgave tekst={t.opgave} farve={farve} sidst={i + 1 >= trin.length} aktiv={i === naaet} onVidere={() => videre(i)} />
+          ) : 'side' in t ? (
+            <>
+              <h2 className="text-lg font-bold" style={{ color: farve }}>{t.titel}</h2>
+              <div className="mt-3"><BinomNotation farve={farve} /></div>
+              <VidereKnap i={i} />
             </>
           ) : (
-            <TaenkeOpgave tekst={t.opgave} farve={farve} sidst={i + 1 >= trin.length} aktiv={i === naaet} onVidere={() => videre(i)} />
+            <>
+              <h2 className="text-lg font-bold" style={{ color: farve }}>{t.titel}</h2>
+              <div className="mt-3">
+                <Gennemgang klip={t.klip} farve={farve} styr={i === naaet ? styr : undefined}
+                  hent={(n) => api.kVideo(`koncept/${k.id}/klip_${String(n + 1).padStart(2, '0')}.mp4`)}
+                  onFaerdig={() => videre(i)} />
+              </div>
+            </>
           )}
         </section>
       ))}
+    </div>
+  );
+}
+
+// Forklaringsside før binomialsætningen: \(\binom nk\) er bare en adresse i Pascals trekant (række n, plads k, begge
+// talt fra 0). At det også er "n vælg k", ser vi bort fra her. Klik på et tal for at se dets navn.
+function BinomNotation({ farve }: { farve: string }) {
+  const N = 6;
+  const rows = Array.from({ length: N + 1 }, (_, n) => {
+    const r = [1];
+    for (let j = 1; j <= n; j++) r.push((r[j - 1] * (n - j + 1)) / j);
+    return r;
+  });
+  const [valgt, setValgt] = useState<[number, number]>([4, 2]);
+  const [n, k] = valgt;
+  const nabo = (a: number, b: number) => n > 0 && a === n - 1 && (b === k - 1 || b === k);
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <MathHtml className="block space-y-3 leading-relaxed" html={`
+        <p>I beviset bruger vi skrivemåden \\(\\binom{n}{k}\\). <b>Glem for et øjeblik</b>, at det er samme notation som
+        &bdquo;\\(n\\) vælg \\(k\\)&ldquo;. Her betyder \\(\\binom{n}{k}\\) bare: <b>tallet i række \\(n\\), på plads
+        \\(k\\)</b> i Pascals trekant, hvor vi tæller fra \\(0\\), både rækkerne og pladserne.</p>`} />
+      <div className="my-5 space-y-1.5 overflow-x-auto" role="grid" aria-label="Pascals trekant">
+        {rows.map((r, a) => (
+          <div key={a} className="flex items-center justify-center gap-1.5">
+            <span className="w-14 shrink-0 text-right text-xs text-slate-500">række {a}</span>
+            <div className="flex flex-1 justify-center gap-1.5">
+              {r.map((v, b) => {
+                const her = a === n && b === k;
+                return (
+                  <button key={b} onClick={() => setValgt([a, b])} aria-label={`række ${a}, plads ${b}: ${v}`}
+                    className={'h-10 w-10 shrink-0 rounded-full text-sm font-bold transition ' + (her ? 'pop scale-110 text-on-f shadow-lg' : 'bg-slate-100 hover:bg-slate-200')}
+                    style={her ? { background: farve } : nabo(a, b) ? { boxShadow: `0 0 0 2px ${farve}` } : undefined}>{v}</button>
+                );
+              })}
+            </div>
+            <span className="w-14 shrink-0" />
+          </div>
+        ))}
+      </div>
+      <div className="rounded-xl bg-slate-50 p-4 text-center text-lg">
+        <MathHtml inline html={`\\(\\displaystyle\\binom{${n}}{${k}} = ${rows[n][k]}\\)`} />
+        <div className="mt-1 text-sm text-slate-600">række {n}, plads {k} (klik på et andet tal)</div>
+      </div>
+      <MathHtml className="mt-4 block space-y-3 text-sm leading-relaxed" html={`
+        <p><b>To ting, vi skal bruge:</b></p>
+        <p>1. Kanterne er \\(1\\): \\(\\binom{n}{0} = \\binom{n}{n} = 1\\).</p>
+        <p>2. <b>Pascals regel:</b> hvert tal er summen af de to tal lige over det (de markerede):
+        \\[\\binom{n}{i-1} + \\binom{n}{i} = \\binom{n+1}{i}.\\]</p>`} />
     </div>
   );
 }
@@ -248,21 +330,27 @@ function TaenkeOpgave({ tekst, farve, sidst, aktiv, onVidere }: {
 
 // Den animerede gennemgang: klippene loesning_01.mp4 … afspilles ét ad gangen, og eleven styrer selv videre (som i
 // præsentationen): Næste/Forrige, piletasterne eller et klik på prikkerne. Klippet bliver stående på sidste billede.
-function Gennemgang({ api, problem, klip, farve }: { api: Api; problem: string; klip: number; farve: string }) {
+function Gennemgang({ hent, klip, farve, styr, onFaerdig }: {
+  hent: (n: number) => Promise<string | null>; klip: number; farve: string;
+  styr?: React.MutableRefObject<(() => void) | null>; onFaerdig?: () => void; // Enter i et forløb; efter sidste klip
+}) {
   const [i, setI] = useState(0);
   const [urls, setUrls] = useState<Record<number, string | null>>({});
   const [slut, setSlut] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const boks = useRef<HTMLDivElement>(null);
-  const kind = (n: number) => `loesning_${String(n + 1).padStart(2, '0')}` as const;
   // Hent det aktuelle og det næste klip (signerede links).
+  const bedt = useRef(new Set<number>()); // klip, der allerede er hentet eller ved at blive det
   useEffect(() => {
     for (const n of [i, i + 1]) {
-      if (n >= klip || n in urls) continue;
-      api.r2Video(problem, kind(n)).then((u) => setUrls((o) => ({ ...o, [n]: u }))).catch(() => setUrls((o) => ({ ...o, [n]: null })));
+      if (n >= klip || bedt.current.has(n)) continue;
+      bedt.current.add(n);
+      hent(n).then((u) => setUrls((o) => ({ ...o, [n]: u }))).catch(() => setUrls((o) => ({ ...o, [n]: null })));
     }
-  }, [i, klip, api, problem, urls]);
+  }, [i, klip, hent]);
   const gaaTil = (n: number) => { if (n >= 0 && n < klip) { setI(n); setSlut(false); } };
+  const naeste = () => (i + 1 < klip ? gaaTil(i + 1) : onFaerdig?.());
+  if (styr) styr.current = naeste;
   const igen = () => { const v = video.current; if (v) { v.currentTime = 0; void v.play(); setSlut(false); } };
   useEffect(() => { boks.current?.focus({ preventScroll: true }); }, []);
   const src = urls[i];
@@ -293,15 +381,15 @@ function Gennemgang({ api, problem, klip, farve }: { api: Api; problem: string; 
               className="h-2.5 rounded-full transition-all" style={{ width: n === i ? 22 : 10, background: n <= i ? farve : 'var(--color-slate-300)' }} />
           ))}
         </div>
-        {i + 1 < klip ? (
-          <button onClick={() => gaaTil(i + 1)}
+        {i + 1 < klip || onFaerdig ? (
+          <button onClick={naeste}
             className={'rounded-lg px-4 py-2 text-sm font-bold transition ' + (slut ? 'pop text-on-f shadow' : 'ring-1 ring-slate-300 hover:bg-white')}
-            style={slut ? { background: farve } : undefined}>Næste →</button>
+            style={slut ? { background: farve } : undefined}>{i + 1 < klip ? 'Næste →' : 'Videre →'}</button>
         ) : (
           <button onClick={igen} className="rounded-lg px-4 py-2 text-sm font-semibold ring-1 ring-slate-300 hover:bg-white">↻ Se igen</button>
         )}
       </div>
-      <p className="mt-1 text-center text-xs text-slate-500">Styr selv: Næste, ← → eller prikkerne. Klik på billedet for at se trinnet igen.</p>
+      <p className="mt-1 text-center text-xs text-slate-500">Styr selv: {styr ? 'Enter, ' : ''}Næste, ← → eller prikkerne. Klik på billedet for at se trinnet igen.</p>
     </div>
   );
 }
@@ -499,7 +587,7 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
           {loesning !== undefined && (
             <div className="pop mt-3 rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
               <div className="mb-2 text-sm font-semibold text-emerald-800">Løsning</div>
-              {p.klip > 0 && <Gennemgang api={api} problem={p.id} klip={p.klip} farve={farve} />}
+              {p.klip > 0 && <Gennemgang klip={p.klip} farve={farve} hent={(n) => api.r2Video(p.id, `loesning_${String(n + 1).padStart(2, '0')}`)} />}
               {loesning ? <MathHtml html={loesning} className="mt-3 space-y-2 text-sm leading-relaxed" /> : p.klip === 0 && <p className="text-sm text-slate-500">Den skrevne løsning kommer snart.</p>}
               {p.klip === 0 && <R2Video api={api} problem={p.id} kind="loesning" />}
             </div>
