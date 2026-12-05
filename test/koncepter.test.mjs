@@ -133,10 +133,13 @@ assert.ok(!by['mathiasbuhlgilje@gmail.com'], 'admins er ikke med');
 assert.deepEqual(by['eva@example.dk'].solved, ['r2/k-broeker/1']);
 assert.equal(by['eva@example.dk'].goal, '3');
 assert.equal(by['eva@example.dk'].tries, 2);
-assert.deepEqual(by['mia@example.dk'].pending, ['r2/k-broeker/2']);
+assert.ok(!by['mia@example.dk'], 'elever uden ansøgning er ikke med');
 assert.equal(by['otto@example.dk'].goal, '4-5');
+await db.query(`insert into applications (name, email, school, grade, parent_email) values ('Mia', 'mia@example.dk', 'Skole', '1. g', 'f.mia@example.dk')`);
+const ak2 = await one('admin', `select admin_koncepter() as r`);
+assert.deepEqual(ak2.users.find((u) => u.email === 'mia@example.dk').pending, ['r2/k-broeker/2']);
 await fails('eva', `select admin_koncepter()`, [], /Kun for administratorer/);
 await fails('eva', `select maal_for('otto@example.dk')`, [], /permission denied/);
-ok('admin ser alle elevers mål, løste, ventende og forsøg; elever kan ikke');
+ok('admin ser ansøgernes mål, løste, ventende og forsøg; ikke-ansøgere og elever kan ikke');
 
 console.log(`\n${passed} tests bestået`);

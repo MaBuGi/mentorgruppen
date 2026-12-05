@@ -74,7 +74,7 @@ export default function AdminPlaner({ api }: { api: Api }) {
       <Card>
         <h2 className="text-lg font-semibold">Træningsplaner</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Elevernes fremdrift i koncept-opgaverne (træet) i forhold til deres mål fra ansøgningen. "Planen" er niveauerne op til og med
+          Fremdriften i koncept-opgaverne (træet) for elever, der har ansøgt om 2. runde, i forhold til deres mål fra ansøgningen. "Planen" er niveauerne op til og med
           målet. {aktive} af {data.users.length} elever er gået i gang. Klik på en elev for at se hele planen.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">

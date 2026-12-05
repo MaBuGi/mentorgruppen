@@ -1432,8 +1432,22 @@ end;
 $$;
 revoke all on function public.maal_for(text) from public, anon, authenticated;
 
+-- Har denne e-mail ansøgt om 2. runde? (Samme forbehold som maal_for: tabellen oprettes længere nede.)
+create or replace function public.har_ansoegt(p_email text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare f boolean;
+begin
+  if to_regclass('public.applications') is null then
+    return false;
+  end if;
+  execute $q$select exists (select 1 from public.applications where lower(email) = lower($1))$q$ into f using p_email;
+  return f;
+end;
+$$;
+revoke all on function public.har_ansoegt(text) from public, anon, authenticated;
+
 -- Admin → Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne (kun administratorer og assistenter).
--- Elever = alle med en profil, som ikke er på holdet (admins-tabellen).
+-- Elever = alle med en profil, som har ansøgt om 2. runde og ikke er på holdet (admins-tabellen).
 create or replace function public.admin_koncepter() returns json
 language plpgsql stable security definer set search_path = public as $$
 begin
@@ -1465,7 +1479,8 @@ begin
            where s.user_id = u.id and p.concept is not null)))
         order by lower(coalesce(pr.display_name, u.email)))
       from auth.users u join public.profiles pr on pr.user_id = u.id
-      where not exists (select 1 from public.admins ad where lower(ad.email) = lower(u.email))), '[]'::json)
+      where not exists (select 1 from public.admins ad where lower(ad.email) = lower(u.email))
+        and public.har_ansoegt(u.email)), '[]'::json)
   );
 end;
 $$;
