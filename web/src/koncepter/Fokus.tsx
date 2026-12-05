@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api, R2Problem, R2Submission } from '../api';
 import MathHtml from '../MathHtml';
+import { Spinner } from '../App';
 import { R2Video, StatusBadge, SubmissionView, UploadForm, statusOf } from '../Runde2';
 import { NIVEAU, feltFarve, feltNavn, koncept, type Koncept, type Trin } from './data';
 import { IkonHint, IkonKamera, IkonKryds, IkonLaas, IkonLaasOp, IkonLydFra, IkonLydTil, IkonPlay, KONCEPT_IKON } from './icons';
@@ -245,6 +246,66 @@ function TaenkeOpgave({ tekst, farve, sidst, aktiv, onVidere }: {
   );
 }
 
+// Den animerede gennemgang: klippene loesning_01.mp4 … afspilles ét ad gangen, og eleven styrer selv videre (som i
+// præsentationen): Næste/Forrige, piletasterne eller et klik på prikkerne. Klippet bliver stående på sidste billede.
+function Gennemgang({ api, problem, klip, farve }: { api: Api; problem: string; klip: number; farve: string }) {
+  const [i, setI] = useState(0);
+  const [urls, setUrls] = useState<Record<number, string | null>>({});
+  const [slut, setSlut] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const boks = useRef<HTMLDivElement>(null);
+  const kind = (n: number) => `loesning_${String(n + 1).padStart(2, '0')}` as const;
+  // Hent det aktuelle og det næste klip (signerede links).
+  useEffect(() => {
+    for (const n of [i, i + 1]) {
+      if (n >= klip || n in urls) continue;
+      api.r2Video(problem, kind(n)).then((u) => setUrls((o) => ({ ...o, [n]: u }))).catch(() => setUrls((o) => ({ ...o, [n]: null })));
+    }
+  }, [i, klip, api, problem, urls]);
+  const gaaTil = (n: number) => { if (n >= 0 && n < klip) { setI(n); setSlut(false); } };
+  const igen = () => { const v = video.current; if (v) { v.currentTime = 0; void v.play(); setSlut(false); } };
+  useEffect(() => { boks.current?.focus({ preventScroll: true }); }, []);
+  const src = urls[i];
+  return (
+    <div ref={boks} tabIndex={0} className="outline-none" aria-label="Gennemgang: brug piletasterne"
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); if (slut || e.key === 'ArrowRight') gaaTil(i + 1); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); gaaTil(i - 1); }
+      }}>
+      <div className="relative overflow-hidden rounded-xl bg-[#1a1b26] shadow-lg">
+        {src ? (
+          <video key={i} ref={video} src={src} autoPlay muted playsInline preload="auto" className="aspect-video w-full"
+            onEnded={() => setSlut(true)} onClick={igen} disablePictureInPicture controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} />
+        ) : (
+          <div className="flex aspect-video items-center justify-center text-sm text-[#a9b1d6]">
+            {src === null ? 'Gennemgangen er ikke lagt op endnu.' : <Spinner />}
+          </div>
+        )}
+        {/* Usynlig forudindlæsning af det næste klip. */}
+        {urls[i + 1] && <video src={urls[i + 1]!} preload="auto" muted className="hidden" />}
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <button onClick={() => gaaTil(i - 1)} disabled={i === 0} aria-label="Forrige trin"
+          className="rounded-lg px-3 py-2 text-sm font-semibold ring-1 ring-slate-300 hover:bg-white disabled:opacity-40">←</button>
+        <div className="flex flex-1 flex-wrap justify-center gap-1.5">
+          {Array.from({ length: klip }, (_, n) => (
+            <button key={n} onClick={() => gaaTil(n)} aria-label={`Trin ${n + 1}`} aria-current={n === i}
+              className="h-2.5 rounded-full transition-all" style={{ width: n === i ? 22 : 10, background: n <= i ? farve : 'var(--color-slate-300)' }} />
+          ))}
+        </div>
+        {i + 1 < klip ? (
+          <button onClick={() => gaaTil(i + 1)}
+            className={'rounded-lg px-4 py-2 text-sm font-bold transition ' + (slut ? 'pop text-on-f shadow' : 'ring-1 ring-slate-300 hover:bg-white')}
+            style={slut ? { background: farve } : undefined}>Næste →</button>
+        ) : (
+          <button onClick={igen} className="rounded-lg px-4 py-2 text-sm font-semibold ring-1 ring-slate-300 hover:bg-white">↻ Se igen</button>
+        )}
+      </div>
+      <p className="mt-1 text-center text-xs text-slate-500">Styr selv: Næste, ← → eller prikkerne. Klik på billedet for at se trinnet igen.</p>
+    </div>
+  );
+}
+
 function Tom({ k }: { k: Koncept }) {
   return (
     <div className="py-16 text-center">
@@ -438,8 +499,9 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
           {loesning !== undefined && (
             <div className="pop mt-3 rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
               <div className="mb-2 text-sm font-semibold text-emerald-800">Løsning</div>
-              {loesning ? <MathHtml html={loesning} className="space-y-2 text-sm leading-relaxed" /> : <p className="text-sm text-slate-500">Den skrevne løsning kommer snart.</p>}
-              <R2Video api={api} problem={p.id} kind="loesning" />
+              {p.klip > 0 && <Gennemgang api={api} problem={p.id} klip={p.klip} farve={farve} />}
+              {loesning ? <MathHtml html={loesning} className="mt-3 space-y-2 text-sm leading-relaxed" /> : p.klip === 0 && <p className="text-sm text-slate-500">Den skrevne løsning kommer snart.</p>}
+              {p.klip === 0 && <R2Video api={api} problem={p.id} kind="loesning" />}
             </div>
           )}
           {fejl && <p className="mt-3 text-sm text-rose-700">{fejl}</p>}

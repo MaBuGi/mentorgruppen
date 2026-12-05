@@ -13,8 +13,13 @@ Format for content/koncepter/<koncept>.txt (filnavnet = koncept-id'et i web/src/
     @ tal: 3/4 | opg 3           (en opgave, der kan besvares med et tal; facit som heltal, decimal eller brøk)
                                  (| opg 1-2, | opg 3 eller | opg 4-5: sværhedsgrad som i GM 2. runde; standard opg 1-2)
     Opgavetekst, HTML med \\( \\) og \\[ \\]. Flere linjer er tilladt; en tom linje = nyt afsnit.
+    Figur: fliser.svg            (valgfri, første linje: content/koncepter/fig/<fil>, lægges ind som data-URI)
     Hint: kort hint (valgfrit)
     Løsning: løsningen (valgfri), vises når den er låst op
+
+Facit må også skrives som potenser og simple udtryk, fx 5^65 eller 2^98-1 (se r2_num i schema.sql).
+Animeret gennemgang: media/runde2/k-<koncept>_<n>/loesning_01.mp4, _02 … (gitignored; uploades med
+tools/upload_r2_media.py). Antallet af klip tælles her og gemmes i r2_problems.klip, så siden kan vise afspilleren.
 
     @ bevis                      (kun indsendelse af billeder)
     ...
@@ -22,12 +27,14 @@ Format for content/koncepter/<koncept>.txt (filnavnet = koncept-id'et i web/src/
 Opgave nr. n i filen får id'et r2/k-<koncept>/<n>. Seed-filen kan køres igen; opgaver, der er fjernet fra filen,
 slettes kun, hvis ingen har indsendt eller svaret på dem.
 """
-import re, sys
+import base64, re, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 SRC = HERE / 'content' / 'koncepter'
 OUT = HERE / 'supabase' / 'seed_koncepter.sql'
+FIG = SRC / 'fig'
+MEDIA = HERE / 'media' / 'runde2'
 OPENS = '2026-12-01 00:00'
 TOPICS = {'algebra', 'kombinatorik', 'talteori', 'geometri'}
 
@@ -49,7 +56,8 @@ def html(text, inline=False):
 
 def num_ok(s):
     s = s.replace(' ', '').replace(',', '.').replace('−', '-')
-    return re.fullmatch(r'[+-]?(\d+\.?\d*|\.\d+)', s) or re.fullmatch(r'[+-]?\d+/[+-]?[1-9]\d*', s)
+    return (re.fullmatch(r'[+-]?(\d+\.?\d*|\.\d+)', s) or re.fullmatch(r'[+-]?\d+/[+-]?[1-9]\d*', s)
+            or re.fullmatch(r'[+-]?\d+(\^\d+)?([*·×]\d+(\^\d+)?)*([+-]\d+(\^\d+)?([*·×]\d+(\^\d+)?)*)*', s))
 
 
 def parse(path):
@@ -75,10 +83,19 @@ def parse(path):
             tal = None
         else:
             sys.exit(f'{path.name}: ukendt opgavetype "@ {head}"')
+        fig = None
+        m = re.match(r'Figur:\s*(\S+)\s*\n', body)
+        if m:
+            f = FIG / m.group(1)
+            assert f.suffix == '.svg' and f.exists(), f'{path.name}: figuren {f} findes ikke (kun .svg)'
+            fig = 'data:image/svg+xml;base64,' + base64.b64encode(f.read_bytes()).decode()
+            body = body[m.end():]
         parts = re.split(r'^(Hint|Løsning):', body, flags=re.M)
         text, fields = parts[0], dict(zip(parts[1::2], parts[2::2]))
         assert text.strip(), f'{path.name}: opgave uden tekst'
-        out.append(dict(concept=concept, name=name, topic=topic, nr=len(out) + 1, niveau=lvl, text=html(text), tal=tal,
+        nr = len(out) + 1
+        klip = len(list((MEDIA / f'k-{concept}_{nr}').glob('loesning_[0-9][0-9].mp4')))
+        out.append(dict(concept=concept, name=name, topic=topic, nr=nr, niveau=lvl, text=html(text), tal=tal, fig=fig, klip=klip,
                         hint=html(fields['Hint'], inline=True) if 'Hint' in fields else None,
                         loesning=html(fields['Løsning']) if 'Løsning' in fields else None))
     assert out, f'{path.name}: ingen opgaver'
@@ -89,7 +106,7 @@ def main():
     probs = [p for f in sorted(SRC.glob('*.txt')) for p in parse(f)]
     ids = [f"r2/k-{p['concept']}/{p['nr']}" for p in probs]
     rows = ',\n'.join(
-        f"  ({lit(i)}, '{p['topic']}', {p['nr']}, {lit(p['name'])}, {lit(p['text'])}, '{OPENS}', {lit(p['concept'])}, {'true' if p['tal'] else 'false'}, '{p['niveau']}')"
+        f"  ({lit(i)}, '{p['topic']}', {p['nr']}, {lit(p['name'])}, {lit(p['text'])}, {lit(p['fig'])}, '{OPENS}', {lit(p['concept'])}, {'true' if p['tal'] else 'false'}, '{p['niveau']}', {p['klip']})"
         for i, p in zip(ids, probs))
     keys = ',\n'.join(f"  ({lit(i)}, {lit(p['hint'])}, {lit(p['tal'])}, {lit(p['loesning'])})" for i, p in zip(ids, probs))
     keep = ', '.join(lit(i) for i in ids)
@@ -98,10 +115,10 @@ begin;
 delete from r2_problems p where p.concept is not null and p.id not in ({keep})
   and not exists (select 1 from r2_submissions s where s.problem_id = p.id)
   and not exists (select 1 from r2_attempts a where a.problem_id = p.id);
-insert into r2_problems (id, topic, nr, source, text, opens_at, concept, numeric, niveau) values
+insert into r2_problems (id, topic, nr, source, text, figure, opens_at, concept, numeric, niveau, klip) values
 {rows}
   on conflict (id) do update set topic = excluded.topic, nr = excluded.nr, source = excluded.source, text = excluded.text,
-    concept = excluded.concept, numeric = excluded.numeric, niveau = excluded.niveau;
+    figure = excluded.figure, concept = excluded.concept, numeric = excluded.numeric, niveau = excluded.niveau, klip = excluded.klip;
 insert into r2_keys (problem_id, idea, tal, loesning) values
 {keys}
   on conflict (problem_id) do update set idea = excluded.idea, tal = excluded.tal, loesning = excluded.loesning;

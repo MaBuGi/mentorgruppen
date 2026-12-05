@@ -39,6 +39,14 @@ for (const [s, n] of [['3/4', 0.75], ['0,75', 0.75], [' 0.75 ', 0.75], ['−1/2'
 }
 for (const s of ['', 'abc', '1/0', '3/', '1,2,3']) assert.equal((await db.query(`select r2_num($1) as r`, [s])).rows[0].r, null, s);
 ok('r2_num læser heltal, decimaler med komma/punktum og brøker');
+const num = async (x) => (await db.query(`select r2_num($1)::text as r`, [x])).rows[0].r;
+assert.equal(await num('5^65'), (5n ** 65n).toString());
+assert.equal(await num('2^98 - 1'), (2n ** 98n - 1n).toString());
+assert.equal(await num('4^20-4·3·2^18'), '1099508482048');
+assert.equal(await num('12*7^5'), '201684');
+assert.equal(await num('2^99999'), null); // for stor eksponent
+assert.equal(await num('2^^3'), null);
+ok('r2_num læser også potenser og simple udtryk (5^65, 2^98-1, 4^20-4·3·2^18)');
 
 console.log('r2_check');
 assert.equal((await check('eva', '1/2')).rigtig, false);

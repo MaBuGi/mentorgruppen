@@ -39,6 +39,7 @@ export type Niveau = '1-2' | '3' | '4-5'; // sværhedsgrad som GM 2. runde opg. 
 export type R2Problem = {
   id: string; topic: Topic; nr: number; source: string; text: string; figure: string | null; opens_at: string;
   concept: string | null; numeric: boolean; niveau: Niveau | null; // concept sat = koncept-opgave (træet)
+  klip: number; // antal klip i den animerede gennemgang (loesning_01.mp4 …), 0 = ingen
 };
 // Elevens status for én koncept-opgave (koncept_status()).
 export type KStatus = {
@@ -64,7 +65,7 @@ export type AdminR2Submission = R2Submission & {
   user_id: string; name: string | null; email: string; latex: string | null; latex_meta: LatexMeta | null;
   hint_at: string | null; // eleven har brugt hint til opgaven (første gang)
 };
-export type R2VideoKind = 'opgave' | 'loesning';
+export type R2VideoKind = 'opgave' | 'loesning' | `loesning_${string}`; // loesning_01 …: klip i en gennemgang
 // Opgave-id -> mappe i bucket 'r2_media': 'r2/2023-24/runde2-1' -> '2023-24_runde2-1'.
 export const r2Slug = (problemId: string) => problemId.replace(/^r2\//, '').replace('/', '_');
 export type AdminR2Problem = Omit<R2Problem, 'opens_at' | 'numeric'> & { answer: string | null; idea: string | null; tal: string | null };

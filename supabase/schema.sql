@@ -658,6 +658,7 @@ alter table public.r2_submissions add column if not exists latex_meta jsonb; -- 
 alter table public.r2_problems add column if not exists concept text;          -- fx 'broeker'; null = almindelig Runde 2-opgave
 alter table public.r2_problems add column if not exists numeric boolean not null default false; -- kan besvares med et tal
 alter table public.r2_problems add column if not exists niveau text check (niveau in ('1-2', '3', '4-5')); -- som GM 2. runde opg. 1–2 / 3 / 4–5
+alter table public.r2_problems add column if not exists klip int not null default 0; -- antal klip i den animerede gennemgang (loesning_01.mp4 …)
 alter table public.r2_problems drop constraint if exists r2_problems_topic_nr_key;
 create unique index if not exists r2_problems_place on public.r2_problems (coalesce(concept, ''), topic, nr);
 alter table public.r2_keys add column if not exists tal text;                   -- talsvaret, fx '3/4' (kun for administratorer)
@@ -1249,6 +1250,32 @@ begin
     if d = 0 then return null; end if;
     return round(split_part(s, '/', 1)::numeric / d, 9);
   end if;
+  -- Store tal som potenser og simple udtryk: 5^65, 2^98-1, 4^20-12*2^18 (ingen parenteser; ^ før gange før plus/minus).
+  s := replace(replace(replace(s, '·', '*'), '×', '*'), '**', '^');
+  if s ~ '^[+-]?[0-9]+(\^[0-9]+)?(\*[0-9]+(\^[0-9]+)?)*([+-][0-9]+(\^[0-9]+)?(\*[0-9]+(\^[0-9]+)?)*)*$' and length(s) <= 60 then
+    declare
+      total numeric := 0;
+      led numeric;
+      fortegn int;
+      m text[];
+      f text;
+    begin
+      for m in select regexp_matches(s, '([+-]?)([0-9^*]+)', 'g') loop
+        fortegn := case when m[1] = '-' then -1 else 1 end;
+        led := 1;
+        foreach f in array string_to_array(m[2], '*') loop
+          if position('^' in f) > 0 then
+            if split_part(f, '^', 2)::int > 400 then return null; end if;
+            led := led * power(split_part(f, '^', 1)::numeric, split_part(f, '^', 2)::int);
+          else
+            led := led * f::numeric;
+          end if;
+        end loop;
+        total := total + fortegn * led;
+      end loop;
+      return trunc(total); -- kun heltal her, så ingen decimaler
+    end;
+  end if;
   return null;
 end;
 $$;
@@ -1301,7 +1328,7 @@ begin
   end if;
   n := public.r2_num(p_svar);
   if n is null then
-    raise exception 'Skriv et tal, fx 12, 2,5 eller 3/4.';
+    raise exception 'Skriv et tal, fx 12, 2,5, 3/4 eller 2^10.';
   end if;
   if (select count(*) from public.r2_attempts where user_id = uid and problem_id = p_problem) >= 200 then
     raise exception 'Du har prøvet rigtig mange gange. Spørg en træner, eller indsend din løsning.';
@@ -1365,7 +1392,7 @@ language sql stable security definer set search_path = public as $$
     public.is_admin()
     or (split_part(p_name, '/', 2) = 'opgave.mp4'
         and exists (select 1 from public.r2_problems p where p.id = public.r2_media_problem(p_name) and p.opens_at <= now()))
-    or (split_part(p_name, '/', 2) = 'loesning.mp4'
+    or (split_part(p_name, '/', 2) ~ '^loesning(_[0-9]{2})?\.mp4$' -- løsningsvideo eller et klip af gennemgangen
         and public.r2_unlocked(auth.uid(), public.r2_media_problem(p_name)))
     -- Koncept-videoer (træet): koncept/<koncept-id>/<navn>.mp4, fx koncept/pascal/del1.mp4, for alle indloggede.
     or (split_part(p_name, '/', 1) = 'koncept' and p_name ~ '^koncept/[a-z0-9-]+/[a-z0-9_-]+\.mp4$'))

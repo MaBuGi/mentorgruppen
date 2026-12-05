@@ -36,7 +36,7 @@ function mockMedia(): Plugin {
             slug === 'koncept'
               // Koncept-videoer: koncept/<id>/<navn>.mp4
               ? readdirSync(join(dir, slug)).flatMap((id) => readdirSync(join(dir, slug, id)).filter((f) => f.endsWith('.mp4')).map((f) => `koncept/${id}/${f}`))
-              : ['opgave.mp4', 'loesning.mp4'].filter((f) => existsSync(join(dir, slug, f))).map((f) => `${slug}/${f}`)) : [];
+              : readdirSync(join(dir, slug)).filter((f) => /^(opgave|loesning(_\d\d)?)\.mp4$/.test(f)).map((f) => `${slug}/${f}`)) : [];
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(list));
           return;
