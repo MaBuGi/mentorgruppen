@@ -15,6 +15,7 @@ Kontaktark og andre filer uploades ikke.
 """
 import argparse
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -32,7 +33,8 @@ def main():
     ap.add_argument('--yes', action='store_true', help='upload for alvor (ellers kun en oversigt)')
     a = ap.parse_args()
 
-    files = sorted(p for p in MEDIA.glob('*/*.mp4') if p.name in KINDS and (not a.slugs or p.parent.name in a.slugs))
+    files = sorted(p for p in MEDIA.glob('*/*.mp4') if (p.name in KINDS or re.fullmatch(r'loesning_\d\d\.mp4', p.name))
+                   and (not a.slugs or p.parent.name in a.slugs))
     # Koncept-videoer (træet): media/runde2/koncept/<id>/<navn>.mp4 -> 'koncept/<id>/<navn>.mp4' i bucketen.
     files += sorted(p for p in MEDIA.glob('koncept/*/*.mp4') if not a.slugs or f'koncept/{p.parent.name}' in a.slugs)
     if not files:
