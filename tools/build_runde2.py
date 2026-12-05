@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bygger Runde 2-fanens opgaver til Træningsgym.
+"""Bygger Runde 2-fanens opgaver til Mentorgruppen.
 
 Kør fra GM/platform/mentorgruppen:  python3 tools/build_runde2.py
 - læser de danske oversættelser i ../Runde2/data/ÅÅÅÅ-ÅÅ.txt (Abel 2. runde og finale) og svarene i ../Runde2/data/svar.txt

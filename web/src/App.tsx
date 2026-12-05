@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { makeApi, type AdminR2, type Api, type Staff, type User, type Week } from './api';
-import Login from './Login';
+import Login, { ASK_PASSWORD_KEY, remember } from './Login';
+import SetPassword from './SetPassword';
+import Ansog from './Ansog';
+import { ONLY_APPLY } from './config';
 import NameSetup from './NameSetup';
 import Admin from './Admin';
 import Strategier from './Strategier';
@@ -9,20 +12,21 @@ import { ThemeToggle } from './theme';
 import Trae from './koncepter/Trae';
 import Fokus, { parseFokus, vagt } from './koncepter/Fokus';
 import { useKData } from './koncepter/state';
-import { IkonAdmin, IkonStrategi, IkonTrae } from './koncepter/icons';
+import { IkonAdmin, IkonPlan, IkonStrategi, IkonTrae } from './koncepter/icons';
 import Indstillinger, { Menu } from './Indstillinger';
 
 // Forsiden er træet med koncepterne (#trae); et koncept åbnes i fokus-tilstand (#koncept/<id>…, uden menuen).
 // Konkurrence-fanen er lukket (holdkonkurrencen var 15/11); resultatet kan stadig ses under Admin → Konkurrence.
 // Opgaver-fanen (1. runde, ugeopgaverne) er lukket nu, hvor 1. runde er overstået; administratorerne kan stadig se
 // ugeopgaverne og elevernes fremskridt under Admin → Ugeopgaver. Gamle links til #opgaver åbner Runde 2.
-type Tab = 'trae' | 'koncept' | 'strategier' | 'indstillinger' | 'admin';
+type Tab = 'trae' | 'koncept' | 'strategier' | 'ansog' | 'indstillinger' | 'admin';
 // #admin/r2/123 (link i notifikationsmailen) åbner Admin → Runde 2 med løsning 123.
 const tabFromHash = (): Tab => {
   const h = location.hash.replace('#', '').split('/')[0];
+  // #ansog er den offentlige ansøgning til Runde 2-træningen; den virker også uden login.
   // Runde 2-fanen og Min træningsplan er skjult for eleverne (trænerne ser planerne under Admin → Træningsplaner);
   // gamle links (#runde2, #opgaver, #plan) åbner træet.
-  return h === 'admin' || h === 'strategier' || h === 'indstillinger' || h === 'koncept' ? h : 'trae';
+  return h === 'admin' || h === 'strategier' || h === 'ansog' || h === 'indstillinger' || h === 'koncept' ? h : 'trae';
 };
 
 // Løsninger uden feedback i de emner, man retter (assistenter med valgte emner ser kun deres egne i tallet).
@@ -42,6 +46,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash());
   const [hash, setHash] = useState(location.hash);
   const [pending, setPending] = useState(0); // Runde 2: løsninger, der venter på feedback (kun admins)
+  const [pwOpen, setPwOpen] = useState(false); // "Adgangskode" i menuen
+  const [, rerender] = useReducer((x: number) => x + 1, 0);
 
   useEffect(() => {
     makeApi().then(setApi).catch((e) => setError(String(e.message ?? e)));
@@ -64,8 +70,11 @@ export default function App() {
   useEffect(() => {
     if (!api) return;
     api.currentUser().then(setUser);
-    return api.onAuthChange((u) => setUser((old) => (old?.id === u?.id ? old : u)));
+    return api.onAuthChange((u) => setUser((old) => (old?.id === u?.id && old?.hasPassword === u?.hasPassword ? old : u)));
   }, [api]);
+
+  // Husk e-mailen (og om der er en adgangskode) til næste login, også efter "Log ud".
+  useEffect(() => { if (user) remember(user.email, user.hasPassword); }, [user]);
 
   const loadUser = useCallback(async () => {
     if (!api || !user) return;
@@ -105,13 +114,31 @@ export default function App() {
 
   if (error) return <Shell><Card><h2 className="text-lg font-semibold text-red-700">Noget gik galt</h2><p className="mt-2 text-sm">{error}</p></Card></Shell>;
   if (!api || user === undefined || (user && name === undefined)) return <Shell><Spinner /></Shell>;
+  // Kun ansøgning (config.ts): elever ser kun ansøgningen; login kun via #login, og kun administratorer ser resten.
+  if (ONLY_APPLY && !user && location.hash !== '#login') return <Shell><Ansog api={api} loggedIn={false} /></Shell>;
+  if (ONLY_APPLY && user && !admin) {
+    return (
+      <Shell right={<button className="rounded-md px-2 py-1 text-sm hover:bg-slate-100" onClick={() => api.signOut()}>Log ud</button>}>
+        <Ansog api={api} loggedIn={false} email={user.email} />
+      </Shell>
+    );
+  }
+  if (!user && tab === 'ansog') {
+    return <Shell right={<a href="#trae" className="rounded-md px-2 py-1 text-sm hover:bg-slate-100">Log ind</a>}><Ansog api={api} loggedIn={false} /></Shell>;
+  }
   if (!user) return <Shell><Login api={api} /></Shell>;
+  const ask = sessionStorage.getItem(ASK_PASSWORD_KEY);
+  if (pwOpen || ask === 'reset' || (ask === 'new' && !user.hasPassword)) {
+    const done = () => { sessionStorage.removeItem(ASK_PASSWORD_KEY); setPwOpen(false); rerender(); };
+    return <Shell><SetPassword api={api} email={user.email} change={pwOpen && user.hasPassword} onDone={done} /></Shell>;
+  }
+  if (ask) sessionStorage.removeItem(ASK_PASSWORD_KEY);
   if (!name) return <Shell><NameSetup api={api} email={user.email} onDone={(n) => setName(n)} /></Shell>;
-  return <Indlogget api={api} name={name} staff={staff} weeks={weeks} tab={tab} hash={hash} pending={pending} setPending={setPending} />;
+  return <Indlogget api={api} name={name} email={user.email} onPassword={() => setPwOpen(true)} staff={staff} weeks={weeks} tab={tab} hash={hash} pending={pending} setPending={setPending} />;
 }
 
-function Indlogget({ api, name, staff, weeks, tab, hash, pending, setPending }: {
-  api: Api; name: string; staff: Staff | null; weeks: Week[]; tab: Tab; hash: string; pending: number; setPending: (n: number) => void;
+function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pending, setPending }: {
+  api: Api; name: string; email: string; onPassword: () => void; staff: Staff | null; weeks: Week[]; tab: Tab; hash: string; pending: number; setPending: (n: number) => void;
 }) {
   const admin = staff !== null;
   const kd = useKData(api);
@@ -129,6 +156,7 @@ function Indlogget({ api, name, staff, weeks, tab, hash, pending, setPending }: 
       nav={[
         { id: 'trae', label: 'Træet', icon: <IkonTrae />, badge: unseenK },
         { id: 'strategier', label: 'Strategier', icon: <IkonStrategi /> },
+        { id: 'ansog', label: 'Ansøg', icon: <IkonPlan /> },
         ...(admin ? [{ id: 'admin', label: 'Admin', icon: <IkonAdmin />, badge: pending }] : []),
       ]}
       active={shown}
@@ -139,11 +167,12 @@ function Indlogget({ api, name, staff, weeks, tab, hash, pending, setPending }: 
           {staff?.role === 'assistent' && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">Assistent</span>}
         </div>
       }
-      menu={<Menu name={name} onSignOut={() => api.signOut()} />}
+      menu={<Menu name={name} onPassword={onPassword} onSignOut={() => api.signOut()} />}
       mock={api.mock}
     >
       {shown === 'trae' && <Trae data={kd} />}
       {shown === 'strategier' && <Strategier />}
+      {shown === 'ansog' && <Ansog api={api} loggedIn email={email} />}
       {shown === 'indstillinger' && <Indstillinger />}
       {shown === 'admin' && staff && <Admin api={api} weeks={weeks} staff={staff} onPending={setPending} />}
     </Shell>

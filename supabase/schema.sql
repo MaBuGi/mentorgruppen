@@ -1,4 +1,4 @@
--- Træningsgym: tabeller, adgangsregler og funktioner.
+-- Mentorgruppen: tabeller, adgangsregler og funktioner.
 -- Køres én gang i Supabase → SQL Editor (kan køres igen; den sletter ingen data). Kør derefter seed.sql.
 --
 -- Sikkerhedsmodellen:
@@ -54,7 +54,7 @@ create index if not exists attempts_problem_idx on public.attempts (problem_id);
 create table if not exists public.admins (
   email text primary key
 );
-insert into public.admins (email) values ('mathiasbuhlgilje@gmail.com'), ('nc@talentcamp.dk'), ('alexanderbilleandersen@outlook.dk') on conflict do nothing;
+insert into public.admins (email) values ('mathiasbuhlgilje@gmail.com'), ('nc@talentcamp.dk'), ('alexanderbilleandersen@outlook.dk'), ('leonorast1@gmail.com') on conflict do nothing;
 
 -- ------------------------------------------------------------------ adgang
 
@@ -1445,3 +1445,208 @@ grant execute on function public.admin_koncepter() to authenticated;
 
 revoke all on function public.mit_maal() from public, anon;
 grant execute on function public.mit_maal() to authenticated;
+
+-- ------------------------------------------------------------------ ansøgning til Runde 2-træningen
+-- En offentlig formular (siden #ansog, kræver ikke login): navn, e-mail, skole, klassetrin, en forælders e-mail og
+-- elevens mål til 2. runde.
+-- Alle bliver optaget; en admin sender den fælles optagelsesmail fra Admin → Ansøgninger (eller slår "send med det
+-- samme" til). Mailen sendes ikke af Supabase, men af Google Apps Script (mail/optagelsesmail.gs), som henter køen med
+-- mail_queue() og melder tilbage med mail_done(). Begge kræver mail_token, som kun står i apply_settings (ingen adgang
+-- udefra) og i Apps Scripts egne indstillinger. Hent den i SQL Editor:  select mail_token from apply_settings;
+
+create table if not exists public.apply_settings (
+  id          int primary key default 1 check (id = 1),
+  open        boolean not null default true,      -- formularen kan bruges
+  deadline    timestamptz,                         -- den frist, der vises (formularen lukker ikke af sig selv)
+  intro       text check (char_length(intro) <= 5000),
+  auto_accept boolean not null default false,      -- optagelsesmailen sendes med det samme ved ansøgning
+  mail_token  text not null default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')
+);
+insert into public.apply_settings (id) values (1) on conflict (id) do nothing;
+-- Fristen: mandag 7. december 2026 kl. 23.59 (sættes kun, hvis der ikke allerede er valgt en i Admin).
+update public.apply_settings set deadline = '2026-12-07 23:59:00+01' where id = 1 and deadline is null;
+
+create table if not exists public.applications (
+  id                bigint generated always as identity primary key,
+  name              text not null check (char_length(name) between 2 and 100),
+  email             text not null check (char_length(email) <= 200),
+  school            text not null check (char_length(school) between 2 and 120),
+  grade             text not null check (char_length(grade) <= 40),
+  parent_email      text not null check (char_length(parent_email) <= 200),
+  created_at        timestamptz not null default now(),
+  mail_requested_at timestamptz,                   -- sat i kø til optagelsesmailen
+  mail_sent_at      timestamptz,
+  mail_error        text
+);
+-- Elevens mål til 2. runde; bruges kun til at sammensætte grupper.
+alter table public.applications add column if not exists goal text check (goal in ('Løse opgave 1-2', 'Løse opgave 3', 'Løse opgave 4-5'));
+create unique index if not exists applications_email_idx on public.applications (lower(email));
+create index if not exists applications_queue_idx on public.applications (mail_requested_at)
+  where mail_requested_at is not null and mail_sent_at is null;
+
+alter table public.apply_settings enable row level security;
+alter table public.applications   enable row level security;
+revoke all on public.apply_settings, public.applications from anon, authenticated;
+-- Ingen policies: alt går gennem funktionerne nedenfor.
+
+-- Det, formularen viser: åben, frist, intro og hvor mange der har ansøgt. For alle (også uden login).
+create or replace function public.apply_info() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('open', s.open, 'deadline', s.deadline, 'intro', s.intro,
+                           'count', (select count(*) from public.applications))
+  from public.apply_settings s where s.id = 1;
+$$;
+
+-- Ansøg. Returnerer {status: 'new' | 'exists', mail: boolean}. En e-mail kan kun ansøge én gang; en eksisterende
+-- ansøgning ændres aldrig herfra (ellers kunne alle, der kender en e-mail, ændre forælderens adresse).
+drop function if exists public.apply(text, text, text, text, text); -- udgaven uden mål
+create or replace function public.apply(p_name text, p_email text, p_school text, p_grade text, p_parent_email text, p_goal text)
+returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  s public.apply_settings;
+  re constant text := '^[^@\s]+@[^@\s]+\.[^@\s]+$';
+begin
+  select * into s from public.apply_settings where id = 1;
+  if not s.open then
+    raise exception 'Ansøgningen er lukket.';
+  end if;
+  p_name := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+  p_email := lower(btrim(coalesce(p_email, '')));
+  p_school := btrim(regexp_replace(coalesce(p_school, ''), '\s+', ' ', 'g'));
+  p_grade := btrim(coalesce(p_grade, ''));
+  p_parent_email := lower(btrim(coalesce(p_parent_email, '')));
+  if char_length(p_name) < 2 or char_length(p_name) > 100 then
+    raise exception 'Skriv dit fulde navn.';
+  end if;
+  if p_email !~ re or char_length(p_email) > 200 then
+    raise exception 'Din e-mail ser forkert ud.';
+  end if;
+  if char_length(p_school) < 2 or char_length(p_school) > 120 then
+    raise exception 'Skriv navnet på din skole.';
+  end if;
+  if p_grade not in ('7. klasse', '8. klasse', '9. klasse', '10. klasse', '1. g', '2. g', '3. g', 'Andet') then
+    raise exception 'Vælg dit klassetrin.';
+  end if;
+  if p_parent_email !~ re or char_length(p_parent_email) > 200 then
+    raise exception 'Din forælders e-mail ser forkert ud.';
+  end if;
+  if p_parent_email = p_email then
+    raise exception 'Din forælders e-mail skal være en anden end din egen.';
+  end if;
+  if p_goal is null or p_goal not in ('Løse opgave 1-2', 'Løse opgave 3', 'Løse opgave 4-5') then
+    raise exception 'Vælg dit mål til 2. runde.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('apply/' || p_email));
+  if exists (select 1 from public.applications where lower(email) = p_email) then
+    return json_build_object('status', 'exists', 'mail', false);
+  end if;
+  -- Bremse mod spam: højst 60 nye ansøgninger på 10 minutter i alt.
+  if (select count(*) from public.applications where created_at > now() - interval '10 minutes') >= 60 then
+    raise exception 'Der kommer mange ansøgninger lige nu. Prøv igen om et par minutter.';
+  end if;
+  insert into public.applications (name, email, school, grade, parent_email, goal, mail_requested_at)
+    values (p_name, p_email, p_school, p_grade, p_parent_email, p_goal, case when s.auto_accept then now() end);
+  return json_build_object('status', 'new', 'mail', s.auto_accept);
+end;
+$$;
+
+-- Alt til Admin → Ansøgninger (uden mail_token).
+create or replace function public.admin_applications() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return json_build_object(
+    'settings', (select json_build_object('open', s.open, 'deadline', s.deadline, 'intro', s.intro, 'auto_accept', s.auto_accept)
+                 from public.apply_settings s where s.id = 1),
+    'applications', coalesce((
+      select json_agg(json_build_object('id', a.id, 'name', a.name, 'email', a.email, 'school', a.school, 'grade', a.grade,
+                                        'parent_email', a.parent_email, 'goal', a.goal, 'created_at', a.created_at,
+                                        'mail_requested_at', a.mail_requested_at, 'mail_sent_at', a.mail_sent_at,
+                                        'mail_error', a.mail_error) order by a.created_at)
+      from public.applications a), '[]'::json));
+end;
+$$;
+
+create or replace function public.admin_apply_settings(p_open boolean, p_deadline timestamptz, p_intro text, p_auto_accept boolean)
+returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  p_intro := nullif(btrim(coalesce(p_intro, '')), '');
+  if char_length(p_intro) > 5000 then
+    raise exception 'Teksten er for lang (højst 5000 tegn).';
+  end if;
+  update public.apply_settings set open = coalesce(p_open, true), deadline = p_deadline, intro = p_intro,
+    auto_accept = coalesce(p_auto_accept, false) where id = 1;
+end;
+$$;
+
+-- Sæt optagelsesmailen i kø. p_ids = null: alle, der hverken har fået den eller står i kø (og dem, hvor den fejlede).
+-- Med id'er: netop dem (også igen, hvis de allerede har fået den).
+-- Returnerer antallet, der blev sat i kø.
+create or replace function public.admin_send_acceptance(p_ids bigint[]) returns int
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  n int;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  update public.applications set mail_requested_at = now(), mail_sent_at = null, mail_error = null
+    where (p_ids is null and mail_sent_at is null and (mail_requested_at is null or mail_error is not null)) or id = any(p_ids);
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+create or replace function public.admin_application_delete(p_id bigint) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  delete from public.applications where id = p_id;
+end;
+$$;
+
+-- Til Apps Script: mails i kø (højst 50 ad gangen) og kvittering for hver.
+create or replace function public.mail_queue(p_token text) returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if p_token is null or p_token <> (select mail_token from public.apply_settings where id = 1) then
+    raise exception 'Forkert mail_token.';
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('id', a.id, 'name', a.name, 'email', a.email, 'parent_email', a.parent_email,
+                                      'school', a.school, 'grade', a.grade, 'goal', a.goal) order by a.mail_requested_at, a.id)
+    from (select * from public.applications where mail_requested_at is not null and mail_sent_at is null and mail_error is null
+          order by mail_requested_at, id limit 50) a), '[]'::json);
+end;
+$$;
+
+create or replace function public.mail_done(p_token text, p_id bigint, p_error text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if p_token is null or p_token <> (select mail_token from public.apply_settings where id = 1) then
+    raise exception 'Forkert mail_token.';
+  end if;
+  update public.applications
+    set mail_sent_at = case when p_error is null then now() end, mail_error = left(p_error, 500)
+    where id = p_id and mail_sent_at is null;
+end;
+$$;
+
+revoke all on function public.apply_info(), public.apply(text, text, text, text, text, text), public.admin_applications(),
+  public.admin_apply_settings(boolean, timestamptz, text, boolean), public.admin_send_acceptance(bigint[]),
+  public.admin_application_delete(bigint), public.mail_queue(text), public.mail_done(text, bigint, text)
+  from public, anon, authenticated;
+grant execute on function public.apply_info(), public.apply(text, text, text, text, text, text), public.mail_queue(text),
+  public.mail_done(text, bigint, text) to anon, authenticated;
+grant execute on function public.admin_applications(), public.admin_apply_settings(boolean, timestamptz, text, boolean),
+  public.admin_send_acceptance(bigint[]), public.admin_application_delete(bigint) to authenticated;

@@ -1,5 +1,6 @@
 // Kun til lokal afprøvning (`npm run dev:mock`): den rigtige schema.sql + seed.sql kører i PGlite (Postgres i
-// browseren) bag en efterligning af Supabase-auth. Login: en vilkårlig e-mail og koden 123456.
+// browseren) bag en efterligning af Supabase-auth. Login: en vilkårlig e-mail og koden 123456, eller en adgangskode,
+// når den er valgt (gemt i localStorage).
 // Kommer aldrig med i `npm run build`, fordi makeApi kun importerer filen, når VITE_MOCK=1.
 import { PGlite } from '@electric-sql/pglite';
 import shim from '../../test/auth_shim.sql?raw';
@@ -8,7 +9,7 @@ import seed from '../../supabase/seed.sql?raw';
 import konkStub from '../../test/konkurrence_stub.sql?raw';
 import r2Stub from '../../test/runde2_stub.sql?raw';
 import kStub from '../../test/koncepter_stub.sql?raw';
-import { r2Slug, type Api, type LatexMeta, type User } from './api';
+import { r2Slug, type Api, type ApplyResult, type LatexMeta, type User } from './api';
 
 // Konkurrencen: supabase/seed_konkurrence.sql, hvis den findes (gitignored), ellers en lille stub fra test/.
 const konkReal = import.meta.glob('../../supabase/seed_konkurrence.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -22,6 +23,7 @@ const kSeed = Object.values(kReal)[0] ?? kStub;
 const R2_KEY = 'traeningsgym-mock-r2';
 
 const KEY = 'traeningsgym-mock-user';
+const PW_KEY = 'traeningsgym-mock-passwords';
 const KONK_KEY = 'traeningsgym-mock-konk';
 const DEMO = ['Asger', 'Freja', 'Malthe', 'Ida', 'Viktor', 'Clara', 'Oskar', 'Alma'];
 
@@ -62,6 +64,8 @@ export async function mockApi(): Promise<Api> {
     await db.exec(kSeed);
     await db.exec(`update r2_problems set opens_at = least(opens_at, now() - interval '1 hour')`);
     if (!(await db.query(`select 1 from r2_submissions limit 1`)).rows.length) await demoR2(db);
+    if (!(await db.query(`select 1 from applications limit 1`)).rows.length) await demoApplications(db);
+    await db.exec(`update applications set goal = (array['Løse opgave 1-2', 'Løse opgave 3', 'Løse opgave 4-5'])[1 + id % 3] where goal is null and email like '%@example.dk'`);
     await demoAssistant(db);
     localStorage.setItem(R2_KEY, r2Hash);
   }
@@ -78,13 +82,9 @@ export async function mockApi(): Promise<Api> {
   } catch { /* ingen videoer renderet endnu */ }
 
   (window as unknown as { mockDb: PGlite }).mockDb = db; // til fejlsøgning i konsollen
+  const passwords: Record<string, string> = JSON.parse(localStorage.getItem(PW_KEY) ?? '{}');
   let user: User | null = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-  // Demo-ansøgning (målet til Min træningsplan) for den, der allerede er logget ind i mocken.
-  await db.exec(`create table if not exists public.applications (id bigint generated always as identity primary key,
-    email text not null, goal text, created_at timestamptz not null default now());
-    revoke all on public.applications from anon, authenticated;`);
-  if (user) await db.query(`insert into applications (email, goal) select $1, 'Løse opgave 3'
-                            where not exists (select 1 from applications where lower(email) = lower($1))`, [user.email]);
+  if (user) user.hasPassword = user.email in passwords;
   const listeners = new Set<(u: User | null) => void>();
   const setUser = (u: User | null) => {
     user = u;
@@ -106,6 +106,13 @@ export async function mockApi(): Promise<Api> {
       throw new Error(err.message);
     }
   }
+  async function signIn(email: string) {
+    const e = email.trim().toLowerCase();
+    await db.query(`insert into auth.users (email) values ($1) on conflict (email) do nothing`, [e]);
+    await db.query(`update auth.users set last_sign_in_at = now() where email = $1`, [e]);
+    const id = (await db.query<{ id: string }>(`select id from auth.users where email = $1`, [e])).rows[0].id;
+    setUser({ id, email: e, hasPassword: e in passwords });
+  }
   const one = async <T>(sql: string, params: unknown[] = []) => (await q<{ r: T }>(sql, params))[0]?.r;
 
   return {
@@ -117,16 +124,18 @@ export async function mockApi(): Promise<Api> {
     },
     async verifyCode(email, code) {
       if (code !== '123456') throw new Error('Token has expired or is invalid');
-      const e = email.trim().toLowerCase();
-      await db.query(`insert into auth.users (email) values ($1) on conflict (email) do nothing`, [e]);
-      await db.query(`update auth.users set last_sign_in_at = now() where email = $1`, [e]);
-      const id = (await db.query<{ id: string }>(`select id from auth.users where email = $1`, [e])).rows[0].id;
-      await db.exec(`create table if not exists public.applications (id bigint generated always as identity primary key,
-        email text not null, goal text, created_at timestamptz not null default now());
-        revoke all on public.applications from anon, authenticated;`);
-      await db.query(`insert into applications (email, goal) select $1, 'Løse opgave 3'
-                      where not exists (select 1 from applications where lower(email) = $1)`, [e]);
-      setUser({ id, email: e });
+      await signIn(email);
+    },
+    async signInWithPassword(email, password) {
+      if (!password || passwords[email.trim().toLowerCase()] !== password) throw new Error('Invalid login credentials');
+      await signIn(email);
+    },
+    async setPassword(password) {
+      if (!user) throw new Error('Ikke logget ind');
+      if (password.length < 6) throw new Error('Password should be at least 6 characters.');
+      passwords[user.email] = password;
+      localStorage.setItem(PW_KEY, JSON.stringify(passwords));
+      setUser({ ...user, hasPassword: true });
     },
     async signOut() { setUser(null); },
     async getProfile() {
@@ -216,7 +225,36 @@ export async function mockApi(): Promise<Api> {
     },
     async adminR2SaveLatex(id, latex) { await q(`select admin_r2_save_latex($1, $2, null)`, [id, latex]); },
     adminR2AiUsage: () => one(`select admin_r2_ai_usage() as r`),
+    applyInfo: () => one(`select apply_info() as r`),
+    async apply(f) {
+      const r = await one<ApplyResult>(`select apply($1, $2, $3, $4, $5, $6) as r`, [f.name, f.email, f.school, f.grade, f.parent_email, f.goal]);
+      if (r.mail) fakeMail();
+      return r;
+    },
+    adminApply: () => one(`select admin_applications() as r`),
+    async adminApplySettings(st) {
+      await q(`select admin_apply_settings($1, $2, $3, $4)`, [st.open, st.deadline, st.intro, st.auto_accept]);
+    },
+    async adminSendAcceptance(ids) {
+      const n = await one<number>(`select admin_send_acceptance($1) as r`, [ids]);
+      if (n) fakeMail();
+      return n;
+    },
+    async adminApplicationDelete(id) { await q(`select admin_application_delete($1)`, [id]); },
   };
+
+  // Som Apps Script (mail/optagelsesmail.gs): henter køen med mail_token og melder "sendt" tilbage, efter 2 sekunder.
+  // Der sendes selvfølgelig ingen mail; se dem i konsollen.
+  function fakeMail() {
+    setTimeout(async () => {
+      const token = (await db.query<{ t: string }>(`select mail_token as t from apply_settings`)).rows[0].t;
+      const queue = (await db.query<{ r: { id: number; email: string; parent_email: string }[] }>(`select mail_queue($1) as r`, [token])).rows[0].r;
+      for (const m of queue) {
+        console.info(`[mock] Optagelsesmail til ${m.email} (cc ${m.parent_email})`);
+        await db.query(`select mail_done($1, $2, null)`, [token, m.id]);
+      }
+    }, 2000);
+  }
 
   // Som Storage-API'et: sletningen går gennem RLS (som den indloggede bruger).
   async function removeFiles(paths: string[] | undefined) {
@@ -287,6 +325,22 @@ async function demoData(db: PGlite) {
         if (right) break;
       }
     }
+  }
+}
+
+// Fem opdigtede ansøgninger til Runde 2-træningen; to har fået optagelsesmailen. Fristen er om en uge.
+async function demoApplications(db: PGlite) {
+  const rows: [string, string, string, boolean, string][] = [
+    ['Asger Holm', 'Aarhus Katedralskole', '2. g', true, 'Løse opgave 4-5'], ['Freja Lund', 'Odense Katedralskole', '1. g', true, 'Løse opgave 3'],
+    ['Malthe Berg', 'Nørre Gymnasium', '3. g', false, 'Løse opgave 3'], ['Ida Krogh', 'Viborg Katedralskole', '9. klasse', false, 'Løse opgave 1-2'],
+    ['Viktor Dahl', 'Rysensteen Gymnasium', '2. g', false, 'Løse opgave 1-2'],
+  ];
+  for (const [i, [name, school, grade, sent, goal]] of rows.entries()) {
+    const first = name.split(' ')[0].toLowerCase();
+    const t = new Date(Date.now() - (5 - i) * 9 * 3600e3).toISOString();
+    await db.query(`insert into applications (name, email, school, grade, parent_email, goal, created_at, mail_requested_at, mail_sent_at)
+                    values ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
+      [name, `${first}@example.dk`, school, grade, `forælder.${first}@example.dk`, goal, t, sent ? t : null]);
   }
 }
 

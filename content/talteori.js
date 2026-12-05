@@ -1,4 +1,4 @@
-/* Træningsgym · Talteori: opgave 16–45 i ../../talteori/opgaver.pdf (1–15 er brugt i breakout), oversat til dansk.
+/* Mentorgruppen · Talteori: opgave 16–45 i ../../talteori/opgaver.pdf (1–15 er brugt i breakout), oversat til dansk.
    q(id, tekst, [A–E], figur) — svaret hentes fra ../../talteori/loesninger.txt af tools/build_weeks.py.
    Brug \( \) til matematik (KaTeX). */
 (function () {

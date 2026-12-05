@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bygger ugernes opgavesæt til Træningsgym.
+"""Bygger ugernes opgavesæt til Mentorgruppen.
 
 Kør fra GM/platform/mentorgruppen:  python3 tools/build_weeks.py
 - algebra: de første 30 i ../algebra/arcade/content.js (kronologisk), som ikke er i breakout_algebra.tex

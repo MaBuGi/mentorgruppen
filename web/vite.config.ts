@@ -61,7 +61,7 @@ function mockMedia(): Plugin {
   };
 }
 
-// base './' så siden virker fra en undermappe på GitHub Pages (fx mabugi.github.io/traeningsgym/).
+// base './' så siden virker fra en undermappe på GitHub Pages (fx mabugi.github.io/mentorgruppen/).
 export default defineConfig({
   base: './',
   plugins: [noMock(), mockMedia(), react(), tailwindcss()],

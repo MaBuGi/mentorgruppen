@@ -1,4 +1,4 @@
-# Træningsgym: opsætning
+# Mentorgruppen: opsætning
 
 Hver uge åbner 30 Abel-opgaver (runde 1) i ét emne:
 
@@ -39,7 +39,7 @@ web/public/fig/          figurer klippet ud af opgaver.pdf
 
    Emne:
    ```
-   Din kode til Træningsgym
+   Din kode til Mentorgruppen
    ```
 
    Indhold:
@@ -55,11 +55,11 @@ web/public/fig/          figurer klippet ud af opgaver.pdf
    | Port | `465` |
    | User | gmail-adressen |
    | Password | app-adgangskoden |
-   | Sender name | `TalentCamp Træningsgym` |
+   | Sender name | `TalentCamp Mentorgruppen` |
 
    Gmail kan sende ca. 500 mails om dagen. Resend, Brevo og lignende virker også.
 4. Gå til **Authentication → Rate Limits** og hæv *emails per hour*, hvis mange elever logger ind samtidig.
-5. Gå til **Authentication → URL Configuration**. Sæt *Site URL* til sidens adresse (fx `https://mabugi.github.io/traeningsgym/`), og tilføj den samme adresse under *Redirect URLs*.
+5. Gå til **Authentication → URL Configuration**. Sæt *Site URL* til sidens adresse (fx `https://mabugi.github.io/mentorgruppen/`), og tilføj den samme adresse under *Redirect URLs*.
 
 ## 3. Hjemmesiden
 
@@ -72,7 +72,7 @@ npm run dev                     # mod det rigtige Supabase
 npm run dev:mock                # helt uden Supabase: database i browseren, demo-elever, login-kode 123456
 ```
 
-Udgivelse: repoet MaBuGi/traeningsgym bygger automatisk ved push til `main` (`.github/workflows/pages.yml`).
+Udgivelse: repoet MaBuGi/mentorgruppen bygger automatisk ved push til `main` (`.github/workflows/pages.yml`).
 Supabase-adressen og den offentlige nøgle ligger som repo-variablerne `SUPABASE_URL` og `SUPABASE_ANON_KEY`.
 Det byggede site indeholder hverken svar eller testdatabase (mock-delen fjernes ved build).
 
@@ -223,3 +223,45 @@ test/assistent.test.mjs              roller, notifikationer (pg_net efterlignes)
 ```
 I testtilstand (`npm run dev:mock`) findes en demo-assistent: log ind som `assistent@example.dk`. Mocken kalder ikke Claude,
 men viser en eksempel-transskription.
+## Ansøgning til Runde 2-træningen
+
+Siden **#ansog** (fx https://mabugi.github.io/mentorgruppen/#ansog) er en offentlig formular, der virker uden login: navn, e-mail,
+skole, klassetrin, en forælders e-mail (påkrævet) og elevens mål til 2. runde (opgave 1-2, 3 eller 4-5; bruges kun til at
+sammensætte grupper). Der er link til den fra login-siden og fanen **Ansøg** for indloggede.
+Siden viser fristen med nedtælling og, fra 5 ansøgere, hvor mange der har ansøgt. Efter ansøgningen kan eleven dele linket
+eller logge ind og træne med det samme (e-mailen er udfyldt). En e-mail kan kun ansøge én gang, og en ansøgning kan ikke
+ændres fra formularen (ret eller slet den under Admin).
+
+**Kun ansøgning:** Med `ONLY_APPLY = true` i `web/src/config.ts` viser alle adresser kun ansøgningen, og der er intet login-link.
+Administratorer logger ind på den skjulte adresse **#login** og ser hele siden. Andre, der logger ind, ser stadig kun
+ansøgningen (med "Log ud"). Det er kun skjult i hjemmesiden; databasen giver stadig indloggede elever adgang til opgaverne.
+Sæt den til `false` og push for at åbne for det hele igen.
+
+**Admin → Ansøgninger:** frist, tekst øverst, åben/lukket, "Send optagelsesmail med det samme", listen over ansøgere med
+mailstatus, CSV, og knappen **Send til N ansøgere** (den fælles optagelsesmail til alle, der ikke har fået den). Fristen
+lukker ikke formularen; efter fristen vises den bare ikke længere.
+
+**Optagelsesmailen** sendes af Google Apps Script fra din Gmail (`mail/optagelsesmail.gs`), med kopi til forælderen.
+Hjemmesiden sætter kun ansøgere i kø; scriptet henter køen med `mail_queue()` og melder tilbage med `mail_done()`. Begge
+kræver `mail_token`, som kun findes i databasen og i scriptets indstillinger.
+
+1. SQL Editor: kør `supabase/schema.sql`, og hent tokenet: `select mail_token from apply_settings;`
+2. script.google.com → Nyt projekt → indsæt `mail/optagelsesmail.gs`. Ret `CONFIG.SUBJECT` og `BODY` (teksten til mailen).
+3. Projektindstillinger → Script Properties: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (den offentlige) og `MAIL_TOKEN`.
+4. Kør `sendTestEmail()` (godkend adgang til Gmail), og tjek mailen.
+5. Kør `installTrigger()` én gang. Køen sendes derefter hvert minut.
+6. Valgfrit, så mailen kommer med det samme: Implementér → Ny implementering → Web-app, "Udfør som: mig", "Adgang: alle".
+   Læg adressen i repo-variablen `MAIL_URL` (og i `web/.env.local` som `VITE_MAIL_URL`) og push. Kaldet sender kun det, der
+   allerede står i køen, så det er ufarligt, at adressen er offentlig.
+
+Gmail-kvoten for MailApp er ca. 100 modtagere om dagen på en almindelig Gmail-konto (1500 med Workspace), og kopien til
+forælderen tæller med: ≈ 50 ansøgere om dagen. Er kvoten brugt, bliver resten i køen og sendes næste dag. En mail, der
+fejler (fx ugyldig adresse), vises som "Fejl" og prøves ikke igen, før du trykker **Send igen**.
+Nyt token (fx hvis det er lækket): `update apply_settings set mail_token = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');`
+og ret det i Apps Script.
+
+```
+mail/optagelsesmail.gs     Apps Script, der sender optagelsesmailen
+test/ansoegning.test.mjs   tests af formular, admin og mailkø:  cd test && node ansoegning.test.mjs
+```
+`npm run dev:mock` har fem demoansøgere; "sendte" mails skrives i browserens konsol.

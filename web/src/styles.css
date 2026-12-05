@@ -1,74 +1,64 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
 
-/* To temaer: Tokyo Night (mørkt, standard) og Tokyo Night Day (lyst), valgt med data-theme på <html> (se index.html
-   og src/theme.ts). Komponenterne bruger Tailwinds almindelige farvenavne (white, slate, emerald …); her bliver de
-   omdefineret til variabler, så hele siden skifter tema ét sted. "white" er kortenes baggrund. I det mørke tema er
-   slate-skalaen vendt om (50–200 er mørke flader, 500–900 er lys tekst); i det lyse går den den normale vej. */
-:root {
-  --tn-page: #1a1b26;
-  --tn-green: #9ece6a;
-  --tn-red: #f7768e;
-  --tn-yellow: #e0af68;
-  --tn-purple: #bb9af7;
-  color-scheme: dark;
-}
-
+/* Tokyo Night (night). Komponenterne bruger Tailwinds almindelige farvenavne (white, slate, emerald …);
+   her bliver de omdefineret til Tokyo Night-paletten, så hele siden skifter tema ét sted.
+   "white" er kortenes baggrund, og slate-skalaen er vendt om: 50–200 er mørke flader, 500–900 er lys tekst. */
 @theme {
   --color-night: #16161e;     /* topbjælke */
-  --color-fg: #c0caf5;
+  --color-fg: #ffffff;
   --color-white: #24283b;     /* kort, knapper, inputfelter */
   --color-black: #16161e;
-  --color-emblem: #ececee;    /* TalentCamp-emblemet */
 
   --color-slate-50: #1f2335;
   --color-slate-100: #292e42;
   --color-slate-200: #3b4261;
   --color-slate-300: #414868;
-  --color-slate-400: #565f89;
-  --color-slate-500: #737aa2;
-  --color-slate-600: #9aa5ce;
-  --color-slate-700: #a9b1d6;
-  --color-slate-800: #c0caf5;
-  --color-slate-900: #c0caf5;
-  --color-slate-950: #e0e6ff;
+  /* 400–950 bruges kun til tekst: al tekst er hvid. */
+  --color-slate-400: #ffffff;
+  --color-slate-500: #ffffff;
+  --color-slate-600: #ffffff;
+  --color-slate-700: #ffffff;
+  --color-slate-800: #ffffff;
+  --color-slate-900: #ffffff;
+  --color-slate-950: #ffffff;
 
-  --color-tc: #7aa2f7;        /* blå accent; tekst på den er text-white (kortfarven) */
-  --color-tc-dark: #9abdf5;   /* hover */
+  --color-tc: #7aa2f7;        /* blå accent; tekst på den er mørk (text-white = #24283b) */
+  --color-tc-dark: #9abdf5;   /* hover: lysere i mørkt tema */
   --color-tc-light: #283457;  /* markeret */
 
-  --color-emerald-50: color-mix(in srgb, var(--tn-green) 12%, var(--color-white));
-  --color-emerald-100: color-mix(in srgb, var(--tn-green) 22%, var(--color-white));
-  --color-emerald-200: color-mix(in srgb, var(--tn-green) 38%, var(--color-white));
-  --color-emerald-400: color-mix(in srgb, var(--tn-green) 68%, var(--color-white));
-  --color-emerald-500: var(--tn-green);
-  --color-emerald-600: var(--tn-green);
-  --color-emerald-700: var(--tn-green);
+  --color-emerald-50: color-mix(in srgb, #9ece6a 12%, #24283b);
+  --color-emerald-100: color-mix(in srgb, #9ece6a 22%, #24283b);
+  --color-emerald-200: color-mix(in srgb, #9ece6a 38%, #24283b);
+  --color-emerald-400: color-mix(in srgb, #9ece6a 68%, #24283b);
+  --color-emerald-500: #9ece6a;
+  --color-emerald-600: #9ece6a;
+  --color-emerald-700: #9ece6a;
   --color-emerald-800: #b9e08f;
   --color-emerald-900: #d6f0b8;
 
-  --color-rose-50: color-mix(in srgb, var(--tn-red) 12%, var(--color-white));
-  --color-rose-100: color-mix(in srgb, var(--tn-red) 22%, var(--color-white));
-  --color-rose-200: color-mix(in srgb, var(--tn-red) 38%, var(--color-white));
-  --color-rose-300: color-mix(in srgb, var(--tn-red) 60%, var(--color-white));
-  --color-rose-400: var(--tn-red);
-  --color-rose-500: var(--tn-red);
-  --color-rose-700: var(--tn-red);
+  --color-rose-50: color-mix(in srgb, #f7768e 12%, #24283b);
+  --color-rose-100: color-mix(in srgb, #f7768e 22%, #24283b);
+  --color-rose-200: color-mix(in srgb, #f7768e 38%, #24283b);
+  --color-rose-300: color-mix(in srgb, #f7768e 60%, #24283b);
+  --color-rose-400: #f7768e;
+  --color-rose-500: #f7768e;
+  --color-rose-700: #f7768e;
   --color-rose-800: #ffa3b4;
 
-  --color-red-50: color-mix(in srgb, var(--tn-red) 12%, var(--color-white));
-  --color-red-700: var(--tn-red);
+  --color-red-50: color-mix(in srgb, #f7768e 12%, #24283b);
+  --color-red-700: #f7768e;
 
-  --color-amber-50: color-mix(in srgb, var(--tn-yellow) 12%, var(--color-white));
-  --color-amber-100: color-mix(in srgb, var(--tn-yellow) 22%, var(--color-white));
+  --color-amber-50: color-mix(in srgb, #e0af68 12%, #24283b);
+  --color-amber-100: color-mix(in srgb, #e0af68 22%, #24283b);
   --color-amber-200: #e0af68;
   --color-amber-400: #e0af68;
-  --color-amber-800: var(--tn-yellow);
+  --color-amber-800: #e0af68;
   --color-amber-900: #f0cb8f;
   --color-amber-950: #1a1b26;
 
-  --color-violet-100: color-mix(in srgb, var(--tn-purple) 22%, var(--color-white));
-  --color-violet-800: var(--tn-purple);
+  --color-violet-100: color-mix(in srgb, #bb9af7 22%, #24283b);
+  --color-violet-800: #bb9af7;
 
   --color-gold: #e0af68;
   --color-silver: #a9b1d6;
@@ -76,54 +66,77 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-/* Lyst tema: Tokyo Night Day. */
-:root[data-theme="light"] {
-  --tn-page: #e1e2e7;
-  --tn-green: #587539;
-  --tn-red: #d6245a;
-  --tn-yellow: #8c6c3e;
-  --tn-purple: #7847bd;
-  color-scheme: light;
-
-  --color-night: #d4d6e0;
-  --color-fg: #343b58;
-  --color-white: #f6f6f9;
-  --color-black: #16161e;
-  --color-emblem: #343b58;
-
-  --color-slate-50: #ebecf1;
-  --color-slate-100: #dfe1e9;
-  --color-slate-200: #c8ccdb;
-  --color-slate-300: #b0b5ca;
-  --color-slate-400: #8990b3;
-  --color-slate-500: #6c7194;
-  --color-slate-600: #545a7e;
-  --color-slate-700: #444b6a;
-  --color-slate-800: #343b58;
-  --color-slate-900: #2a2f47;
-  --color-slate-950: #1a1b26;
-
-  --color-tc: #2e7de9;
-  --color-tc-dark: #1d5fc0;
-  --color-tc-light: #cddcf7;
-
-  --color-emerald-800: #44602b;
-  --color-emerald-900: #354b21;
-  --color-rose-800: #b81e4c;
-  --color-amber-200: #e8c27f;
-  --color-amber-400: #b8862f;
-  --color-amber-900: #6e5530;
-  --color-gold: #b8862f;
-  --color-silver: #8990b3;
-  --color-bronze: #c46a1b;
-}
+:root { color-scheme: dark; --page-bg: #1a1b26; }
 
 body {
-  background: var(--tn-page);
+  background: var(--page-bg);
   color: var(--color-fg);
 }
 
 ::selection { background: var(--color-tc-light); color: var(--color-fg); }
+
+/* Mørkt tema: blå accent bruges til knapper, rammer og markering, men tekst i accentfarven er hvid. */
+:root:not(.light) .text-tc, :root:not(.light) .hover\:text-tc:hover { color: #ffffff; }
+
+/* Lyst tema: <html class="light"> (knappen i topbjælken, gemt i localStorage). Farverne fra før Tokyo Night:
+   Tailwinds standardpalet og den mørke TalentCamp-petrol som accent. */
+:root.light {
+  color-scheme: light;
+  --page-bg: #f4f7f8;
+  --color-night: #ffffff;
+  --color-fg: #1c2a30;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-tc: #004b5e;
+  --color-tc-dark: #00313d;
+  --color-tc-light: #e6f0f3;
+  --color-gold: #e0a526;
+  --color-silver: #9aa6ad;
+  --color-bronze: #b8743c;
+  --color-slate-50: oklch(98.4% 0.003 247.858);
+  --color-slate-100: oklch(96.8% 0.007 247.896);
+  --color-slate-200: oklch(92.9% 0.013 255.508);
+  --color-slate-300: oklch(86.9% 0.022 252.894);
+  --color-slate-400: oklch(70.4% 0.04 256.788);
+  --color-slate-500: oklch(55.4% 0.046 257.417);
+  --color-slate-600: oklch(44.6% 0.043 257.281);
+  --color-slate-700: oklch(37.2% 0.044 257.287);
+  --color-slate-800: oklch(27.9% 0.041 260.031);
+  --color-slate-900: oklch(20.8% 0.042 265.755);
+  --color-slate-950: oklch(12.9% 0.042 264.695);
+  --color-emerald-50: oklch(97.9% 0.021 166.113);
+  --color-emerald-100: oklch(95% 0.052 163.051);
+  --color-emerald-200: oklch(90.5% 0.093 164.15);
+  --color-emerald-400: oklch(76.5% 0.177 163.223);
+  --color-emerald-500: oklch(69.6% 0.17 162.48);
+  --color-emerald-600: oklch(59.6% 0.145 163.225);
+  --color-emerald-700: oklch(50.8% 0.118 165.612);
+  --color-emerald-800: oklch(43.2% 0.095 166.913);
+  --color-emerald-900: oklch(37.8% 0.077 168.94);
+  --color-rose-50: oklch(96.9% 0.015 12.422);
+  --color-rose-100: oklch(94.1% 0.03 12.58);
+  --color-rose-200: oklch(89.2% 0.058 10.001);
+  --color-rose-300: oklch(81% 0.117 11.638);
+  --color-rose-400: oklch(71.2% 0.194 13.428);
+  --color-rose-500: oklch(64.5% 0.246 16.439);
+  --color-rose-700: oklch(51.4% 0.222 16.935);
+  --color-rose-800: oklch(45.5% 0.188 13.697);
+  --color-red-50: oklch(97.1% 0.013 17.38);
+  --color-red-700: oklch(50.5% 0.213 27.518);
+  --color-amber-50: oklch(98.7% 0.022 95.277);
+  --color-amber-100: oklch(96.2% 0.059 95.617);
+  --color-amber-200: oklch(92.4% 0.12 95.746);
+  --color-amber-400: oklch(82.8% 0.189 84.429);
+  --color-amber-800: oklch(47.3% 0.137 46.201);
+  --color-amber-900: oklch(41.4% 0.112 45.904);
+  --color-amber-950: oklch(27.9% 0.077 45.635);
+  --color-violet-100: oklch(94.3% 0.029 294.588);
+  --color-violet-800: oklch(43.2% 0.232 292.759);
+}
+/* Det, der er hvidt i mørkt tema (titlen, login-kortet), bliver mørkt; emblemet bliver petrol. */
+:root.light .text-\[\#ffffff\] { color: var(--color-fg); }
+:root.light .emblem { color: var(--color-tc); }
+:root.light img.figure, :root.light .prose-math img { background: transparent; padding: 0; }
 
 .prose-math .katex { font-size: 1.05em; }
 .prose-math img { max-width: 100%; }
@@ -146,8 +159,11 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
   from { clip-path: inset(0 100% 0 0); opacity: 0.4; }
   to { clip-path: inset(0 0 0 0); opacity: 1; }
 }
+/* Fluebenet efter en ansøgning. */
+.pop { animation: pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .emblem-draw path, .mentor-write { animation: none; fill-opacity: 1; stroke-width: 0; }
+  .emblem-draw path, .mentor-write, .pop { animation: none; fill-opacity: 1; stroke-width: 0; }
 }
 
 /* ================================================================ Træet og fokus-tilstanden
@@ -165,7 +181,7 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
   --ikon-lys: #ffffff;
   --ikon-moerk: #16161e;
 }
-:root[data-theme="light"] {
+:root.light {
   --f-regneteknik: #007197;
   --f-algebra: #2e7de9;
   --f-talteori: #9854f1;
@@ -181,7 +197,7 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
 .text-on-f { color: var(--on-f); }
 /* Titlen "Mentorgruppen" er altid hvid i det mørke tema (brugerens ønske); i det lyse tema mørk tekst. */
 :root { --titel: #ffffff; }
-:root[data-theme="light"] { --titel: var(--color-fg); }
+:root.light { --titel: var(--color-fg); }
 .text-titel { color: var(--titel); }
 
 /* Ikonernes flader: --c er feltets farve. */
@@ -214,8 +230,6 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
 @keyframes gren-tegn { to { stroke-dashoffset: 0; } }
 .pop-ind { animation: pop-ind .5s cubic-bezier(.3,1.6,.5,1) both; }
 @keyframes pop-ind { from { opacity: 0; transform: translateY(10px) scale(.6); } to { opacity: 1; transform: none; } }
-.pop { animation: pop .35s cubic-bezier(.3,1.6,.5,1) both; }
-@keyframes pop { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
 .ryst { animation: ryst .45s ease-in-out; }
 @keyframes ryst { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
 .svaev { animation: svaev 3.2s ease-in-out infinite; }
@@ -227,7 +241,7 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
   animation: konfetti var(--t, 2.2s) cubic-bezier(.2,.6,.4,1) forwards; }
 @keyframes konfetti { to { transform: translate(var(--dx), 105vh) rotate(var(--rot)); opacity: .9; } }
 .rigtig-glimt { animation: rigtig-glimt .9s ease-out; }
-@keyframes rigtig-glimt { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tn-green) 70%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+@keyframes rigtig-glimt { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, #9ece6a 70%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
 @media (prefers-reduced-motion: reduce) {
   .gren { animation: none; stroke-dashoffset: 0; }
   .pop-ind, .pop, .ryst, .svaev, .bliv-puls, .rigtig-glimt { animation: none; }

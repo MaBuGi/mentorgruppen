@@ -15,7 +15,8 @@ export type AdminUser = {
   points: number; total: number; last_activity: string | null; cells: Record<string, AdminCell>;
 };
 export type AdminProgress = { problems: { id: string; nr: number; source: string; answer: string }[]; users: AdminUser[] };
-export type User = { id: string; email: string };
+// hasPassword: eleven har valgt en adgangskode (gemt i user_metadata), så de kan logge ind uden kode på mail.
+export type User = { id: string; email: string; hasPassword: boolean };
 
 // Konkurrence (hold). Et svar fra ét medlem gælder for hele holdet.
 export type Contest = { id: number; title: string; opens_at: string; closes_at: string | null; freeze_minutes: number; revealed: boolean };
@@ -78,12 +79,28 @@ export type Role = 'admin' | 'assistent';
 export type Staff = { role: Role; topics: Topic[] | null; notify: boolean };
 export type StaffMember = Staff & { email: string; name: string | null; me: boolean };
 
+// Ansøgning til Runde 2-træningen (offentlig formular, siden #ansog). Optagelsesmailen sendes af Apps Script.
+export const GRADES = ['7. klasse', '8. klasse', '9. klasse', '10. klasse', '1. g', '2. g', '3. g', 'Andet'] as const;
+export const GOALS = ['Løse opgave 1-2', 'Løse opgave 3', 'Løse opgave 4-5'] as const;
+export type ApplyInfo = { open: boolean; deadline: string | null; intro: string | null; count: number };
+export type ApplyForm = { name: string; email: string; school: string; grade: string; parent_email: string; goal: string };
+// goal er null for ansøgninger fra før feltet fandtes.
+export type ApplyResult = { status: 'new' | 'exists'; mail: boolean };
+export type ApplySettings = { open: boolean; deadline: string | null; intro: string | null; auto_accept: boolean };
+export type Application = Omit<ApplyForm, 'goal'> & {
+  goal: string | null;
+  id: number; created_at: string; mail_requested_at: string | null; mail_sent_at: string | null; mail_error: string | null;
+};
+export type AdminApply = { settings: ApplySettings; applications: Application[] };
+
 export interface Api {
   mock: boolean;
   currentUser(): Promise<User | null>;
   onAuthChange(cb: (u: User | null) => void): () => void;
   sendCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<void>;
+  signInWithPassword(email: string, password: string): Promise<void>;
+  setPassword(password: string): Promise<void>; // kræver, at man er logget ind
   signOut(): Promise<void>;
   getProfile(): Promise<string | null>;
   saveProfile(name: string): Promise<void>;
@@ -130,6 +147,19 @@ export interface Api {
   adminR2Latex(id: number, force?: boolean): Promise<LatexResult>; // AI-transskription (Edge Function 'latex'), gemmes
   adminR2SaveLatex(id: number, latex: string): Promise<void>; // efter rettelse i hånden
   adminR2AiUsage(): Promise<AiUsage>;
+  applyInfo(): Promise<ApplyInfo>; // virker uden login
+  apply(form: ApplyForm): Promise<ApplyResult>; // virker uden login
+  adminApply(): Promise<AdminApply>;
+  adminApplySettings(s: ApplySettings): Promise<void>;
+  adminSendAcceptance(ids: number[] | null): Promise<number>; // null: alle, der mangler mailen
+  adminApplicationDelete(id: number): Promise<void>;
+}
+
+// Beder Apps Script om at sende mailkøen nu (ellers sker det ved næste tidsudløser, inden for et minut).
+// Kaldet er ufarligt: scriptet sender kun det, der står i kø. VITE_MAIL_URL er web-app-adressen fra Apps Script.
+function kickMail() {
+  const url = import.meta.env.VITE_MAIL_URL as string | undefined;
+  if (url) fetch(url, { mode: 'no-cors' }).catch(() => {});
 }
 
 function fail(error: { message: string; code?: string } | null): void {
@@ -143,7 +173,8 @@ export function supabaseApi(url: string, key: string): Api {
   const bucket = () => sb.storage.from('runde2');
   const signed = new Map<string, { url: string; until: number }>();
   const videos = new Map<string, { url: string; until: number }>();
-  const toUser = (u: { id: string; email?: string } | null | undefined): User | null => (u ? { id: u.id, email: u.email ?? '' } : null);
+  const toUser = (u: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null | undefined): User | null =>
+    (u ? { id: u.id, email: u.email ?? '', hasPassword: u.user_metadata?.has_password === true } : null);
   return {
     mock: false,
     async currentUser() {
@@ -160,6 +191,14 @@ export function supabaseApi(url: string, key: string): Api {
     },
     async verifyCode(email, code) {
       const { error } = await sb.auth.verifyOtp({ email, token: code, type: 'email' });
+      fail(error);
+    },
+    async signInWithPassword(email, password) {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      fail(error);
+    },
+    async setPassword(password) {
+      const { error } = await sb.auth.updateUser({ password, data: { has_password: true } });
       fail(error);
     },
     async signOut() {
@@ -407,6 +446,41 @@ export function supabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('admin_r2_ai_usage');
       fail(error);
       return data as AiUsage;
+    },
+    async applyInfo() {
+      const { data, error } = await sb.rpc('apply_info');
+      fail(error);
+      return data as ApplyInfo;
+    },
+    async apply(f) {
+      const { data, error } = await sb.rpc('apply', {
+        p_name: f.name, p_email: f.email, p_school: f.school, p_grade: f.grade, p_parent_email: f.parent_email, p_goal: f.goal,
+      });
+      fail(error);
+      const r = data as ApplyResult;
+      if (r.mail) kickMail();
+      return r;
+    },
+    async adminApply() {
+      const { data, error } = await sb.rpc('admin_applications');
+      fail(error);
+      return data as AdminApply;
+    },
+    async adminApplySettings(st) {
+      const { error } = await sb.rpc('admin_apply_settings', {
+        p_open: st.open, p_deadline: st.deadline, p_intro: st.intro, p_auto_accept: st.auto_accept,
+      });
+      fail(error);
+    },
+    async adminSendAcceptance(ids) {
+      const { data, error } = await sb.rpc('admin_send_acceptance', { p_ids: ids });
+      fail(error);
+      if (data) kickMail();
+      return data as number;
+    },
+    async adminApplicationDelete(id) {
+      const { error } = await sb.rpc('admin_application_delete', { p_id: id });
+      fail(error);
     },
   };
 }

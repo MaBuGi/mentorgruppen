@@ -4,7 +4,7 @@ import { klik, rigtig, saetLyd, useLyd } from './koncepter/lyd';
 import { setTheme, useTheme } from './theme';
 
 // Menuen øverst til højre (tre streger, som hos Brilliant): Indstillinger og Log ud.
-export function Menu({ name, onSignOut }: { name: string; onSignOut: () => void }) {
+export function Menu({ name, onPassword, onSignOut }: { name: string; onPassword: () => void; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -36,6 +36,12 @@ export function Menu({ name, onSignOut }: { name: string; onSignOut: () => void 
             </svg>
             Indstillinger
           </a>
+          <button role="menuitem" onClick={() => { setOpen(false); onPassword(); }} className={punkt}>
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            Adgangskode
+          </button>
           <div className="my-1 border-t border-slate-200" />
           <button role="menuitem" onClick={() => { setOpen(false); onSignOut(); }} className={punkt + ' text-slate-600'}>
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

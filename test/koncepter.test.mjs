@@ -107,9 +107,9 @@ ok('koncept-løsninger lander i admin_r2 med koncept og talsvar');
 console.log('mit mål');
 assert.equal(await one('eva', `select mit_maal() as r`), null);
 ok('uden ansøgningstabellen er målet null');
-await db.exec(`create table public.applications (id bigint generated always as identity primary key, email text not null,
-  goal text, created_at timestamptz not null default now()); revoke all on public.applications from anon, authenticated;`);
-await db.query(`insert into applications (email, goal) values ('EVA@example.dk', 'Løse opgave 3'), ('otto@example.dk', 'Løse opgave 4-5')`);
+await db.query(`insert into applications (name, email, school, grade, parent_email, goal) values
+  ('Eva', 'EVA@example.dk', 'Skole', '1. g', 'f.eva@example.dk', 'Løse opgave 3'),
+  ('Otto', 'otto@example.dk', 'Skole', '2. g', 'f.otto@example.dk', 'Løse opgave 4-5')`);
 assert.equal(await one('eva', `select mit_maal() as r`), '3');
 assert.equal(await one('otto', `select mit_maal() as r`), '4-5');
 assert.equal(await one('mia', `select mit_maal() as r`), null);

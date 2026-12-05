@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 
-// Lyst eller mørkt tema. Valget gemmes i browseren; uden et valg følges styresystemets indstilling.
-// index.html sætter data-theme på <html>, før siden tegnes, så den ikke blinker i det forkerte tema.
+// Lyst eller mørkt tema. Mørkt (Tokyo Night) er standard; lyst er hvidt med TalentCamp-petrol (<html class="light">).
+// Valget gemmes i localStorage (samme nøgle som før, så elevernes valg bevares), og index.html sætter klassen før
+// første tegning, så siden ikke blinker. Farverne ligger i styles.css (:root.light).
 export type Theme = 'light' | 'dark';
-const KEY = 'mentorgruppen-theme';
+const KEY = 'traeningsgym-theme';
 const listeners = new Set<(t: Theme) => void>();
 
 export function getTheme(): Theme {
-  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  return document.documentElement.classList.contains('light') ? 'light' : 'dark';
 }
 
 export function setTheme(t: Theme) {
-  document.documentElement.dataset.theme = t;
+  document.documentElement.classList.toggle('light', t === 'light');
   try { localStorage.setItem(KEY, t); } catch { /* privat vindue */ }
   listeners.forEach((cb) => cb(t));
 }
