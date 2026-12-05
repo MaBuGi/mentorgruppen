@@ -4,9 +4,9 @@
 import type { Niveau } from '../api';
 
 export type Felt = 'regneteknik' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
-// Et trin i et video-forløb: en video (fil i bucket 'r2_media' under koncept/<id>/) eller en opgave at tænke over,
-// evt. med et ur (min minutter), før næste video.
-export type Trin = { fil: string; titel: string } | { opgave: string; min?: number };
+// Et trin i et video-forløb: en video (fil i bucket 'r2_media' under koncept/<id>/) eller en opgave at tænke over
+// før næste video.
+export type Trin = { fil: string; titel: string } | { opgave: string };
 // YouTube-id, en Runde 2-opgaves video, eller et forløb af videoer og opgaver (koncept-videoer i 'r2_media').
 export type Video = { yt: string; start?: number } | { r2: string } | { forloeb: Trin[] };
 export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video };
@@ -61,7 +61,7 @@ export const KONCEPTER: Koncept[] = [
   k('kombinatorik', 'taeldet', 'Tæl det!', 'Gange- og additionsprincippet, rækkefølge eller ej.', 'taeldet'),
   k('kombinatorik', 'pascal', 'Pascals trekant', 'Binomialkoefficienter og tæl på to måder.', 'pascal', { forloeb: [
     { fil: 'del1.mp4', titel: 'Del 1' },
-    { opgave: 'Brug 10 min på at finde de mønstre du kan.', min: 10 },
+    { opgave: 'Brug 10 min på at finde de mønstre du kan.' },
     { fil: 'del2.mp4', titel: 'Del 2' },
   ] }),
   k('kombinatorik', 'spilstrategier', 'Spilstrategier', 'Vindende stillinger og symmetri.', 'spil'),
