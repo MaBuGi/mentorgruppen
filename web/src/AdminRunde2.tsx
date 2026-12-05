@@ -151,9 +151,9 @@ export default function AdminRunde2({ api, staff, onPending }: { api: Api; staff
                     className={'flex w-full items-center gap-3 border-b border-slate-100 px-4 py-2.5 text-left hover:bg-slate-50 ' + (selected === s.id ? 'bg-tc-light' : '')}>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{s.name ?? s.email}</div>
-                      <div className="truncate text-xs text-slate-500">{p ? `${TOPIC_SHORT[p.topic]} ${p.nr} · ${p.source}` : s.problem_id}</div>
+                      <div className="truncate text-xs text-slate-500">{p ? (p.concept ? `Koncept · ${p.source} ${p.nr}` : `${TOPIC_SHORT[p.topic]} ${p.nr} · ${p.source}`) : s.problem_id}</div>
                       <div className="text-[11px] text-slate-500">
-                        {fmtDateTime(s.created_at)} · {s.images.length} s.{s.latex ? ' · LaTeX' : ''}{!s.reviewed_at ? ` · venter ${ago(s.created_at)}` : ''}
+                        {fmtDateTime(s.created_at)} · {s.images.length} s.{s.latex ? ' · LaTeX' : ''}{s.hint_at ? ' · brugte hint' : ''}{!s.reviewed_at ? ` · venter ${ago(s.created_at)}` : ''}
                       </div>
                     </div>
                     {filter !== 'venter' && <StatusBadge status={s.reviewed_at ? (s.verdict as Verdict) : 'venter'} />}
@@ -194,7 +194,7 @@ function Queue({ data, staff, only, onPick }: { data: AdminR2; staff: Staff; onl
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {topics.map(([t, label]) => {
-          const probs = data.problems.filter((p) => p.topic === t && p.nr < 1000);
+          const probs = data.problems.filter((p) => p.topic === t && p.nr < 1000 && !p.concept);
           const n = pending.filter((s) => topicOf[s.problem_id] === t).length;
           return (
             <div key={t} className={'rounded-lg border border-slate-200 p-3 ' + (mine(t) ? 'bg-slate-50' : 'opacity-60')}>
@@ -289,15 +289,16 @@ function Review({ api, data, sub, onSaved, onChanged, onDeleted }: {
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="text-lg font-bold text-tc">{p ? `${topicName(p.topic)} · opgave ${p.nr}` : sub.problem_id}</div>
+            <div className="text-lg font-bold text-tc">{p ? (p.concept ? `${p.source} · opgave ${p.nr}` : `${topicName(p.topic)} · opgave ${p.nr}`) : sub.problem_id}</div>
             <div className="text-xs text-slate-500">{p?.source}</div>
           </div>
           <button onClick={() => setShowKey(!showKey)} className="text-xs text-slate-500 underline hover:text-tc">{showKey ? 'Skjul svar/idé' : 'Vis svar/idé'}</button>
         </div>
         {p && <MathHtml html={p.text} className="mt-3 space-y-2 leading-relaxed" />}
-        {p && showKey && (p.answer || p.idea) && (
+        {p && showKey && (p.answer || p.idea || p.tal) && (
           <div className="mt-3 space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-sm">
             {p.answer && <div><b className="text-amber-900">Svar:</b> <MathHtml html={p.answer} inline /></div>}
+            {p.tal && <div><b className="text-amber-900">Talsvar:</b> {p.tal}</div>}
             {p.idea && <div><b className="text-amber-900">Idé:</b> <MathHtml html={p.idea} inline /></div>}
           </div>
         )}
@@ -309,7 +310,11 @@ function Review({ api, data, sub, onSaved, onChanged, onDeleted }: {
             <div className="font-semibold">{sub.name ?? <i className="text-slate-400">intet navn</i>}</div>
             <div className="text-xs text-slate-500">{sub.email} · indsendt {fmtDateTime(sub.created_at)}</div>
           </div>
-          <span className="ml-auto"><StatusBadge status={sub.reviewed_at ? (sub.verdict as Verdict) : 'venter'} /></span>
+          {sub.hint_at && (
+            <span className="ml-auto rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900"
+              title={`Eleven åbnede hintet ${fmtDateTime(sub.hint_at)}`}>Brugte hint</span>
+          )}
+          <span className={sub.hint_at ? '' : 'ml-auto'}><StatusBadge status={sub.reviewed_at ? (sub.verdict as Verdict) : 'venter'} /></span>
         </div>
         {sub.note && (
           <div className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">

@@ -23,7 +23,7 @@ export default function Login({ api }: { api: Api }) {
         <Emblem draw className="mx-auto h-40 w-40" />
         <h1><MentorTitle draw className="mt-4 text-center text-2xl" /></h1>
         <p className="mt-2 text-center text-sm text-slate-600">
-          Rigtigt i første forsøg giver 30 point, andet forsøg 15 og tredje 5.
+          Træn til Georg Mohr 2. runde: skriv løsninger, og få feedback fra en mentor.
         </p>
         {!sent ? (
           <form className="mt-6 space-y-3" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.sendCode(email.trim()); setSent(true); }); }}>

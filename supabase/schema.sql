@@ -654,6 +654,14 @@ create table if not exists public.r2_submissions (
 -- latex: AI-transskription af billederne (knappen "LaTeX" hos admins/assistenter), gemt så den kun koster tokens én gang.
 alter table public.r2_submissions add column if not exists latex text check (char_length(latex) <= 100000);
 alter table public.r2_submissions add column if not exists latex_meta jsonb; -- {model, input_tokens, output_tokens, cost_usd, at}
+-- Koncepter (træet på forsiden): en koncept-opgave er en Runde 2-opgave med concept sat (se afsnittet "Koncepter" nederst).
+alter table public.r2_problems add column if not exists concept text;          -- fx 'broeker'; null = almindelig Runde 2-opgave
+alter table public.r2_problems add column if not exists numeric boolean not null default false; -- kan besvares med et tal
+alter table public.r2_problems add column if not exists niveau text check (niveau in ('1-2', '3', '4-5')); -- som GM 2. runde opg. 1–2 / 3 / 4–5
+alter table public.r2_problems drop constraint if exists r2_problems_topic_nr_key;
+create unique index if not exists r2_problems_place on public.r2_problems (coalesce(concept, ''), topic, nr);
+alter table public.r2_keys add column if not exists tal text;                   -- talsvaret, fx '3/4' (kun for administratorer)
+alter table public.r2_keys add column if not exists loesning text;              -- løsning (HTML), vises når den er låst op
 create index if not exists r2_submissions_user_idx on public.r2_submissions (user_id, problem_id);
 create index if not exists r2_submissions_pending_idx on public.r2_submissions (created_at) where reviewed_at is null;
 
@@ -779,14 +787,17 @@ begin
   return json_build_object(
     'problems', coalesce((
       select json_agg(json_build_object('id', p.id, 'topic', p.topic, 'nr', p.nr, 'source', p.source, 'text', p.text,
-                                        'figure', p.figure, 'answer', k.answer, 'idea', k.idea) order by p.topic, p.nr)
+                                        'figure', p.figure, 'answer', k.answer, 'idea', k.idea,
+                                        'concept', p.concept, 'niveau', p.niveau, 'tal', k.tal) order by p.concept nulls first, p.topic, p.nr)
       from public.r2_problems p left join public.r2_keys k on k.problem_id = p.id), '[]'::json),
     'submissions', coalesce((
       select json_agg(json_build_object('id', s.id, 'problem_id', s.problem_id, 'user_id', s.user_id,
                                         'name', pr.display_name, 'email', au.email, 'images', s.images, 'note', s.note,
                                         'created_at', s.created_at, 'verdict', s.verdict, 'feedback', s.feedback,
                                         'reviewed_by', s.reviewed_by, 'reviewed_at', s.reviewed_at, 'seen_at', s.seen_at,
-                                        'latex', s.latex, 'latex_meta', s.latex_meta)
+                                        'latex', s.latex, 'latex_meta', s.latex_meta,
+                                        'hint_at', (select h.at from public.r2_hints h
+                                                    where h.user_id = s.user_id and h.problem_id = s.problem_id))
                       order by s.created_at)
       from public.r2_submissions s join auth.users au on au.id = s.user_id
       left join public.profiles pr on pr.user_id = s.user_id), '[]'::json)
@@ -1115,3 +1126,322 @@ revoke all on function public.admin_r2_latex_job(bigint), public.admin_r2_save_l
   public.admin_r2_ai_usage() from public, anon;
 grant execute on function public.admin_r2_latex_job(bigint), public.admin_r2_save_latex(bigint, text, jsonb),
   public.admin_r2_ai_usage() to authenticated;
+
+-- ================================================================== Runde 2: hint og videoer
+-- Hint: eleven kan se opgavens idé (r2_keys.idea) gennem r2_hint(), men kun for åbne opgaver. Første gang logges i
+-- r2_hints, så træneren kan se "brugte hint" ved løsningen (admin_r2 → hint_at).
+create table if not exists public.r2_hints (
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  problem_id text not null references public.r2_problems(id) on delete cascade,
+  at         timestamptz not null default now(),
+  primary key (user_id, problem_id)
+);
+alter table public.r2_hints enable row level security;
+revoke all on public.r2_hints from anon, authenticated;
+grant select on public.r2_hints to authenticated;
+drop policy if exists r2_hints_own on public.r2_hints;
+create policy r2_hints_own on public.r2_hints for select to authenticated using (user_id = auth.uid());
+
+create or replace function public.r2_hint(p_problem text) returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  h text;
+begin
+  if auth.uid() is null then
+    raise exception 'Du er ikke logget ind.';
+  end if;
+  if not exists (select 1 from public.r2_problems where id = p_problem and opens_at <= now()) then
+    raise exception 'Ukendt opgave.';
+  end if;
+  select idea into h from public.r2_keys where problem_id = p_problem;
+  if h is null then
+    raise exception 'Der er intet hint til denne opgave.';
+  end if;
+  insert into public.r2_hints (user_id, problem_id) values (auth.uid(), p_problem) on conflict do nothing;
+  return h;
+end;
+$$;
+revoke all on function public.r2_hint(text) from public, anon;
+grant execute on function public.r2_hint(text) to authenticated;
+
+-- Videoer: den PRIVATE bucket 'r2_media' har '<slug>/opgave.mp4' (animation af opsætningen) og '<slug>/loesning.mp4'
+-- (løsningsvideo), hvor slug er opgavens id uden 'r2/' og med '_' for '/', fx 'r2/2023-24/runde2-1' -> '2023-24_runde2-1'.
+-- Filerne uploades kun med service-nøglen (tools/upload_r2_media.py); der er ingen insert-policy for elever.
+-- Hjemmesiden henter signerede links, og signeringen går gennem læse-policyen nedenfor:
+--   opgave.mp4:   alle indloggede, når opgaven er åben;
+--   loesning.mp4: kun når eleven selv har en løsning til opgaven, som har fået feedback (reviewed_at er sat);
+--   administratorer og assistenter: alt.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('r2_media', 'r2_media', false, 20971520, array['video/mp4'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+create or replace function public.r2_media_problem(p_name text) returns text
+language sql immutable as $$
+  select 'r2/' || replace(split_part(p_name, '/', 1), '_', '/')
+$$;
+grant execute on function public.r2_media_problem(text) to authenticated;
+
+-- Læseretten afgøres i en security definer-funktion (ingen underforespørgsler i selve policyen: r2_upload læser
+-- storage.objects i sin egen policy, og så ville Postgres melde "infinite recursion").
+create or replace function public.r2_media_allowed(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and (
+    public.is_admin()
+    or (split_part(p_name, '/', 2) = 'opgave.mp4'
+        and exists (select 1 from public.r2_problems p where p.id = public.r2_media_problem(p_name) and p.opens_at <= now()))
+    or (split_part(p_name, '/', 2) = 'loesning.mp4'
+        and exists (select 1 from public.r2_submissions s
+                    where s.user_id = auth.uid() and s.problem_id = public.r2_media_problem(p_name)
+                      and s.reviewed_at is not null)))
+$$;
+revoke all on function public.r2_media_allowed(text) from public, anon;
+grant execute on function public.r2_media_allowed(text) to authenticated;
+
+drop policy if exists r2_media_read on storage.objects;
+create policy r2_media_read on storage.objects for select to authenticated
+  using (bucket_id = 'r2_media' and public.r2_media_allowed(name));
+
+
+-- ================================================================== Koncepter (træet)
+-- Hvert koncept (fx Brøker, Vinkeljagten) har en række opgaver i r2_problems med concept sat. Eleven kan skrive et tal
+-- (r2_check, ubegrænset antal forsøg; facit vises aldrig) og/eller indsende en løsning som billeder (r2_submit, som
+-- Runde 2). Hint = r2_keys.idea (r2_hint). Løsningen (r2_keys.loesning + loesning.mp4) låses op af r2_unlocked():
+--   opgaven er løst (rigtigt tal eller vurderingen 'loest'), eller en løsning har fået feedback, eller
+--   hintet er brugt OG (mindst 3 forkerte tal ELLER mindst 15 minutter siden opgaven blev åbnet første gang).
+
+create table if not exists public.r2_attempts (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  problem_id text not null references public.r2_problems(id) on delete cascade,
+  svar       text not null check (char_length(svar) <= 40),
+  rigtig     boolean not null,
+  at         timestamptz not null default now()
+);
+create index if not exists r2_attempts_user_idx on public.r2_attempts (user_id, problem_id);
+create table if not exists public.r2_opened (
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  problem_id text not null references public.r2_problems(id) on delete cascade,
+  at         timestamptz not null default now(),
+  primary key (user_id, problem_id)
+);
+alter table public.r2_attempts enable row level security;
+alter table public.r2_opened enable row level security;
+revoke all on public.r2_attempts, public.r2_opened from anon, authenticated;
+grant select on public.r2_attempts, public.r2_opened to authenticated;
+drop policy if exists r2_attempts_own on public.r2_attempts;
+create policy r2_attempts_own on public.r2_attempts for select to authenticated using (user_id = auth.uid());
+drop policy if exists r2_opened_own on public.r2_opened;
+create policy r2_opened_own on public.r2_opened for select to authenticated using (user_id = auth.uid());
+
+-- Et talsvar som tal: '12', '-3', '2,5', ' 0.75 ', '3/4', '−1/2'. null, hvis det ikke er et tal.
+create or replace function public.r2_num(p text) returns numeric
+language plpgsql immutable as $$
+declare
+  s text := replace(replace(replace(replace(coalesce(p, ''), ' ', ''), chr(160), ''), ',', '.'), '−', '-');
+  d numeric;
+begin
+  if s ~ '^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)$' then
+    return round(s::numeric, 9);
+  end if;
+  if s ~ '^[+-]?[0-9]+/[+-]?[0-9]+$' then
+    d := split_part(s, '/', 2)::numeric;
+    if d = 0 then return null; end if;
+    return round(split_part(s, '/', 1)::numeric / d, 9);
+  end if;
+  return null;
+end;
+$$;
+grant execute on function public.r2_num(text) to authenticated;
+
+-- Grænserne for at låse løsningen op uden at have løst opgaven.
+create or replace function public.r2_unlock_tries() returns int language sql immutable as $$ select 3 $$;
+create or replace function public.r2_unlock_minutes() returns int language sql immutable as $$ select 15 $$;
+
+create or replace function public.r2_unlocked(p_user uuid, p_problem text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.r2_attempts a where a.user_id = p_user and a.problem_id = p_problem and a.rigtig)
+      or exists (select 1 from public.r2_submissions s where s.user_id = p_user and s.problem_id = p_problem
+                 and s.reviewed_at is not null)
+      or (exists (select 1 from public.r2_hints h where h.user_id = p_user and h.problem_id = p_problem)
+          and ((select count(*) from public.r2_attempts a where a.user_id = p_user and a.problem_id = p_problem
+                and not a.rigtig) >= public.r2_unlock_tries()
+               or exists (select 1 from public.r2_opened o where o.user_id = p_user and o.problem_id = p_problem
+                          and o.at <= now() - make_interval(mins => public.r2_unlock_minutes()))))
+$$;
+revoke all on function public.r2_unlocked(uuid, text) from public, anon, authenticated;
+
+-- Eleven har åbnet opgaven (første gang gemmes; bruges til tidsgrænsen for løsningen).
+create or replace function public.r2_open(p_problem text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Du er ikke logget ind.';
+  end if;
+  if not exists (select 1 from public.r2_problems where id = p_problem and opens_at <= now()) then
+    raise exception 'Ukendt opgave.';
+  end if;
+  insert into public.r2_opened (user_id, problem_id) values (auth.uid(), p_problem) on conflict do nothing;
+end;
+$$;
+
+create or replace function public.r2_check(p_problem text, p_svar text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  facit text;
+  n numeric;
+  ok boolean;
+begin
+  if uid is null then
+    raise exception 'Du er ikke logget ind.';
+  end if;
+  if not exists (select 1 from public.r2_problems where id = p_problem and opens_at <= now() and numeric) then
+    raise exception 'Ukendt opgave.';
+  end if;
+  n := public.r2_num(p_svar);
+  if n is null then
+    raise exception 'Skriv et tal, fx 12, 2,5 eller 3/4.';
+  end if;
+  if (select count(*) from public.r2_attempts where user_id = uid and problem_id = p_problem) >= 200 then
+    raise exception 'Du har prøvet rigtig mange gange. Spørg en træner, eller indsend din løsning.';
+  end if;
+  select tal into facit from public.r2_keys where problem_id = p_problem;
+  ok := facit is not null and public.r2_num(facit) = n;
+  insert into public.r2_attempts (user_id, problem_id, svar, rigtig) values (uid, p_problem, left(trim(p_svar), 40), ok);
+  insert into public.r2_opened (user_id, problem_id) values (uid, p_problem) on conflict do nothing;
+  return json_build_object('rigtig', ok, 'unlocked', public.r2_unlocked(uid, p_problem));
+end;
+$$;
+
+-- Løsningen (HTML), når den er låst op. Fejl før da, så den aldrig når browseren for tidligt.
+create or replace function public.r2_loesning(p_problem text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare
+  l text;
+begin
+  if auth.uid() is null then
+    raise exception 'Du er ikke logget ind.';
+  end if;
+  if not exists (select 1 from public.r2_problems where id = p_problem and opens_at <= now()) then
+    raise exception 'Ukendt opgave.';
+  end if;
+  if not (public.is_admin() or public.r2_unlocked(auth.uid(), p_problem)) then
+    raise exception 'Løsningen er ikke låst op endnu.';
+  end if;
+  select loesning into l from public.r2_keys where problem_id = p_problem;
+  return l;
+end;
+$$;
+
+-- Status for alle åbne koncept-opgaver for den indloggede elev (fremdriften i træet og i fokus-tilstanden).
+create or replace function public.koncept_status() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object(
+    'problem_id', p.id, 'concept', p.concept,
+    'solved', exists (select 1 from public.r2_attempts a where a.user_id = auth.uid() and a.problem_id = p.id and a.rigtig)
+           or exists (select 1 from public.r2_submissions s where s.user_id = auth.uid() and s.problem_id = p.id
+                      and s.verdict = 'loest'),
+    'pending', exists (select 1 from public.r2_submissions s where s.user_id = auth.uid() and s.problem_id = p.id
+                       and s.reviewed_at is null),
+    'wrong', (select count(*) from public.r2_attempts a where a.user_id = auth.uid() and a.problem_id = p.id and not a.rigtig),
+    'hint', exists (select 1 from public.r2_hints h where h.user_id = auth.uid() and h.problem_id = p.id),
+    'has_hint', exists (select 1 from public.r2_keys k where k.problem_id = p.id and k.idea is not null),
+    'opened_at', (select o.at from public.r2_opened o where o.user_id = auth.uid() and o.problem_id = p.id),
+    'unlocked', public.r2_unlocked(auth.uid(), p.id)) order by p.concept, p.nr), '[]'::json)
+  from public.r2_problems p
+  where p.concept is not null and p.opens_at <= now() and auth.uid() is not null
+$$;
+
+revoke all on function public.r2_open(text), public.r2_check(text, text), public.r2_loesning(text), public.koncept_status()
+  from public, anon;
+grant execute on function public.r2_open(text), public.r2_check(text, text), public.r2_loesning(text), public.koncept_status()
+  to authenticated;
+
+-- Løsningsvideoen følger samme regel som den skrevne løsning (erstatter definitionen ovenfor).
+create or replace function public.r2_media_allowed(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and (
+    public.is_admin()
+    or (split_part(p_name, '/', 2) = 'opgave.mp4'
+        and exists (select 1 from public.r2_problems p where p.id = public.r2_media_problem(p_name) and p.opens_at <= now()))
+    or (split_part(p_name, '/', 2) = 'loesning.mp4'
+        and public.r2_unlocked(auth.uid(), public.r2_media_problem(p_name))))
+$$;
+revoke all on function public.r2_media_allowed(text) from public, anon;
+grant execute on function public.r2_media_allowed(text) to authenticated;
+
+-- ================================================================== Min træningsplan
+-- Elevens mål til 2. runde ('1-2', '3' eller '4-5') fra ansøgningen (applications.goal, matchet på e-mail).
+-- applications findes kun, når ansøgningsdelen af skemaet er kørt; ellers (og uden ansøgning) er målet null.
+create or replace function public.mit_maal() returns text
+language plpgsql stable security definer set search_path = public as $$
+declare
+  g text;
+begin
+  if auth.uid() is null or to_regclass('public.applications') is null then
+    return null;
+  end if;
+  execute $q$select a.goal from public.applications a join auth.users u on lower(u.email) = lower(a.email)
+             where u.id = auth.uid() order by a.created_at desc limit 1$q$ into g;
+  return case g when 'Løse opgave 1-2' then '1-2' when 'Løse opgave 3' then '3' when 'Løse opgave 4-5' then '4-5' end;
+end;
+$$;
+-- Målet for en given e-mail (samme regel som mit_maal); kun til brug inde i andre funktioner.
+create or replace function public.maal_for(p_email text) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare
+  g text;
+begin
+  if to_regclass('public.applications') is null then
+    return null;
+  end if;
+  execute $q$select goal from public.applications where lower(email) = lower($1) order by created_at desc limit 1$q$
+    into g using p_email;
+  return case g when 'Løse opgave 1-2' then '1-2' when 'Løse opgave 3' then '3' when 'Løse opgave 4-5' then '4-5' end;
+end;
+$$;
+revoke all on function public.maal_for(text) from public, anon, authenticated;
+
+-- Admin → Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne (kun administratorer og assistenter).
+-- Elever = alle med en profil, som ikke er på holdet (admins-tabellen).
+create or replace function public.admin_koncepter() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return json_build_object(
+    'problems', coalesce((select json_agg(json_build_object('id', p.id, 'concept', p.concept, 'niveau', p.niveau,
+                                                            'nr', p.nr, 'numeric', p.numeric) order by p.concept, p.nr)
+                          from public.r2_problems p where p.concept is not null), '[]'::json),
+    'users', coalesce((
+      select json_agg(json_build_object(
+        'user_id', u.id, 'name', pr.display_name, 'email', u.email, 'goal', public.maal_for(u.email),
+        'solved', coalesce((select json_agg(distinct p.id) from public.r2_problems p where p.concept is not null and (
+                    exists (select 1 from public.r2_attempts a where a.user_id = u.id and a.problem_id = p.id and a.rigtig)
+                    or exists (select 1 from public.r2_submissions s where s.user_id = u.id and s.problem_id = p.id
+                               and s.verdict = 'loest'))), '[]'::json),
+        'pending', coalesce((select json_agg(distinct s.problem_id) from public.r2_submissions s
+                    join public.r2_problems p on p.id = s.problem_id and p.concept is not null
+                    where s.user_id = u.id and s.reviewed_at is null), '[]'::json),
+        'tries', (select count(*) from public.r2_attempts a join public.r2_problems p on p.id = a.problem_id
+                  where a.user_id = u.id and p.concept is not null),
+        'hints', (select count(*) from public.r2_hints h join public.r2_problems p on p.id = h.problem_id
+                  where h.user_id = u.id and p.concept is not null),
+        'last_activity', greatest(
+          (select max(a.at) from public.r2_attempts a where a.user_id = u.id),
+          (select max(o.at) from public.r2_opened o where o.user_id = u.id),
+          (select max(s.created_at) from public.r2_submissions s join public.r2_problems p on p.id = s.problem_id
+           where s.user_id = u.id and p.concept is not null)))
+        order by lower(coalesce(pr.display_name, u.email)))
+      from auth.users u join public.profiles pr on pr.user_id = u.id
+      where not exists (select 1 from public.admins ad where lower(ad.email) = lower(u.email))), '[]'::json)
+  );
+end;
+$$;
+revoke all on function public.admin_koncepter() from public, anon;
+grant execute on function public.admin_koncepter() to authenticated;
+
+revoke all on function public.mit_maal() from public, anon;
+grant execute on function public.mit_maal() to authenticated;

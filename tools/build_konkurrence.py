@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bygger Konkurrence-sættet (30 opgaver) til Træningsgym.
 
-Kør fra GM_TC/traeningsgym:  python3 tools/build_konkurrence.py
+Kør fra GM/platform/mentorgruppen:  python3 tools/build_konkurrence.py
 - læser content/konkurrence.js (algebra-tekster hentes fra ../algebra/arcade/content.js)
 - tjekker at ingen Abel-opgave er brugt i breakout, i træningsgym-ugerne (supabase/seed.sql) eller i geometry_smash,
   og at hvert Abel-svar = den officielle løsning i loesninger.txt
@@ -29,7 +29,7 @@ OPENS = '2026-11-15 16:15'   # dansk tid
 CLOSES = '2026-11-15 17:15'
 N = 30
 EKSTRA = '--ekstra' in sys.argv
-SMASH = Path.home() / 'TC/HowToWinMathCompetitions/Geometri_Runde_1/geometry_smash/abelkonkurransen_geometri.tex'
+SMASH = GM.parent / 'aspirantgruppen' / 'samling1' / 'geometry_smash' / 'abelkonkurransen_geometri.tex'
 OUT = HERE / 'konkurrence'
 # Figurerne må ikke ligge i det offentlige repo før konkurrencen: de lægges i konkurrence/fig (gitignored)
 # og kommer med i seed'en som data-URI, så de er låst bag RLS ligesom opgaveteksten.

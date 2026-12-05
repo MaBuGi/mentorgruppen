@@ -1,5 +1,5 @@
 // Tester rollerne admin/assistent, mail-notifikationen ved nye Runde 2-løsninger og LaTeX-cachen i PGlite.
-// Kør fra GM_TC/traeningsgym/test:  node assistent.test.mjs
+// Kør fra GM/platform/traeningsgym/test:  node assistent.test.mjs
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';

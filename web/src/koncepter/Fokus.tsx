@@ -1,0 +1,445 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Api, R2Problem, R2Submission } from '../api';
+import MathHtml from '../MathHtml';
+import { R2Video, StatusBadge, SubmissionView, UploadForm, statusOf } from '../Runde2';
+import { NIVEAU, feltFarve, feltNavn, koncept, type Koncept } from './data';
+import { IkonHint, IkonKamera, IkonKryds, IkonLaas, IkonLaasOp, IkonLydFra, IkonLydTil, IkonPlay, KONCEPT_IKON } from './icons';
+import { fremdrift, type KData } from './state';
+import { fanfare, forkert, klik, rigtig, saetLyd, sendt, useLyd } from './lyd';
+import Forlad from './Forlad';
+import { Bar } from './Trae';
+
+// Fokus-tilstand for ét koncept: hele skærmen, kun ✕, fremdriftsbjælken og lyd-knappen øverst.
+// #koncept/<id>          start: ikon, titel, "Se video" og "Gå direkte til opgaver"
+// #koncept/<id>/video    videoen
+// #koncept/<id>/opg/<n>  opgave n (1, 2, …)
+
+export type FokusSti = { id: string; stage: 'start' | 'video' | 'opg'; n: number };
+export function parseFokus(hash: string): FokusSti | null {
+  const m = /^#?koncept\/([a-z0-9-]+)(?:\/(video|opg)(?:\/(\d+))?)?$/.exec(hash);
+  if (!m || !koncept(m[1])) return null;
+  return { id: m[1], stage: (m[2] as 'video' | 'opg') ?? 'start', n: Math.max(1, Number(m[3] ?? 1)) };
+}
+
+// App spørger vagten, før hashen skifter væk fra en uløst opgave. true = blokeret (vagten viser "Er du sikker?").
+export const vagt: { fn: ((to: string) => boolean) | null } = { fn: null };
+
+export default function Fokus({ api, data, sti }: { api: Api; data: KData; sti: FokusSti }) {
+  const k = koncept(sti.id)!;
+  const farve = feltFarve(k.felt);
+  const probs = useMemo(() => data.problems.filter((p) => p.concept === k.id), [data.problems, k.id]);
+  const f = fremdrift(data, k.id);
+  const p = sti.stage === 'opg' ? probs[Math.min(sti.n, probs.length) - 1] : undefined;
+  const loest = (x?: R2Problem) => !!x && !!data.status[x.id]?.solved;
+  const [spoerg, setSpoerg] = useState<string | null>(null); // hash, eleven vil hen til
+  const [fest, setFest] = useState<'lille' | 'stor' | null>(null);
+
+  const gaa = useCallback((to: string) => { location.hash = to; }, []);
+  // Vagten: forlader man en uløst opgave (til noget uden for dette koncept), spørges der først.
+  const blokér = useCallback((to: string) => {
+    const t = to.replace(/^#/, '');
+    if (sti.stage !== 'opg' || !p || loest(p) || t.startsWith(`koncept/${k.id}`)) return false;
+    setSpoerg(t);
+    return true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sti.stage, p?.id, data.status, k.id]);
+  useEffect(() => { vagt.fn = blokér; return () => { vagt.fn = null; }; }, [blokér]);
+  const luk = () => { if (!blokér('trae')) gaa('trae'); };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !spoerg) luk(); };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  });
+
+  // Fejring: når en opgave bliver løst (lille), og når hele konceptet er klaret (stor).
+  const foer = useRef<number | null>(null);
+  useEffect(() => {
+    if (!data.loaded) return;
+    if (foer.current !== null && f.loest > foer.current) {
+      if (f.total && f.loest === f.total) { fanfare(); setFest('stor'); } else { rigtig(); setFest('lille'); }
+    }
+    foer.current = f.loest;
+  }, [f.loest, f.total, data.loaded]);
+  useEffect(() => { if (fest === 'lille') { const t = setTimeout(() => setFest(null), 2200); return () => clearTimeout(t); } }, [fest]);
+
+  const foersteUloeste = Math.max(1, probs.findIndex((x) => !loest(x)) + 1);
+  return (
+    <div className="flex min-h-screen flex-col" style={{ ['--f' as string]: farve }}>
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-night/95 backdrop-blur">
+        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+          <button onClick={luk} title="Tilbage til træet (Esc)" aria-label="Luk" className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-fg">
+            <IkonKryds className="h-6 w-6" />
+          </button>
+          <Segmenter probs={probs} data={data} aktiv={p?.id} farve={farve} onPick={(n) => gaa(`koncept/${k.id}/opg/${n}`)} />
+          <LydKnap />
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
+        {sti.stage === 'start' && <Start k={k} f={f} harOpg={probs.length > 0}
+          onVideo={() => gaa(`koncept/${k.id}/video`)} onOpg={() => gaa(`koncept/${k.id}/opg/${foersteUloeste}`)} />}
+        {sti.stage === 'video' && <VideoTrin api={api} k={k} harOpg={probs.length > 0} onOpg={() => gaa(`koncept/${k.id}/opg/${foersteUloeste}`)} />}
+        {sti.stage === 'opg' && !data.loaded && <div className="py-20 text-center text-slate-500">Henter …</div>}
+        {sti.stage === 'opg' && data.loaded && !p && <Tom k={k} />}
+        {p && <Opgave key={p.id} api={api} data={data} p={p} n={probs.indexOf(p) + 1} antal={probs.length}
+          subs={data.subs.filter((s) => s.problem_id === p.id)}
+          onNav={(n) => gaa(`koncept/${k.id}/opg/${n}`)} />}
+      </main>
+
+      {fest && <Konfetti stor={fest === 'stor'} farve={farve} />}
+      {fest === 'stor' && <Klaret k={k} onLuk={() => setFest(null)} onTrae={() => { setFest(null); gaa('trae'); }} />}
+      {spoerg && <Forlad farve={farve} ikon={KONCEPT_IKON[k.ikon]} onBliv={() => setSpoerg(null)}
+        onForlad={() => { const to = spoerg; setSpoerg(null); vagt.fn = null; gaa(to); }} />}
+    </div>
+  );
+}
+
+// Fremdriftsbjælken: ét segment pr. opgave. Løst = feltets farve; venter på feedback = halvt; ellers grå med en lille
+// streg i sværhedsgradens farve. Den aktive opgave er markeret.
+function Segmenter({ probs, data, aktiv, farve, onPick }: { probs: R2Problem[]; data: KData; aktiv?: string; farve: string; onPick: (n: number) => void }) {
+  if (!probs.length) return <div className="flex-1" />;
+  return (
+    <div className="flex flex-1 items-center gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={probs.length}
+      aria-valuenow={probs.filter((p) => data.status[p.id]?.solved).length}>
+      {probs.map((p, i) => {
+        const st = data.status[p.id];
+        const niv = NIVEAU[p.niveau ?? '1-2'];
+        const fyld = st?.solved ? 100 : st?.pending ? 50 : 0;
+        return (
+          <button key={p.id} onClick={() => onPick(i + 1)} title={`Opgave ${i + 1} · ${niv.navn}${st?.solved ? ' · løst' : ''}`}
+            className={'relative h-3 flex-1 overflow-hidden rounded-full bg-slate-200 transition hover:brightness-125 ' + (aktiv === p.id ? 'ring-2 ring-offset-2 ring-offset-night' : '')}
+            style={{ ['--tw-ring-color' as string]: farve }}>
+            <span className="fyld absolute inset-y-0 left-0 rounded-full" style={{ width: `${fyld}%`, background: farve }} />
+            <span className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: niv.farve, opacity: st?.solved ? 0 : 0.9 }} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function LydKnap() {
+  const on = useLyd();
+  return (
+    <button onClick={() => saetLyd(!on)} title={on ? 'Slå lyd fra' : 'Slå lyd til'} aria-label={on ? 'Slå lyd fra' : 'Slå lyd til'}
+      className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-fg">
+      {on ? <IkonLydTil className="h-6 w-6" /> : <IkonLydFra className="h-6 w-6" />}
+    </button>
+  );
+}
+
+function Knap({ children, onClick, disabled, primær, farve, className = '' }: {
+  children: React.ReactNode; onClick?: () => void; disabled?: boolean; primær?: boolean; farve: string; className?: string;
+}) {
+  return (
+    <button onClick={onClick} disabled={disabled}
+      className={'flex items-center justify-center gap-2 rounded-2xl px-6 py-4 text-lg font-bold transition active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-45 '
+        + (primær ? 'text-on-f hover:brightness-110 ' : 'border-2 border-slate-200 bg-white hover:border-slate-300 ') + className}
+      style={primær ? { background: farve, boxShadow: `0 5px 0 color-mix(in srgb, ${farve} 55%, #000)` } : { boxShadow: '0 5px 0 var(--color-slate-200)' }}>
+      {children}
+    </button>
+  );
+}
+
+function Start({ k, f, harOpg, onVideo, onOpg }: { k: Koncept; f: ReturnType<typeof fremdrift>; harOpg: boolean; onVideo: () => void; onOpg: () => void }) {
+  const farve = feltFarve(k.felt);
+  return (
+    <div className="flex flex-col items-center pt-4 text-center">
+      <div className="svaev pop-ind h-40 w-40">{KONCEPT_IKON[k.ikon]}</div>
+      <div className="mt-4 text-xs font-bold uppercase tracking-widest" style={{ color: farve }}>{feltNavn(k.felt)}</div>
+      <h1 className="mt-1 text-3xl font-bold">{k.navn}</h1>
+      <MathHtml html={k.kort} inline className="mt-2 block max-w-md text-slate-600" />
+      {harOpg && <Bar f={f} farve={farve} className="mt-5 w-56" />}
+      <div className="mt-8 grid w-full max-w-md gap-4">
+        <Knap primær farve={farve} onClick={() => { klik(); onVideo(); }} disabled={!k.video}>
+          <IkonPlay className="h-5 w-5" /> {k.video ? 'Se video' : 'Video kommer snart'}
+        </Knap>
+        <Knap farve={farve} onClick={() => { klik(); onOpg(); }} disabled={!harOpg}>
+          {harOpg ? (f.loest ? 'Fortsæt med opgaverne →' : 'Gå direkte til opgaver →') : 'Opgaverne kommer snart'}
+        </Knap>
+      </div>
+    </div>
+  );
+}
+
+function VideoTrin({ api, k, harOpg, onOpg }: { api: Api; k: Koncept; harOpg: boolean; onOpg: () => void }) {
+  const farve = feltFarve(k.felt);
+  const [slut, setSlut] = useState(false);
+  const v = k.video;
+  const params = new URLSearchParams({ rel: '0', modestbranding: '1', playsinline: '1', hl: 'da', cc_lang_pref: 'da', autoplay: '1' });
+  return (
+    <div className="space-y-6">
+      <h1 className="text-center text-2xl font-bold">{k.navn}</h1>
+      {!v && <p className="text-center text-slate-500">Videoen kommer snart.</p>}
+      {v && 'yt' in v && (
+        <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-xl">
+          <iframe className="h-full w-full" title={k.navn} allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
+            src={`https://www.youtube-nocookie.com/embed/${v.yt}?${params}${v.start ? `&start=${v.start}` : ''}`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" />
+        </div>
+      )}
+      {v && 'r2' in v && <R2Video api={api} problem={v.r2} kind="opgave" onEnded={() => setSlut(true)} />}
+      <div className="flex justify-center">
+        <Knap primær={slut || !v || 'yt' in v} farve={farve} onClick={onOpg} disabled={!harOpg} className={slut ? 'pop' : ''}>
+          {harOpg ? 'Til opgaverne →' : 'Opgaverne kommer snart'}
+        </Knap>
+      </div>
+    </div>
+  );
+}
+
+function Tom({ k }: { k: Koncept }) {
+  return (
+    <div className="py-16 text-center">
+      <div className="mx-auto h-28 w-28 opacity-70">{KONCEPT_IKON[k.ikon]}</div>
+      <p className="mt-4 text-lg font-semibold">Opgaverne til {k.navn} kommer snart.</p>
+      <a href="#trae" className="mt-3 inline-block text-sm underline">Tilbage til træet</a>
+    </div>
+  );
+}
+
+export function NiveauMaerke({ niveau }: { niveau: R2Problem['niveau'] }) {
+  const n = NIVEAU[niveau ?? '1-2'];
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
+      style={{ color: n.farve, background: `color-mix(in srgb, ${n.farve} 15%, transparent)` }} title="Sværhedsgrad som i Georg Mohr 2. runde">
+      <span className="h-2 w-2 rounded-full" style={{ background: n.farve }} />{n.navn}
+    </span>
+  );
+}
+
+function Opgave({ api, data, p, n, antal, subs, onNav }: {
+  api: Api; data: KData; p: R2Problem; n: number; antal: number; subs: R2Submission[]; onNav: (n: number) => void;
+}) {
+  const k = koncept(p.concept!)!;
+  const farve = feltFarve(k.felt);
+  const st = data.status[p.id];
+  const loest = !!st?.solved;
+  const niv = NIVEAU[p.niveau ?? '1-2'];
+  const [svar, setSvar] = useState('');
+  const [svarMsg, setSvarMsg] = useState<{ ok: boolean; tekst: string } | null>(null);
+  const [ryst, setRyst] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [upload, setUpload] = useState(() => subs.some((s) => s.reviewed_at && !s.seen_at));
+  const [hint, setHint] = useState<'nej' | 'spoerg' | string>('nej');
+  const [loesning, setLoesning] = useState<string | null | undefined>(undefined); // undefined: ikke vist
+  const [fejl, setFejl] = useState<string | null>(null);
+
+  // Første åbning gemmes (tidsgrænsen for løsningen).
+  useEffect(() => {
+    if (!st || st.opened_at) return;
+    void api.kOpen(p.id).then(data.reload).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.id, !!st]);
+  // Har eleven brugt hintet, låses løsningen op 15 minutter efter første åbning: hent status igen til den tid.
+  useEffect(() => {
+    if (!st?.hint || st.unlocked || !st.opened_at) return;
+    const ms = new Date(st.opened_at).getTime() + 15 * 60e3 - Date.now();
+    if (ms <= 0) return;
+    const t = setTimeout(() => void data.reload(), ms + 1500);
+    return () => clearTimeout(t);
+  }, [st?.hint, st?.unlocked, st?.opened_at, data]);
+  // Feedback tæller som set, når panelet med løsningerne er åbent.
+  useEffect(() => {
+    if (upload && subs.some((s) => s.reviewed_at && !s.seen_at)) void api.r2Seen(p.id).then(data.reload).catch(() => {});
+  }, [upload, subs, api, p.id, data.reload]);
+
+  // Når opgaven er løst, går Enter videre til næste opgave (ikke når man skriver i et felt, står på en knap
+  // eller har en dialog åben).
+  useEffect(() => {
+    if (!loest || n >= antal) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('textarea, input, select, button, a, [contenteditable="true"]')) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      onNav(n + 1);
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [loest, n, antal, onNav]);
+
+  async function tjek(e: React.FormEvent) {
+    e.preventDefault();
+    if (!svar.trim() || busy) return;
+    setBusy(true); setFejl(null);
+    try {
+      const r = await api.kCheck(p.id, svar);
+      if (r.rigtig) {
+        setSvarMsg({ ok: true, tekst: 'Rigtigt! Flot klaret.' });
+        await data.reload(); // Fokus spiller lyden og fejrer, når fremdriften stiger
+      } else {
+        forkert();
+        setRyst((x) => x + 1);
+        setSvarMsg({ ok: false, tekst: 'Ikke helt. Prøv igen – eller tag et hint.' });
+        await data.reload();
+      }
+    } catch (err) {
+      setFejl((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function visHint() {
+    klik();
+    try { setHint(await api.r2Hint(p.id)); await data.reload(); } catch (err) { setFejl((err as Error).message); }
+  }
+  async function visLoesning() {
+    if (loesning !== undefined) { setLoesning(undefined); return; }
+    klik();
+    try { setLoesning(await api.kLoesning(p.id)); } catch (err) { setFejl((err as Error).message); }
+  }
+
+  const laast = !st?.unlocked;
+  const laasTekst = !st?.hint
+    ? 'Låses op, når du har løst opgaven – eller har brugt hintet og prøvet et stykke tid.'
+    : (() => {
+        const mangler = Math.max(0, 3 - (st?.wrong ?? 0));
+        const min = st?.opened_at ? Math.max(0, Math.ceil((new Date(st.opened_at).getTime() + 15 * 60e3 - Date.now()) / 60e3)) : 15;
+        return `Låses op efter ${mangler} forsøg mere eller om ${min} min.`;
+      })();
+  const status = statusOf(subs);
+  const pending = subs.find((s) => !s.reviewed_at);
+
+  return (
+    <div className="pop space-y-5">
+      <div className={'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ' + (loest ? 'rigtig-glimt' : '')}>
+        <div className="h-1.5" style={{ background: niv.farve }} />
+        <div className="p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <span className="text-lg font-bold" style={{ color: farve }}>Opgave {n}</span>
+              <NiveauMaerke niveau={p.niveau} />
+            </div>
+            {loest ? <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">✓ Løst</span>
+              : subs.length > 0 && <StatusBadge status={status} />}
+          </div>
+          <MathHtml html={p.text} className="space-y-3 text-[17px] leading-relaxed" />
+          {p.figure && <img src={p.figure.startsWith('data:') ? p.figure : `./fig/${p.figure}`} alt="Figur" className="figure mx-auto mt-4 max-h-64" />}
+          <R2Video api={api} problem={p.id} kind="opgave" autoplay />
+
+          {p.numeric && (
+            <form onSubmit={tjek} className="mt-6">
+              {loest ? (
+                <div className="pop flex items-center gap-3 rounded-xl bg-emerald-50 px-4 py-3 font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500 text-white">✓</span>
+                  {svarMsg?.ok ? svarMsg.tekst : 'Du har løst opgaven.'}
+                </div>
+              ) : (
+                <>
+                  <div key={ryst} className={'flex gap-2 ' + (ryst ? 'ryst' : '')}>
+                    <input value={svar} onChange={(e) => { setSvar(e.target.value); setSvarMsg(null); }} inputMode="decimal" autoComplete="off" autoFocus={matchMedia('(pointer: fine)').matches}
+                      placeholder="Dit svar, fx 12, 2,5 eller 3/4" aria-label="Dit svar" maxLength={40}
+                      className={'min-w-0 flex-1 rounded-xl border-2 bg-white px-4 py-3 text-lg outline-none transition focus:ring-4 '
+                        + (svarMsg && !svarMsg.ok ? 'border-rose-400 focus:ring-rose-400/20' : 'border-slate-300 focus:border-[var(--f)] focus:ring-[color-mix(in_srgb,var(--f)_25%,transparent)]')} />
+                    <button disabled={!svar.trim() || busy} className="rounded-xl px-6 text-lg font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5 disabled:opacity-40"
+                      style={{ background: farve, boxShadow: `0 4px 0 color-mix(in srgb, ${farve} 55%, #000)` }}>
+                      {busy ? '…' : 'Tjek'}
+                    </button>
+                  </div>
+                  {svarMsg && !svarMsg.ok && <p className="mt-2 text-sm font-medium text-rose-700">{svarMsg.tekst}</p>}
+                </>
+              )}
+            </form>
+          )}
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button onClick={() => setUpload(!upload)} aria-expanded={upload}
+              className={'flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ' + (p.numeric ? 'ring-1 ring-slate-300 hover:bg-slate-50' : 'text-on-f hover:brightness-110')}
+              style={p.numeric ? undefined : { background: farve }}>
+              <IkonKamera className="h-4 w-4" />
+              {upload ? 'Luk' : pending ? 'Venter på feedback' : subs.length ? 'Dine løsninger' : 'Indsend løsning'}
+            </button>
+            {st?.has_hint && hint === 'nej' && (
+              <button onClick={() => setHint('spoerg')} className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-amber-900 ring-1 ring-amber-200 hover:bg-amber-50">
+                <IkonHint className="h-4 w-4" /> Hint
+              </button>
+            )}
+            <button onClick={laast ? undefined : visLoesning} disabled={laast} aria-expanded={loesning !== undefined}
+              title={laast ? laasTekst : undefined}
+              className={'flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition '
+                + (laast ? 'cursor-not-allowed text-slate-500 ring-1 ring-slate-200' : 'text-emerald-800 ring-1 ring-emerald-500/60 hover:bg-emerald-50')}>
+              {laast ? <IkonLaas className="h-4 w-4" /> : <IkonLaasOp className="h-4 w-4" />}
+              {loesning !== undefined ? 'Skjul løsning' : 'Se løsning'}
+            </button>
+          </div>
+          {laast && <p className="mt-2 text-xs text-slate-500">{laasTekst}</p>}
+
+          {hint === 'spoerg' && (
+            <div className="pop mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm ring-1 ring-amber-200">
+              <span className="flex-1">Vil du se et hint? Prøv gerne lidt selv først.</span>
+              <button onClick={visHint} className="rounded-lg bg-amber-400 px-3 py-1.5 font-semibold text-[#16161e]">Ja, vis hint</button>
+              <button onClick={() => setHint('nej')} className="rounded-lg px-3 py-1.5 text-slate-600 hover:bg-slate-100">Ikke endnu</button>
+            </div>
+          )}
+          {hint !== 'nej' && hint !== 'spoerg' && (
+            <div className="pop mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-relaxed ring-1 ring-amber-200">
+              <span className="font-semibold text-amber-900">Hint: </span><MathHtml html={hint} inline />
+            </div>
+          )}
+          {loesning !== undefined && (
+            <div className="pop mt-3 rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+              <div className="mb-2 text-sm font-semibold text-emerald-800">Løsning</div>
+              {loesning ? <MathHtml html={loesning} className="space-y-2 text-sm leading-relaxed" /> : <p className="text-sm text-slate-500">Den skrevne løsning kommer snart.</p>}
+              <R2Video api={api} problem={p.id} kind="loesning" />
+            </div>
+          )}
+          {fejl && <p className="mt-3 text-sm text-rose-700">{fejl}</p>}
+
+          {upload && (
+            <div className="mt-5 space-y-4 border-t border-slate-200 pt-5">
+              {[...subs].reverse().map((s, i) => (
+                <SubmissionView key={s.id} api={api} sub={s} label={`Løsning ${subs.length - i}`}
+                  onWithdraw={async () => { await api.r2Withdraw(s.id); await data.reload(); }} />
+              ))}
+              {pending
+                ? <p className="text-sm text-slate-500">Din løsning venter på feedback. Vil du rette den, kan du trække den tilbage og indsende en ny.</p>
+                : <UploadForm api={api} problem={p} again={subs.length > 0} onDone={async () => { sendt(); await data.reload(); }} />}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between">
+        <button onClick={() => onNav(n - 1)} disabled={n <= 1} className="rounded-xl px-4 py-2 font-semibold text-slate-600 hover:bg-slate-100 disabled:invisible">← Forrige</button>
+        {n < antal
+          ? <button onClick={() => onNav(n + 1)} className={'rounded-xl px-5 py-2.5 font-bold transition ' + (loest ? 'bliv-puls text-on-f' : 'ring-1 ring-slate-300 hover:bg-slate-50')}
+              style={loest ? { background: farve, ['--puls' as string]: farve } : undefined}>Næste opgave →{loest && <kbd className="ml-2 hidden rounded border border-current/40 px-1.5 text-xs font-semibold opacity-70 sm:inline">Enter</kbd>}</button>
+          : <a href="#trae" className="rounded-xl px-5 py-2.5 font-bold ring-1 ring-slate-300 hover:bg-slate-50">Tilbage til træet</a>}
+      </div>
+    </div>
+  );
+}
+
+function Konfetti({ stor, farve }: { stor: boolean; farve: string }) {
+  const stk = useMemo(() => Array.from({ length: stor ? 120 : 36 }, (_, i) => ({
+    left: Math.random() * 100, dx: (Math.random() - 0.5) * 240, rot: (Math.random() - 0.5) * 1080, t: 1.6 + Math.random() * 1.6,
+    delay: Math.random() * (stor ? 0.8 : 0.3), farve: [farve, 'var(--niv-1)', 'var(--niv-3)', 'var(--niv-5)', 'var(--f-algebra)', 'var(--f-talteori)'][i % 6],
+  })), [stor, farve]);
+  return (
+    <div aria-hidden="true">
+      {stk.map((s, i) => (
+        <span key={i} className="konfetti" style={{ left: `${s.left}%`, background: s.farve, animationDelay: `${s.delay}s`,
+          ['--dx' as string]: `${s.dx}px`, ['--rot' as string]: `${s.rot}deg`, ['--t' as string]: `${s.t}s` }} />
+      ))}
+    </div>
+  );
+}
+
+function Klaret({ k, onLuk, onTrae }: { k: Koncept; onLuk: () => void; onTrae: () => void }) {
+  const farve = feltFarve(k.felt);
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4" onClick={onLuk}>
+      <div role="dialog" aria-modal="true" className="pop w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="svaev mx-auto h-28 w-28">{KONCEPT_IKON[k.ikon]}</div>
+        <div className="mt-3 text-xs font-bold uppercase tracking-widest" style={{ color: farve }}>Koncept klaret</div>
+        <h2 className="mt-1 text-2xl font-bold">{k.navn} ★</h2>
+        <p className="mt-2 text-sm text-slate-600">Du har løst alle opgaverne. Klar til det næste koncept på grenen?</p>
+        <button onClick={onTrae} autoFocus className="mt-6 w-full rounded-xl px-5 py-3 font-bold text-on-f"
+          style={{ background: farve, boxShadow: `0 4px 0 color-mix(in srgb, ${farve} 55%, #000)` }}>Tilbage til træet</button>
+        <button onClick={onLuk} className="mt-3 text-xs text-slate-500 hover:underline">Bliv her</button>
+      </div>
+    </div>
+  );
+}

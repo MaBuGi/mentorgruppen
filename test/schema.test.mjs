@@ -1,5 +1,5 @@
 // Tester supabase/schema.sql + seed.sql i PGlite (Postgres i WASM) med en efterligning af Supabase-auth.
-// Kør fra GM_TC/traeningsgym/test:  node schema.test.mjs
+// Kør fra GM/platform/traeningsgym/test:  node schema.test.mjs
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';

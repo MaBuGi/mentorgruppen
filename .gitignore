@@ -14,3 +14,12 @@ tools/__pycache__/
 content/konkurrence.js
 content/konkurrence_ekstra.js
 content/konkurrence_fig/
+media/
+build/
+# Runde 2-videoer: kildekoden indeholder løsningerne (repoet er offentligt). Kun hjælpere og byggescript er i git.
+tools/r2_manim/[0-9]*.py
+tools/r2_manim/VERIFY_*.md
+tools/r2_manim/__pycache__/
+# Koncept-opgaverne (træet): facit og løsninger
+content/koncepter/
+supabase/seed_koncepter.sql

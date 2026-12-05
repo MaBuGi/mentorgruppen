@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Api, R2Problem, R2Submission, Topic, Verdict } from './api';
+import type { Api, R2Problem, R2Submission, R2VideoKind, Topic, Verdict } from './api';
 import { Card, Spinner } from './App';
 import MathHtml from './MathHtml';
 import UserText from './UserText';
@@ -48,8 +48,10 @@ export default function Runde2({ api, onUnseen }: { api: Api; onUnseen: (n: numb
   const load = useCallback(async () => {
     try {
       const [p, s] = await Promise.all([api.r2Problems(), api.r2Mine()]);
-      setProblems(p);
-      setSubs(s);
+      const r2 = p.filter((x) => !x.concept);
+      const ids = new Set(r2.map((x) => x.id));
+      setProblems(r2);
+      setSubs(s.filter((x) => ids.has(x.problem_id)));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -115,8 +117,17 @@ function R2Card({ api, problem, subs, unseen, reload }: {
   api: Api; problem: R2Problem; subs: R2Submission[]; unseen: boolean; reload: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [hint, setHint] = useState<{ html?: string; error?: string; busy?: boolean } | null>(null);
+  const [solution, setSolution] = useState(false);
   const status = statusOf(subs);
   const pending = subs.find((s) => !s.reviewed_at);
+  // Løsningsvideoen kan først ses, når en træner har givet feedback på en af elevens løsninger.
+  const reviewed = subs.some((s) => s.reviewed_at);
+  const showHint = async () => {
+    if (hint?.html) { setHint(null); return; }
+    setHint({ busy: true });
+    try { setHint({ html: await api.r2Hint(problem.id) }); } catch (e) { setHint({ error: (e as Error).message }); }
+  };
 
   // Feedback tæller som set, når kortet er åbnet.
   useEffect(() => {
@@ -138,13 +149,37 @@ function R2Card({ api, problem, subs, unseen, reload }: {
       </div>
       <MathHtml html={problem.text} className="space-y-2 leading-relaxed" />
       {problem.figure && <img src={problem.figure.startsWith('data:') ? problem.figure : `./fig/${problem.figure}`} alt="Figur" className="figure mx-auto mt-3 max-h-60" loading="lazy" />}
+      <R2Video api={api} problem={problem.id} kind="opgave" autoplay />
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap gap-2">
         <button onClick={() => setOpen(!open)}
           className={'rounded-lg px-4 py-2 text-sm font-semibold ' + (open ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-tc text-white hover:bg-tc-dark')}>
           {open ? 'Luk' : subs.length ? (unseen ? 'Se feedback' : `Dine løsninger (${subs.length})`) : 'Indsend løsning'}
         </button>
+        <button onClick={showHint} disabled={hint?.busy} aria-expanded={!!hint?.html}
+          className="rounded-lg px-4 py-2 text-sm font-semibold text-amber-900 ring-1 ring-amber-200 hover:bg-amber-50 disabled:opacity-60">
+          {hint?.html ? 'Skjul hint' : 'Hint'}
+        </button>
+        {reviewed && (
+          <button onClick={() => setSolution(!solution)} aria-expanded={solution}
+            className="rounded-lg px-4 py-2 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-500/60 hover:bg-emerald-50">
+            {solution ? 'Skjul løsning' : 'Vis løsning'}
+          </button>
+        )}
       </div>
+      {hint?.html && (
+        <div className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm leading-relaxed ring-1 ring-amber-200">
+          <span className="font-semibold text-amber-900">Hint: </span><MathHtml html={hint.html} inline />
+          <p className="mt-1 text-xs text-slate-500">Prøv selv videre, før du ser mere. Træneren kan se, at du har brugt hintet.</p>
+        </div>
+      )}
+      {hint?.error && <p className="mt-2 text-sm text-rose-700">{hint.error}</p>}
+      {reviewed && solution && (
+        <div className="mt-3 rounded-lg bg-emerald-50 p-3 ring-1 ring-emerald-200">
+          <div className="mb-2 text-sm font-semibold text-emerald-800">Løsning</div>
+          <R2Video api={api} problem={problem.id} kind="loesning" missing="Løsningsvideoen til denne opgave er ikke klar endnu." />
+        </div>
+      )}
 
       {open && (
         <div className="mt-4 space-y-4 border-t border-slate-200 pt-4">
@@ -161,7 +196,66 @@ function R2Card({ api, problem, subs, unseen, reload }: {
   );
 }
 
-function SubmissionView({ api, sub, label, onWithdraw }: { api: Api; sub: R2Submission; label: string; onWithdraw: () => Promise<void> }) {
+// En Runde 2-video fra den private bucket (signeret link). Opgavevideoen (autoplay) afspilles lydløst én gang, første
+// gang kortet ses, og bliver stående på sidste billede; den kan altid afspilles igen. Linket hentes først, når videoen
+// nærmer sig skærmen, så siden ikke henter alle videoer på én gang. Uden adgang eller uden video vises intet.
+export function R2Video({ api, problem, kind, autoplay, missing, onEnded }: {
+  api: Api; problem: string; kind: R2VideoKind; autoplay?: boolean; missing?: string; onEnded?: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [src, setSrc] = useState<string | null | undefined>(undefined); // undefined: ikke hentet endnu
+  const [near, setNear] = useState(!autoplay);
+  const [ended, setEnded] = useState(false);
+  const played = useRef(false);
+
+  useEffect(() => {
+    if (near) return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setNear(true); }, { rootMargin: '400px 0px' });
+    io.observe(box.current!);
+    return () => io.disconnect();
+  }, [near]);
+  useEffect(() => {
+    if (!near) return;
+    let live = true;
+    api.r2Video(problem, kind).then((u) => { if (live) setSrc(u); }).catch(() => { if (live) setSrc(null); });
+    return () => { live = false; };
+  }, [near, api, problem, kind]);
+  // Start opgavevideoen første gang mindst halvdelen af den er synlig.
+  useEffect(() => {
+    if (!autoplay || !src) return;
+    const v = video.current!;
+    const io = new IntersectionObserver((es) => {
+      if (!played.current && es.some((e) => e.intersectionRatio >= 0.5)) {
+        played.current = true;
+        v.play().catch(() => { played.current = false; });
+      }
+    }, { threshold: [0, 0.5, 1] });
+    io.observe(v);
+    return () => io.disconnect();
+  }, [autoplay, src]);
+
+  if (src === null) return missing ? <p className="text-sm text-slate-500">{missing}</p> : null;
+  return (
+    <div ref={box} className={src ? 'relative mt-3 overflow-hidden rounded-lg bg-[#1a1b26]' : 'mt-3'}>
+      {src && (
+        <>
+          <video ref={video} src={src} muted playsInline controls preload={autoplay ? 'auto' : 'metadata'}
+            className="aspect-video w-full" onEnded={() => { setEnded(true); onEnded?.(); }} onPlay={() => setEnded(false)}
+            controlsList="nodownload noplaybackrate" disablePictureInPicture onContextMenu={(e) => e.preventDefault()} />
+          {ended && (
+            <button onClick={() => { const v = video.current!; v.currentTime = 0; void v.play(); }}
+              className="absolute right-3 top-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-[#e0e6ff] hover:bg-black/80">
+              ↻ Se igen
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function SubmissionView({ api, sub, label, onWithdraw }: { api: Api; sub: R2Submission; label: string; onWithdraw: () => Promise<void> }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -232,7 +326,7 @@ export function Thumbs({ api, paths, large }: { api: Api; paths: string[]; large
 
 type Page = { blob: Blob; url: string };
 
-function UploadForm({ api, problem, again, onDone }: { api: Api; problem: R2Problem; again: boolean; onDone: () => Promise<void> }) {
+export function UploadForm({ api, problem, again, onDone }: { api: Api; problem: R2Problem; again: boolean; onDone: () => Promise<void> }) {
   const [pages, setPages] = useState<Page[]>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -242,6 +336,13 @@ function UploadForm({ api, problem, again, onDone }: { api: Api; problem: R2Prob
   const pagesRef = useRef(pages);
   pagesRef.current = pages;
   useEffect(() => () => pagesRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
+  // Under upload: advar, hvis eleven lukker eller forlader siden.
+  useEffect(() => {
+    if (!busy) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    addEventListener('beforeunload', h);
+    return () => removeEventListener('beforeunload', h);
+  }, [busy]);
 
   async function add(files: FileList | null) {
     if (!files?.length) return;
@@ -304,7 +405,7 @@ function UploadForm({ api, problem, again, onDone }: { api: Api; problem: R2Prob
         {pages.map((p, i) => (
           <div key={p.url} className="relative">
             <img src={p.url} alt={`Side ${i + 1}`} className="h-36 w-28 rounded-md object-cover object-top ring-1 ring-slate-300" />
-            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between rounded-b-md bg-black/70 px-1 py-0.5 text-xs text-fg">
+            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between rounded-b-md bg-black/70 px-1 py-0.5 text-xs text-[#e0e6ff]">
               <button onClick={() => move(i, -1)} disabled={i === 0} className="px-1 disabled:opacity-30" title="Flyt til venstre">◀</button>
               <span>side {i + 1}</span>
               <button onClick={() => move(i, 1)} disabled={i === pages.length - 1} className="px-1 disabled:opacity-30" title="Flyt til højre">▶</button>

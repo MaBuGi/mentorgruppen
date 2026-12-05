@@ -34,7 +34,26 @@ export type AdminContest = {
 // Runde 2: åbne opgaver; løsningen indsendes som billeder (Storage-bucket 'runde2'), og en admin giver feedback.
 export type Topic = 'algebra' | 'kombinatorik' | 'talteori' | 'geometri';
 export type Verdict = 'loest' | 'delvis' | 'ikke';
-export type R2Problem = { id: string; topic: Topic; nr: number; source: string; text: string; figure: string | null; opens_at: string };
+export type Niveau = '1-2' | '3' | '4-5'; // sværhedsgrad som GM 2. runde opg. 1–2 / 3 / 4–5
+export type R2Problem = {
+  id: string; topic: Topic; nr: number; source: string; text: string; figure: string | null; opens_at: string;
+  concept: string | null; numeric: boolean; niveau: Niveau | null; // concept sat = koncept-opgave (træet)
+};
+// Elevens status for én koncept-opgave (koncept_status()).
+export type KStatus = {
+  problem_id: string; concept: string; solved: boolean; pending: boolean; wrong: number; hint: boolean; has_hint: boolean;
+  opened_at: string | null; unlocked: boolean;
+};
+export type KCheck = { rigtig: boolean; unlocked: boolean };
+// Admin → Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne.
+export type AdminKUser = {
+  user_id: string; name: string | null; email: string; goal: Niveau | null;
+  solved: string[]; pending: string[]; tries: number; hints: number; last_activity: string | null;
+};
+export type AdminKoncepter = {
+  problems: { id: string; concept: string; niveau: Niveau | null; nr: number; numeric: boolean }[];
+  users: AdminKUser[];
+};
 export type R2Submission = {
   id: number; problem_id: string; images: string[]; note: string | null; created_at: string;
   verdict: Verdict | null; feedback: string | null; reviewed_by: string | null; reviewed_at: string | null; seen_at: string | null;
@@ -42,8 +61,12 @@ export type R2Submission = {
 export type LatexMeta = { model: string; pages?: number; input_tokens: number; output_tokens: number; cost_usd: number; at?: string };
 export type AdminR2Submission = R2Submission & {
   user_id: string; name: string | null; email: string; latex: string | null; latex_meta: LatexMeta | null;
+  hint_at: string | null; // eleven har brugt hint til opgaven (første gang)
 };
-export type AdminR2Problem = Omit<R2Problem, 'opens_at'> & { answer: string | null; idea: string | null };
+export type R2VideoKind = 'opgave' | 'loesning';
+// Opgave-id -> mappe i bucket 'r2_media': 'r2/2023-24/runde2-1' -> '2023-24_runde2-1'.
+export const r2Slug = (problemId: string) => problemId.replace(/^r2\//, '').replace('/', '_');
+export type AdminR2Problem = Omit<R2Problem, 'opens_at' | 'numeric'> & { answer: string | null; idea: string | null; tal: string | null };
 export type AdminR2 = { problems: AdminR2Problem[]; submissions: AdminR2Submission[] };
 export type StorageUse = { files: number; bytes: number };
 export type AiUsage = { conversions: number; input_tokens: number; output_tokens: number; cost_usd: number };
@@ -92,6 +115,14 @@ export interface Api {
   r2Withdraw(id: number): Promise<void>;
   r2Seen(problem: string): Promise<void>;
   imageUrls(paths: string[]): Promise<Record<string, string>>; // midlertidige links til billederne
+  r2Hint(problem: string): Promise<string>; // opgavens idé (HTML); logges, så træneren kan se det
+  r2Video(problem: string, kind: R2VideoKind): Promise<string | null>; // signeret link, eller null (ingen adgang/ingen video)
+  adminKoncepter(): Promise<AdminKoncepter>;
+  mitMaal(): Promise<Niveau | null>; // målet fra ansøgningen (opg. 1–2, 3 eller 4–5), eller null
+  kStatus(): Promise<KStatus[]>; // koncept-opgaverne: egen status
+  kOpen(problem: string): Promise<void>; // første åbning (tidsgrænsen for løsningen)
+  kCheck(problem: string, svar: string): Promise<KCheck>; // talsvar
+  kLoesning(problem: string): Promise<string | null>; // løsningen (HTML), fejler før den er låst op
   adminR2(): Promise<AdminR2>;
   adminR2Storage(): Promise<StorageUse>;
   adminR2Feedback(id: number, verdict: Verdict, feedback: string): Promise<void>;
@@ -111,6 +142,7 @@ export function supabaseApi(url: string, key: string): Api {
   const sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   const bucket = () => sb.storage.from('runde2');
   const signed = new Map<string, { url: string; until: number }>();
+  const videos = new Map<string, { url: string; until: number }>();
   const toUser = (u: { id: string; email?: string } | null | undefined): User | null => (u ? { id: u.id, email: u.email ?? '' } : null);
   return {
     mock: false,
@@ -294,6 +326,50 @@ export function supabaseApi(url: string, key: string): Api {
         for (const d of data ?? []) if (d.signedUrl && d.path) signed.set(d.path, { url: d.signedUrl, until: now + 50 * 60e3 });
       }
       return Object.fromEntries(paths.filter((p) => signed.has(p)).map((p) => [p, signed.get(p)!.url]));
+    },
+    async r2Hint(problem) {
+      const { data, error } = await sb.rpc('r2_hint', { p_problem: problem });
+      fail(error);
+      return data as string;
+    },
+    async r2Video(problem, kind) {
+      // Signeringen går gennem RLS-policyen r2_media_read: ingen adgang (eller ingen fil) giver en fejl -> null.
+      const path = `${r2Slug(problem)}/${kind}.mp4`;
+      const hit = videos.get(path);
+      if (hit && hit.until > Date.now()) return hit.url;
+      const { data, error } = await sb.storage.from('r2_media').createSignedUrl(path, 3600);
+      if (error || !data?.signedUrl) return null;
+      videos.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60e3 });
+      return data.signedUrl;
+    },
+    async adminKoncepter() {
+      const { data, error } = await sb.rpc('admin_koncepter');
+      fail(error);
+      return data as AdminKoncepter;
+    },
+    async mitMaal() {
+      const { data, error } = await sb.rpc('mit_maal');
+      fail(error);
+      return (data as Niveau) ?? null;
+    },
+    async kStatus() {
+      const { data, error } = await sb.rpc('koncept_status');
+      fail(error);
+      return (data as KStatus[]) ?? [];
+    },
+    async kOpen(problem) {
+      const { error } = await sb.rpc('r2_open', { p_problem: problem });
+      fail(error);
+    },
+    async kCheck(problem, svar) {
+      const { data, error } = await sb.rpc('r2_check', { p_problem: problem, p_svar: svar });
+      fail(error);
+      return data as KCheck;
+    },
+    async kLoesning(problem) {
+      const { data, error } = await sb.rpc('r2_loesning', { p_problem: problem });
+      fail(error);
+      return (data as string) ?? null;
     },
     async adminR2() {
       const { data, error } = await sb.rpc('admin_r2');

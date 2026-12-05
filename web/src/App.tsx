@@ -1,18 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { makeApi, type AdminR2, type Api, type Staff, type User, type Week } from './api';
 import Login from './Login';
 import NameSetup from './NameSetup';
-import Problems from './Problems';
 import Admin from './Admin';
-import Runde2 from './Runde2';
+import Strategier from './Strategier';
 import Emblem, { MentorTitle } from './Emblem';
+import { ThemeToggle } from './theme';
+import Trae from './koncepter/Trae';
+import Fokus, { parseFokus, vagt } from './koncepter/Fokus';
+import { useKData } from './koncepter/state';
+import { IkonAdmin, IkonStrategi, IkonTrae } from './koncepter/icons';
+import Indstillinger, { Menu } from './Indstillinger';
 
+// Forsiden er træet med koncepterne (#trae); et koncept åbnes i fokus-tilstand (#koncept/<id>…, uden menuen).
 // Konkurrence-fanen er lukket (holdkonkurrencen var 15/11); resultatet kan stadig ses under Admin → Konkurrence.
-type Tab = 'opgaver' | 'runde2' | 'admin';
+// Opgaver-fanen (1. runde, ugeopgaverne) er lukket nu, hvor 1. runde er overstået; administratorerne kan stadig se
+// ugeopgaverne og elevernes fremskridt under Admin → Ugeopgaver. Gamle links til #opgaver åbner Runde 2.
+type Tab = 'trae' | 'koncept' | 'strategier' | 'indstillinger' | 'admin';
 // #admin/r2/123 (link i notifikationsmailen) åbner Admin → Runde 2 med løsning 123.
 const tabFromHash = (): Tab => {
   const h = location.hash.replace('#', '').split('/')[0];
-  return h === 'admin' || h === 'runde2' ? h : 'opgaver';
+  // Runde 2-fanen og Min træningsplan er skjult for eleverne (trænerne ser planerne under Admin → Træningsplaner);
+  // gamle links (#runde2, #opgaver, #plan) åbner træet.
+  return h === 'admin' || h === 'strategier' || h === 'indstillinger' || h === 'koncept' ? h : 'trae';
 };
 
 // Løsninger uden feedback i de emner, man retter (assistenter med valgte emner ser kun deres egne i tallet).
@@ -30,12 +40,23 @@ export default function App() {
   const admin = staff !== null;
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [tab, setTab] = useState<Tab>(tabFromHash());
-  const [unseen, setUnseen] = useState(0); // Runde 2: ny feedback, eleven ikke har set
+  const [hash, setHash] = useState(location.hash);
   const [pending, setPending] = useState(0); // Runde 2: løsninger, der venter på feedback (kun admins)
 
   useEffect(() => {
     makeApi().then(setApi).catch((e) => setError(String(e.message ?? e)));
-    const onHash = () => setTab(tabFromHash());
+    // Vagten i fokus-tilstanden kan stoppe et skift væk fra en uløst opgave (fx browserens tilbage-knap): så sættes
+    // den gamle adresse tilbage, og fokus-tilstanden spørger "Er du sikker?".
+    let last = location.hash;
+    const onHash = (e: HashChangeEvent) => {
+      if (vagt.fn && vagt.fn(location.hash)) {
+        history.replaceState(null, '', new URL(e.oldURL).hash || '#trae');
+        return;
+      }
+      last = location.hash;
+      setTab(tabFromHash());
+      setHash(last);
+    };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
@@ -54,7 +75,6 @@ export default function App() {
       setName(n);
       setStaff(st);
       setWeeks(w);
-      api.r2Mine().then((s) => setUnseen(s.filter((x) => x.reviewed_at && !x.seen_at).length)).catch(() => {});
     } catch (e) {
       setError((e as Error).message);
     }
@@ -83,71 +103,119 @@ export default function App() {
     document.title = (pending && admin ? `(${pending}) ` : '') + 'Mentorgruppen · TalentCamp';
   }, [pending, admin]);
 
-  const go = (t: Tab) => { location.hash = t; setTab(t); };
-
   if (error) return <Shell><Card><h2 className="text-lg font-semibold text-red-700">Noget gik galt</h2><p className="mt-2 text-sm">{error}</p></Card></Shell>;
   if (!api || user === undefined || (user && name === undefined)) return <Shell><Spinner /></Shell>;
   if (!user) return <Shell><Login api={api} /></Shell>;
   if (!name) return <Shell><NameSetup api={api} email={user.email} onDone={(n) => setName(n)} /></Shell>;
+  return <Indlogget api={api} name={name} staff={staff} weeks={weeks} tab={tab} hash={hash} pending={pending} setPending={setPending} />;
+}
 
-  const shown: Tab = tab === 'admin' && !admin ? 'opgaver' : tab;
+function Indlogget({ api, name, staff, weeks, tab, hash, pending, setPending }: {
+  api: Api; name: string; staff: Staff | null; weeks: Week[]; tab: Tab; hash: string; pending: number; setPending: (n: number) => void;
+}) {
+  const admin = staff !== null;
+  const kd = useKData(api);
+  const kIds = new Set(kd.problems.map((p) => p.id));
+  const nye = kd.subs.filter((s) => s.reviewed_at && !s.seen_at);
+  const unseenK = nye.filter((s) => kIds.has(s.problem_id)).length;
+  const go = (t: Tab) => { location.hash = t; };
+
+  const sti = tab === 'koncept' ? parseFokus(hash) : null;
+  if (sti) return <Fokus api={api} data={kd} sti={sti} />;
+
+  const shown: Tab = (tab === 'admin' && !admin) || tab === 'koncept' ? 'trae' : tab;
   return (
     <Shell
-      nav={
-        <>
-          <NavButton active={shown === 'opgaver'} onClick={() => go('opgaver')}>Opgaver</NavButton>
-          <NavButton active={shown === 'runde2'} onClick={() => go('runde2')} badge={unseen}>Runde 2</NavButton>
-          {admin && <NavButton active={shown === 'admin'} onClick={() => go('admin')} badge={pending}>Admin</NavButton>}
-        </>
-      }
+      nav={[
+        { id: 'trae', label: 'Træet', icon: <IkonTrae />, badge: unseenK },
+        { id: 'strategier', label: 'Strategier', icon: <IkonStrategi /> },
+        ...(admin ? [{ id: 'admin', label: 'Admin', icon: <IkonAdmin />, badge: pending }] : []),
+      ]}
+      active={shown}
+      onNav={(t) => go(t as Tab)}
       right={
         <div className="flex items-center gap-3 text-sm">
           <span className="hidden font-medium sm:inline">{name}</span>
           {staff?.role === 'assistent' && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">Assistent</span>}
-          <button className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-100 hover:text-fg" onClick={() => api.signOut()}>Log ud</button>
         </div>
       }
+      menu={<Menu name={name} onSignOut={() => api.signOut()} />}
       mock={api.mock}
     >
-      {shown === 'opgaver' && <Problems api={api} weeks={weeks} />}
-      {shown === 'runde2' && <Runde2 api={api} onUnseen={setUnseen} />}
+      {shown === 'trae' && <Trae data={kd} />}
+      {shown === 'strategier' && <Strategier />}
+      {shown === 'indstillinger' && <Indstillinger />}
       {shown === 'admin' && staff && <Admin api={api} weeks={weeks} staff={staff} onPending={setPending} />}
     </Shell>
   );
 }
 
-function Shell({ children, nav, right, mock }: { children: React.ReactNode; nav?: React.ReactNode; right?: React.ReactNode; mock?: boolean }) {
+type NavItem = { id: string; label: string; icon: React.ReactNode; badge?: number };
+
+function Shell({ children, nav, active, onNav, right, menu, mock }: {
+  children: React.ReactNode; nav?: NavItem[]; active?: string; onNav?: (id: string) => void; right?: React.ReactNode; menu?: React.ReactNode; mock?: boolean;
+}) {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="border-b border-slate-200 bg-night text-fg shadow">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <a href="#opgaver" className="flex items-center gap-3">
-            <Emblem className="h-11 w-11" />
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-night/95 text-fg shadow backdrop-blur">
+        <div className="mx-auto flex h-[60px] max-w-7xl items-center gap-x-6 px-4">
+          <a href="#trae" className="flex shrink-0 items-center gap-3">
+            <Emblem className="h-10 w-10" />
             <div className="leading-tight">
-              <MentorTitle color="text-tc" className="text-lg" />
+              <MentorTitle className="text-lg" />
               <div className="text-[11px] text-slate-500">TalentCamp</div>
             </div>
           </a>
-          <nav className="order-3 flex w-full gap-1 sm:order-none sm:w-auto">{nav}</nav>
-          <div className="ml-auto">{right}</div>
+          {nav && <TopNav items={nav} active={active!} onNav={onNav!} className="hidden h-full md:flex" />}
+          <div className="ml-auto flex items-center gap-2">{right}<ThemeToggle />{menu}</div>
         </div>
         {mock && <div className="bg-amber-400 px-4 py-1 text-center text-xs font-semibold text-amber-950">Testtilstand: data ligger kun i denne browser. Login-kode: 123456</div>}
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
-      <footer className="py-6 text-center text-xs text-slate-500">
-        Opgaverne er fra Abelkonkurrencen (første og anden runde samt finalen), oversat til dansk. · <a className="underline" href="https://talentcamp.dk" target="_blank" rel="noreferrer">talentcamp.dk</a>
+      <main className={'mx-auto w-full max-w-6xl flex-1 px-4 py-6 ' + (nav ? 'pb-24 md:pb-6' : '')}>{children}</main>
+      <footer className={'py-6 text-center text-xs text-slate-500 ' + (nav ? 'mb-16 md:mb-0' : '')}>
+        Mentorgruppen · TalentCamp · <a className="underline" href="https://talentcamp.dk" target="_blank" rel="noreferrer">talentcamp.dk</a>
       </footer>
+      {/* På mobil: menuen som en ikonbjælke nederst. */}
+      {nav && (
+        <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-night/95 backdrop-blur md:hidden">
+          {nav.map((n) => (
+            <button key={n.id} onClick={() => onNav!(n.id)}
+              className={'relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ' + (active === n.id ? 'text-tc' : 'text-slate-500')}>
+              {n.icon}{n.label}
+              {!!n.badge && <span className="absolute right-[calc(50%-20px)] top-1 rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">{n.badge}</span>}
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }
 
-function NavButton({ active, onClick, children, badge }: { active: boolean; onClick: () => void; children: React.ReactNode; badge?: number }) {
+// Menuen øverst (som hos Brilliant): ikon + tekst, og en streg under den aktive fane, der glider hen til den nye.
+function TopNav({ items, active, onNav, className }: { items: NavItem[]; active: string; onNav: (id: string) => void; className?: string }) {
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [line, setLine] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = refs.current[active];
+      if (el) setLine({ left: el.offsetLeft, width: el.offsetWidth });
+    };
+    measure();
+    addEventListener('resize', measure);
+    return () => removeEventListener('resize', measure);
+  }, [active, items.length]);
   return (
-    <button onClick={onClick}
-      className={'relative rounded-md px-3 py-1.5 text-sm font-medium transition ' + (active ? 'bg-tc text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-fg')}>
-      {children}
-      {!!badge && <span className="ml-1.5 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{badge}</span>}
-    </button>
+    <nav className={'relative items-stretch gap-1 ' + (className ?? '')}>
+      {items.map((n) => (
+        <button key={n.id} ref={(el) => { refs.current[n.id] = el; }} onClick={() => onNav(n.id)}
+          className={'group relative flex items-center gap-2 whitespace-nowrap px-3 text-sm font-semibold transition ' + (active === n.id ? 'text-fg' : 'text-slate-500 hover:text-fg')}>
+          <span className="transition group-hover:-translate-y-0.5 group-hover:scale-110">{n.icon}</span>
+          {n.label}
+          {!!n.badge && <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{n.badge}</span>}
+        </button>
+      ))}
+      {line && <span className="absolute bottom-0 h-[3px] rounded-full bg-tc transition-all duration-300 ease-out" style={{ left: line.left + 8, width: line.width - 16 }} />}
+    </nav>
   );
 }
 

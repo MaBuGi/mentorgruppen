@@ -7,10 +7,11 @@ import ScoreboardView from './Scoreboard';
 import AdminKonkurrence from './AdminKonkurrence';
 import AdminRunde2 from './AdminRunde2';
 import AdminStaff from './AdminStaff';
+import AdminPlaner from './AdminPlaner';
 
 type Sort = 'point' | 'navn' | 'aktivitet';
-type Mode = 'gym' | 'runde2' | 'konkurrence' | 'hold';
-const MODES: [Mode, string][] = [['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['konkurrence', 'Konkurrence (arkiv)'], ['hold', 'Hold']];
+type Mode = 'gym' | 'planer' | 'runde2' | 'konkurrence' | 'hold';
+const MODES: [Mode, string][] = [['planer', 'Træningsplaner'], ['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['konkurrence', 'Konkurrence (arkiv)'], ['hold', 'Hold']];
 
 // Assistenter starter på Runde 2 (det er dem, der retter), og kun admins ser "Hold" (admins og assistenter).
 export default function Admin({ api, weeks, staff, onPending }: { api: Api; weeks: Week[]; staff: Staff; onPending?: (n: number) => void }) {
@@ -31,6 +32,7 @@ export default function Admin({ api, weeks, staff, onPending }: { api: Api; week
             className={'rounded-md px-3 py-1.5 font-medium ' + (mode === k ? 'bg-tc text-white' : 'text-slate-600 hover:text-tc')}>{label}</button>
         ))}
       </div>
+      {mode === 'planer' && <AdminPlaner api={api} />}
       {mode === 'gym' && <AdminGym api={api} weeks={weeks} />}
       {mode === 'runde2' && <AdminRunde2 api={api} staff={staff} onPending={onPending} />}
       {mode === 'konkurrence' && <AdminKonkurrence api={api} />}

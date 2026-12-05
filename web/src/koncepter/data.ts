@@ -1,0 +1,73 @@
+// Koncepterne i træet på forsiden. Rækkefølgen inden for et felt er fra grundlæggende (nærmest stammen) til
+// avanceret (øverst); hvert koncept bygger på det forrige. Opgaverne til et koncept ligger i databasen
+// (r2_problems.concept = id, se tools/build_koncepter.py). Et koncept uden opgaver vises som "kommer snart".
+import type { Niveau } from '../api';
+
+export type Felt = 'regneteknik' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
+export type Video = { yt: string; start?: number } | { r2: string }; // YouTube-id eller mappe i bucket 'r2_media'
+export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video };
+
+export const FELTER: { id: Felt; navn: string; tegn: string }[] = [
+  { id: 'regneteknik', navn: 'Regneteknik', tegn: '√' },
+  { id: 'kombinatorik', navn: 'Kombinatorik', tegn: 'n!' },
+  { id: 'geometri', navn: 'Geometri', tegn: '△' },
+  { id: 'talteori', navn: 'Talteori', tegn: 'p' },
+  { id: 'algebra', navn: 'Algebra', tegn: 'x²' },
+];
+export const feltNavn = (f: Felt) => FELTER.find((x) => x.id === f)!.navn;
+// CSS-farven for et felt (defineret i styles.css for begge temaer).
+export const feltFarve = (f: Felt) => `var(--f-${f})`;
+
+const k = (felt: Felt, id: string, navn: string, kort: string, ikon: string, video?: Video): Koncept => ({ id, felt, navn, kort, ikon, video });
+
+export const KONCEPTER: Koncept[] = [
+  k('regneteknik', 'broeker', 'Brøker', 'Fællesnævner, forkortning og brøker, der går ud med hinanden.', 'broeker'),
+  k('regneteknik', 'potenser', 'Potenser', 'Regneregler for potenser og store tal skrevet smart.', 'potenser'),
+  k('regneteknik', 'kvadratroedder', 'Kvadratrødder', 'Regn med rødder, og få dem væk fra nævneren.', 'kvadratrod'),
+  k('regneteknik', 'procent', 'Procent', 'Rentes rente, stigninger og fald.', 'procent'),
+  k('regneteknik', 'regn-smart', 'Regn smart', 'Undgå lange udregninger med et godt trick.', 'regnsmart'),
+
+  k('algebra', 'ligninger', 'Ligninger', 'Isolér den ubekendte, trin for trin.', 'ligninger'),
+  k('algebra', 'ligningssystemer', 'Ligningssystemer', 'To ligninger, to ubekendte: substitution og lige store koefficienter.', 'ligningssystemer'),
+  k('algebra', 'andengradsligninger', 'Andengradsligninger', 'Diskriminant, faktorisering og kvadratkomplettering.', 'andengrad'),
+  k('algebra', 'foelger', 'Følger', 'Mønstre, differenser og rekursive formler.', 'foelger'),
+  k('algebra', 'teleskopsummer', 'Teleskopsummer', 'Summer, hvor næsten alt går ud.', 'teleskop'),
+  k('algebra', 'uligheder', 'Uligheder', 'Kvadrater er ikke-negative, og AM–GM.', 'uligheder'),
+  k('algebra', 'polynomier', 'Polynomier', 'Rødder, faktorer og Vietas formler.', 'polynomier'),
+  k('algebra', 'funktionalligninger', 'Funktionalligninger', 'Find alle funktioner: sæt smarte værdier ind.', 'funktional'),
+
+  k('talteori', 'delelighed', 'Delelighed', 'Divisorer og delelighedsregler.', 'delelighed'),
+  k('talteori', 'paritet', 'Paritet', 'Lige og ulige: det simpleste invariant.', 'paritet'),
+  k('talteori', 'primtal', 'Primtalsfaktorisering', 'Hvert tal er et produkt af primtal på én måde.', 'primtal'),
+  k('talteori', 'sfd', 'SFD og MFM', 'Største fælles divisor og Euklids algoritme.', 'sfd'),
+  k('talteori', 'kvadratsaetninger', 'Kvadratsætninger', 'Faktorisér med \\(a^2-b^2=(a-b)(a+b)\\).', 'kvadratsaetninger'),
+  k('talteori', 'sidste-ciffer', 'Sidste ciffer', 'Sidste ciffer i store potenser går i ring.', 'sidsteciffer'),
+  k('talteori', 'modulaer', 'Modulær aritmetik', 'Regn kun med resterne.', 'modulaer'),
+  k('talteori', 'diofantiske', 'Diofantiske ligninger', 'Ligninger, hvor løsningerne skal være heltal.', 'diofantisk'),
+
+  k('geometri', 'arealer', 'Arealer', 'Del figuren op, og regn arealer på to måder.', 'arealer'),
+  k('geometri', 'vinkeljagten', 'Vinkeljagten', 'Find alle vinklerne: vinkelsum, topvinkler og parallelle linjer.', 'vinkeljagt', { yt: 'OkmNXy7er84' }),
+  k('geometri', 'pythagoras', 'Pythagoras', 'Retvinklede trekanter overalt.', 'pythagoras'),
+  k('geometri', 'ligedannethed', 'Ligedannethed', 'Samme form, anden størrelse: forhold mellem sider.', 'ligedannet'),
+  k('geometri', 'trigonometri', 'Trigonometri', 'Sinus, cosinus og sinusrelationen.', 'trigonometri'),
+  k('geometri', 'cirkelsaetninger', 'Cirkelsætninger', 'Periferivinkler og indskrevne firkanter.', 'cirkel'),
+  k('geometri', 'punkts-potens', 'Punkts potens', 'Sekanter og tangenter fra samme punkt.', 'punktspotens'),
+  k('geometri', 'inversion', 'Inversion', 'Spejl i en cirkel: linjer bliver til cirkler.', 'inversion'),
+
+  k('kombinatorik', 'taeldet', 'Tæl det!', 'Gange- og additionsprincippet, rækkefølge eller ej.', 'taeldet'),
+  k('kombinatorik', 'skuffeprincippet', 'Skuffeprincippet', 'Flere duer end huller: to må dele.', 'skuffe'),
+  k('kombinatorik', 'pascal', 'Pascals trekant', 'Binomialkoefficienter og tæl på to måder.', 'pascal'),
+  k('kombinatorik', 'grafteori', 'Grafteori', 'Punkter og kanter: grader, veje og træer.', 'graf'),
+  k('kombinatorik', 'rekursion', 'Rekursion', 'Løs det store problem med de små.', 'rekursion'),
+  k('kombinatorik', 'invarianter', 'Invarianter', 'Find det, der aldrig ændrer sig.', 'invarianter'),
+  k('kombinatorik', 'farvelaegning', 'Farvelægning', 'Farv brættet, og se, hvad der er umuligt.', 'farve'),
+  k('kombinatorik', 'spilstrategier', 'Spilstrategier', 'Vindende stillinger og symmetri.', 'spil'),
+];
+export const koncept = (id: string) => KONCEPTER.find((c) => c.id === id);
+
+// Sværhedsgrad som i Georg Mohr 2. runde: opgave 1–2, 3 eller 4–5. Farverne er Tokyo Nights grøn, gul og rød.
+export const NIVEAU: Record<Niveau, { navn: string; farve: string }> = {
+  '1-2': { navn: 'Som opg. 1–2', farve: 'var(--niv-1)' },
+  '3': { navn: 'Som opg. 3', farve: 'var(--niv-3)' },
+  '4-5': { navn: 'Som opg. 4–5', farve: 'var(--niv-5)' },
+};

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bygger Runde 2-fanens opgaver til Træningsgym.
 
-Kør fra GM_TC/traeningsgym:  python3 tools/build_runde2.py
+Kør fra GM/platform/mentorgruppen:  python3 tools/build_runde2.py
 - læser de danske oversættelser i ../Runde2/data/ÅÅÅÅ-ÅÅ.txt (Abel 2. runde og finale) og svarene i ../Runde2/data/svar.txt
 - udvalget står i PICK nedenfor: fem opgaver pr. emne, lettest først (ingen med figur)
 - skriver supabase/seed_runde2.sql (opgaver + svar og idé til den, der retter; .gitignore'd)
@@ -13,7 +13,8 @@ import html, re, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-DATA = HERE.parent / 'Runde2' / 'data'
+ROOT = next(d for d in HERE.parents if (d / 'mentorgruppen').is_dir())  # ~/TC/GM
+DATA = ROOT / 'opgavebank' / 'abel_runde2' / 'data'
 OUT = HERE / 'supabase' / 'seed_runde2.sql'
 OPENS = '2026-11-19 00:00'   # dansk tid
 

@@ -1,5 +1,5 @@
 // Tester Konkurrence-delen af supabase/schema.sql (hold, fælles forsøg, scoreboard med frys) i PGlite.
-// Kør fra GM_TC/traeningsgym/test:  node konkurrence.test.mjs
+// Kør fra GM/platform/traeningsgym/test:  node konkurrence.test.mjs
 // Bruger test/konkurrence_stub.sql; findes supabase/seed_konkurrence.sql, tjekkes den til sidst også.
 import { PGlite } from '@electric-sql/pglite';
 import { existsSync, readFileSync } from 'node:fs';

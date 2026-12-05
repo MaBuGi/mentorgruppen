@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="./tc_emblem.svg" type="image/svg+xml" />
     <title>Mentorgruppen · TalentCamp</title>
+    <script>
+      // Tema før første tegning: gemt valg, ellers styresystemets (src/theme.tsx).
+      try {
+        var t = localStorage.getItem('mentorgruppen-theme');
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

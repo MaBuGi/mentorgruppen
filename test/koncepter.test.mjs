@@ -1,0 +1,134 @@
+// Tester koncept-opgaverne: talsvar (r2_check), status, åbning og hvornår løsningen låses op (r2_loesning, video).
+// Kør fra GM/platform/mentorgruppen/test:  node koncepter.test.mjs
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const db = new PGlite();
+await db.exec(read('./auth_shim.sql'));
+await db.exec(read('../supabase/schema.sql'));
+await db.exec(read('../supabase/schema.sql')); // kan køres igen
+await db.exec(read('./runde2_stub.sql'));
+await db.exec(read('./koncepter_stub.sql'));
+
+let passed = 0;
+const ok = (name) => { passed++; console.log('  ✓', name); };
+const users = {};
+const mail = (name) => (name === 'admin' ? 'mathiasbuhlgilje@gmail.com' : `${name}@example.dk`);
+for (const name of ['eva', 'otto', 'mia', 'admin']) {
+  users[name] = (await db.query(`insert into auth.users (email) values ($1) returning id`, [mail(name)])).rows[0].id;
+  await db.query(`insert into profiles (user_id, display_name) values ($1, $2)`, [users[name], `Navn ${name}`]);
+}
+async function as(user, sql, params = []) {
+  return db.transaction(async (tx) => {
+    const claims = user ? { sub: users[user], email: mail(user), role: 'authenticated' } : {};
+    await tx.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
+    await tx.exec(`set local role ${user ? 'authenticated' : 'anon'}`);
+    return (await tx.query(sql, params)).rows;
+  });
+}
+const one = async (u, sql, params = []) => (await as(u, sql, params))[0].r;
+const fails = (u, sql, params, pattern) => assert.rejects(() => as(u, sql, params), pattern);
+const check = (u, svar) => one(u, `select r2_check('r2/k-broeker/1', $1) as r`, [svar]);
+const status = async (u, pid = 'r2/k-broeker/1') => (await one(u, `select koncept_status() as r`)).find((s) => s.problem_id === pid);
+
+console.log('tal');
+for (const [s, n] of [['3/4', 0.75], ['0,75', 0.75], [' 0.75 ', 0.75], ['−1/2', -0.5], ['12', 12], ['6/8', 0.75]]) {
+  assert.equal(Number((await db.query(`select r2_num($1) as r`, [s])).rows[0].r), n, s);
+}
+for (const s of ['', 'abc', '1/0', '3/', '1,2,3']) assert.equal((await db.query(`select r2_num($1) as r`, [s])).rows[0].r, null, s);
+ok('r2_num læser heltal, decimaler med komma/punktum og brøker');
+
+console.log('r2_check');
+assert.equal((await check('eva', '1/2')).rigtig, false);
+assert.equal((await check('eva', '0,75')).rigtig, true);
+assert.equal((await check('otto', ' 0.75 ')).rigtig, true);
+assert.equal((await check('mia', '6/8')).rigtig, true);
+await fails('eva', `select r2_check('r2/k-broeker/1', 'tre')`, [], /Skriv et tal/);
+await fails('eva', `select r2_check('r2/k-broeker/2', '1')`, [], /Ukendt opgave/);
+await fails('eva', `select r2_check('stub/r2-later', '1')`, [], /Ukendt opgave/);
+await fails(null, `select r2_check('r2/k-broeker/1', '1')`, [], /permission denied/);
+ok('rigtige og forkerte svar; ikke-tal, bevisopgaver, lukkede opgaver og anonyme afvises');
+await fails('eva', `select * from r2_keys`, [], /permission denied/);
+assert.equal((await as('eva', `select * from r2_attempts`)).length, 2);
+assert.equal((await as('otto', `select * from r2_attempts`)).length, 1);
+await fails('eva', `insert into r2_attempts (user_id, problem_id, svar, rigtig) values (auth.uid(), 'r2/k-broeker/1', '1', true)`, [], /permission denied/);
+ok('facit kan ikke læses; eleven ser kun egne forsøg og kan ikke selv skrive dem');
+const st = await status('eva');
+assert.equal(st.solved, true);
+assert.equal(st.wrong, 1);
+assert.equal(st.unlocked, true);
+assert.equal(st.concept, 'broeker');
+ok('koncept_status: løst, antal forkerte, låst op');
+
+console.log('løsningen låses op');
+// otto2: ny elev uden løsning
+users.ny = (await db.query(`insert into auth.users (email) values ('ny@example.dk') returning id`)).rows[0].id;
+await fails('ny', `select r2_loesning('r2/k-broeker/1')`, [], /ikke låst op/);
+for (const s of ['1', '2', '3']) assert.equal((await check('ny', s)).rigtig, false);
+await fails('ny', `select r2_loesning('r2/k-broeker/1')`, [], /ikke låst op/);
+ok('3 forkerte uden hint låser ikke op');
+await one('ny', `select r2_hint('r2/k-broeker/1') as r`);
+assert.match(await one('ny', `select r2_loesning('r2/k-broeker/1') as r`), /tfrac34/);
+ok('hint + 3 forkerte låser op');
+users.tid = (await db.query(`insert into auth.users (email) values ('tid@example.dk') returning id`)).rows[0].id;
+await as('tid', `select r2_open('r2/k-broeker/2')`);
+await as('tid', `select r2_open('r2/k-broeker/2')`);
+await one('tid', `select r2_hint('r2/k-broeker/2') as r`);
+await fails('tid', `select r2_loesning('r2/k-broeker/2')`, [], /ikke låst op/);
+await db.query(`update r2_opened set at = now() - interval '16 minutes'`);
+assert.match(await one('tid', `select r2_loesning('r2/k-broeker/2') as r`), /brøkstreg/);
+ok('hint + 15 minutter siden åbning låser op');
+assert.match(await one('eva', `select r2_loesning('r2/k-broeker/1') as r`), /tfrac34/);
+assert.match(await one('admin', `select r2_loesning('r2/k-broeker/2') as r`), /brøkstreg/);
+ok('løst opgave og admin kan se løsningen');
+
+console.log('video');
+await db.query(`insert into storage.objects (bucket_id, name) values ('r2_media', 'k-broeker_1/loesning.mp4')`);
+const vids = async (u) => (await as(u, `select name from storage.objects where bucket_id = 'r2_media'`)).length;
+assert.equal(await vids('eva'), 1);
+assert.equal(await vids('mia'), 1);
+users.ingen = (await db.query(`insert into auth.users (email) values ('ingen@example.dk') returning id`)).rows[0].id;
+assert.equal(await vids('ingen'), 0);
+ok('løsningsvideoen følger samme regel');
+
+console.log('indsendelse');
+const img = `${users.mia}/00000000-0000-4000-8000-0000000000aa.jpg`;
+await as('mia', `insert into storage.objects (bucket_id, name, owner_id) values ('runde2', $1, auth.uid()::text)`, [img]);
+await one('mia', `select r2_submit('r2/k-broeker/2', $1, null) as r`, [[img]]);
+assert.equal((await status('mia', 'r2/k-broeker/2')).pending, true);
+const adm = await one('admin', `select admin_r2() as r`);
+assert.ok(adm.submissions.some((s) => s.problem_id === 'r2/k-broeker/2'));
+assert.equal(adm.problems.find((p) => p.id === 'r2/k-broeker/1').concept, 'broeker');
+assert.equal(adm.problems.find((p) => p.id === 'r2/k-broeker/1').tal, '3/4');
+ok('koncept-løsninger lander i admin_r2 med koncept og talsvar');
+
+console.log('mit mål');
+assert.equal(await one('eva', `select mit_maal() as r`), null);
+ok('uden ansøgningstabellen er målet null');
+await db.exec(`create table public.applications (id bigint generated always as identity primary key, email text not null,
+  goal text, created_at timestamptz not null default now()); revoke all on public.applications from anon, authenticated;`);
+await db.query(`insert into applications (email, goal) values ('EVA@example.dk', 'Løse opgave 3'), ('otto@example.dk', 'Løse opgave 4-5')`);
+assert.equal(await one('eva', `select mit_maal() as r`), '3');
+assert.equal(await one('otto', `select mit_maal() as r`), '4-5');
+assert.equal(await one('mia', `select mit_maal() as r`), null);
+await fails(null, `select mit_maal()`, [], /permission denied/);
+await fails('eva', `select * from applications`, [], /permission denied/);
+ok('målet hentes fra egen ansøgning (e-mail uden forskel på store/små bogstaver)');
+
+console.log('admin_koncepter');
+const ak = await one('admin', `select admin_koncepter() as r`);
+assert.equal(ak.problems.length, 2);
+const by = Object.fromEntries(ak.users.map((u) => [u.email, u]));
+assert.ok(!by['mathiasbuhlgilje@gmail.com'], 'admins er ikke med');
+assert.deepEqual(by['eva@example.dk'].solved, ['r2/k-broeker/1']);
+assert.equal(by['eva@example.dk'].goal, '3');
+assert.equal(by['eva@example.dk'].tries, 2);
+assert.deepEqual(by['mia@example.dk'].pending, ['r2/k-broeker/2']);
+assert.equal(by['otto@example.dk'].goal, '4-5');
+await fails('eva', `select admin_koncepter()`, [], /Kun for administratorer/);
+await fails('eva', `select maal_for('otto@example.dk')`, [], /permission denied/);
+ok('admin ser alle elevers mål, løste, ventende og forsøg; elever kan ikke');
+
+console.log(`\n${passed} tests bestået`);

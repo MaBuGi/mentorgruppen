@@ -1,5 +1,5 @@
 // Tester Runde 2-delen af supabase/schema.sql (opgaver, billed-upload i Storage, indsendelser og feedback) i PGlite.
-// Kør fra GM_TC/traeningsgym/test:  node runde2.test.mjs
+// Kør fra GM/platform/traeningsgym/test:  node runde2.test.mjs
 // Bruger test/runde2_stub.sql; findes supabase/seed_runde2.sql, tjekkes den til sidst også.
 import { PGlite } from '@electric-sql/pglite';
 import { existsSync, readFileSync } from 'node:fs';

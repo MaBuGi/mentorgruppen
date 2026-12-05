@@ -77,7 +77,7 @@ Supabase-adressen og den offentlige nøgle ligger som repo-variablerne `SUPABASE
 Det byggede site indeholder hverken svar eller testdatabase (mock-delen fjernes ved build).
 
 `supabase/seed.sql` (med svarene) er .gitignore'd og findes kun lokalt. `tools/build_weeks.py` og algebra-opgaverne
-kræver resten af GM_TC-mappen (../algebra, ../geometri osv.), så kør den fra ~/TC/GM_TC/traeningsgym.
+kræver resten af GM-mappen (../../mentorgruppen/algebra, ../../mentorgruppen/geometri osv.), så kør den fra ~/TC/GM/platform/mentorgruppen.
 
 ## Konkurrence (holdkonkurrence)
 
@@ -136,6 +136,41 @@ Udrulning (rækkefølgen er vigtig):
 2. Push til `main`.
 
 Pladsforbrug i SQL: `select count(*), pg_size_pretty(sum((metadata->>'size')::bigint)) from storage.objects where bucket_id = 'runde2';`
+
+## Runde 2: animationer, hint og løsningsvideoer
+
+> **Udrulles først 24. november 2026**, samlet med resten. Indtil da: intet i Supabase, intet upload, intet push.
+
+Hver af de 20 opgaver har (når videoerne er rendret):
+- **Animation** af opsætningen (15–40 s, ingen løsning). Den afspilles lydløst én gang, første gang mindst halvdelen af den er
+  synlig, og bliver stående på sidste billede. »↻ Se igen« og afspillerens knapper afspiller den igen.
+- **Hint**-knap: viser opgavens *Idé* (`r2_keys.idea`) via `r2_hint()`. Første gang logges i `r2_hints`, og træneren ser
+  »brugte hint« i Admin → Runde 2 (i listen og ved løsningen).
+- **Vis løsning**: en løsningsvideo (1–3 min). Knappen vises først, når eleven har en løsning med feedback (`reviewed_at`
+  sat), og databasen udleverer først da et link til videoen.
+
+Videoerne ligger **aldrig** i git, i `web/public` eller i bygget, fordi repoet og GitHub Pages er offentlige. De ligger i den
+**private** bucket `r2_media` som `<slug>/opgave.mp4` og `<slug>/loesning.mp4`, hvor slug er opgavens id uden `r2/` og med `_`
+for `/`, fx `2023-24_runde2-1`. Siden henter signerede links (1 time). Læsereglen (`r2_media_allowed`) giver adgang til
+`opgave.mp4`, når opgaven er åben, til `loesning.mp4` kun med elevens egen løsning med feedback, og til admins/assistenter alt.
+Kildekoden til videoerne (`tools/r2_manim/<slug>.py`) indeholder løsningerne og er derfor gitignored. Kun `common.py` og
+`build.py` er i git.
+
+```
+tools/r2_manim/build.py [slug] [--scene Opgave|Loesning] [--draft] [--sheet]
+                           renderer til media/runde2/<slug>/ (720p30, H.264, +faststart, < 8 MB); --sheet laver kontaktark
+tools/upload_r2_media.py   uploader media/runde2/*/*.mp4 til bucket r2_media (service-nøgle fra miljøet; uden --yes kun oversigt)
+test/runde2_media.test.mjs hint, hint-log og læsereglerne for videoerne:  cd test && node runde2_media.test.mjs
+```
+I testtilstand (`npm run dev:mock`) serverer Vite `media/runde2` som `./r2-media/`, og mocken lægger filerne ind i
+`storage.objects`, så den rigtige læseregel fra schema.sql bestemmer, hvad eleven får at se.
+
+Udrulning 24/11 (efter at Runde 2 er udrullet):
+1. SQL Editor: kør `supabase/schema.sql` igen. Den opretter `r2_hints`, `r2_hint()`, bucket `r2_media` og læsereglen, og
+   `admin_r2()` får `hint_at`. Tjek: `select id, public from storage.buckets where id = 'r2_media';` skal give `public = false`.
+2. `python3 tools/r2_manim/build.py` (eller brug de allerede rendrede filer i `media/runde2/`).
+3. `export SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=…` og `python3 tools/upload_r2_media.py` (oversigt), derefter `--yes`.
+4. Push til `main`. Tjek som elev: animationen starter, Hint virker, og Vis løsning er skjult, indtil der er feedback.
 
 ## Assistenter, mails om nye løsninger og LaTeX-knappen
 

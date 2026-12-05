@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bygger ugernes opgavesæt til Træningsgym.
 
-Kør fra GM_TC/traeningsgym:  python3 tools/build_weeks.py
+Kør fra GM/platform/mentorgruppen:  python3 tools/build_weeks.py
 - algebra: de første 30 i ../algebra/arcade/content.js (kronologisk), som ikke er i breakout_algebra.tex
 - øvrige emner: content/<emne>.js, som skal være opgave 16–45 i ../<emne>/opgaver.txt
 - tjekker at ingen opgave er brugt i breakout, og at hvert svar = den officielle løsning i loesninger.txt
@@ -12,7 +12,8 @@ import json, re, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-GM = HERE.parent
+ROOT = next(d for d in HERE.parents if (d / 'mentorgruppen').is_dir())  # ~/TC/GM
+GM = ROOT / 'mentorgruppen'  # emne-mapperne (algebra, geometri, …)
 FIG = HERE / 'web' / 'public' / 'fig'
 
 # Ugerne i rækkefølge med åbningsdato (de lukker ikke igen). Datoerne kan rettes her eller direkte i tabellen weeks i Supabase.

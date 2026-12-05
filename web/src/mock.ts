@@ -7,7 +7,8 @@ import schema from '../../supabase/schema.sql?raw';
 import seed from '../../supabase/seed.sql?raw';
 import konkStub from '../../test/konkurrence_stub.sql?raw';
 import r2Stub from '../../test/runde2_stub.sql?raw';
-import type { Api, LatexMeta, User } from './api';
+import kStub from '../../test/koncepter_stub.sql?raw';
+import { r2Slug, type Api, type LatexMeta, type User } from './api';
 
 // Konkurrencen: supabase/seed_konkurrence.sql, hvis den findes (gitignored), ellers en lille stub fra test/.
 const konkReal = import.meta.glob('../../supabase/seed_konkurrence.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -15,6 +16,9 @@ const konkSeed = Object.values(konkReal)[0] ?? konkStub;
 // Runde 2: supabase/seed_runde2.sql, hvis den findes (gitignored), ellers stubben.
 const r2Real = import.meta.glob('../../supabase/seed_runde2.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const r2Seed = Object.values(r2Real)[0] ?? r2Stub;
+// Koncepterne (træet): supabase/seed_koncepter.sql, hvis den findes (gitignored), ellers stubben.
+const kReal = import.meta.glob('../../supabase/seed_koncepter.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const kSeed = Object.values(kReal)[0] ?? kStub;
 const R2_KEY = 'traeningsgym-mock-r2';
 
 const KEY = 'traeningsgym-mock-user';
@@ -49,20 +53,38 @@ export async function mockApi(): Promise<Api> {
 
   // Runde 2 (også i en mock-database fra før Runde 2 fandtes): Storage-efterligningen, opgaverne og et par demo-
   // indsendelser med tegnede billeder. Billederne ligger som data-URL'er i mock_blobs (kun i mocken).
-  const r2Hash = String(hash(shim + schema + r2Seed));
+  const r2Hash = String(hash(shim + schema + r2Seed + kSeed));
   if (localStorage.getItem(R2_KEY) !== r2Hash) {
     await db.exec(shim);
     await db.exec(schema);
     await db.exec(`create table if not exists public.mock_blobs (name text primary key, data text not null)`);
     await db.exec(r2Seed);
+    await db.exec(kSeed);
     await db.exec(`update r2_problems set opens_at = least(opens_at, now() - interval '1 hour')`);
     if (!(await db.query(`select 1 from r2_submissions limit 1`)).rows.length) await demoR2(db);
     await demoAssistant(db);
     localStorage.setItem(R2_KEY, r2Hash);
   }
 
+  // Runde 2-videoerne: vite.config.ts serverer ../media/runde2 som ./r2-media/ (kun i dev:mock). Filerne lægges ind i
+  // storage.objects (bucket 'r2_media'), så adgangen styres af den rigtige RLS-policy fra schema.sql.
+  try {
+    const list: string[] = await (await fetch('./r2-media/index.json')).json();
+    await db.query(`delete from storage.objects where bucket_id = 'r2_media' and not (name = any($1))`, [list]);
+    for (const name of list) {
+      await db.query(`insert into storage.objects (bucket_id, name, metadata) values ('r2_media', $1, '{"mimetype": "video/mp4"}')
+                      on conflict (bucket_id, name) do nothing`, [name]);
+    }
+  } catch { /* ingen videoer renderet endnu */ }
+
   (window as unknown as { mockDb: PGlite }).mockDb = db; // til fejlsøgning i konsollen
   let user: User | null = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+  // Demo-ansøgning (målet til Min træningsplan) for den, der allerede er logget ind i mocken.
+  await db.exec(`create table if not exists public.applications (id bigint generated always as identity primary key,
+    email text not null, goal text, created_at timestamptz not null default now());
+    revoke all on public.applications from anon, authenticated;`);
+  if (user) await db.query(`insert into applications (email, goal) select $1, 'Løse opgave 3'
+                            where not exists (select 1 from applications where lower(email) = lower($1))`, [user.email]);
   const listeners = new Set<(u: User | null) => void>();
   const setUser = (u: User | null) => {
     user = u;
@@ -99,6 +121,11 @@ export async function mockApi(): Promise<Api> {
       await db.query(`insert into auth.users (email) values ($1) on conflict (email) do nothing`, [e]);
       await db.query(`update auth.users set last_sign_in_at = now() where email = $1`, [e]);
       const id = (await db.query<{ id: string }>(`select id from auth.users where email = $1`, [e])).rows[0].id;
+      await db.exec(`create table if not exists public.applications (id bigint generated always as identity primary key,
+        email text not null, goal text, created_at timestamptz not null default now());
+        revoke all on public.applications from anon, authenticated;`);
+      await db.query(`insert into applications (email, goal) select $1, 'Løse opgave 3'
+                      where not exists (select 1 from applications where lower(email) = $1)`, [e]);
       setUser({ id, email: e });
     },
     async signOut() { setUser(null); },
@@ -156,6 +183,18 @@ export async function mockApi(): Promise<Api> {
       const rows = (await db.query<{ name: string; data: string }>(`select name, data from mock_blobs where name = any($1)`, [visible])).rows;
       return Object.fromEntries(rows.map((r) => [r.name, r.data]));
     },
+    r2Hint: (problem) => one(`select r2_hint($1) as r`, [problem]),
+    async r2Video(problem, kind) {
+      const name = `${r2Slug(problem)}/${kind}.mp4`;
+      const ok = (await q<{ name: string }>(`select name from storage.objects where bucket_id = 'r2_media' and name = $1`, [name])).length;
+      return ok ? `./r2-media/${name}` : null;
+    },
+    mitMaal: () => one(`select mit_maal() as r`),
+    adminKoncepter: () => one(`select admin_koncepter() as r`),
+    kStatus: () => one(`select koncept_status() as r`),
+    async kOpen(problem) { await q(`select r2_open($1)`, [problem]); },
+    kCheck: (problem, svar) => one(`select r2_check($1, $2) as r`, [problem, svar]),
+    kLoesning: (problem) => one(`select r2_loesning($1) as r`, [problem]),
     adminR2: () => one(`select admin_r2() as r`),
     adminR2Storage: () => one(`select admin_r2_storage() as r`),
     async adminR2Feedback(id, verdict, feedback) { await q(`select admin_r2_feedback($1, $2, $3)`, [id, verdict, feedback]); },
@@ -288,7 +327,7 @@ async function demoAssistant(db: PGlite) {
 async function demoR2(db: PGlite) {
   const people = (await db.query<{ user_id: string }>(
     `select pr.user_id from profiles pr join auth.users au on au.id = pr.user_id where au.email like '%@example.dk' order by au.created_at limit 3`)).rows;
-  const probs = (await db.query<{ id: string; source: string }>(`select id, source from r2_problems where nr = 1 order by topic`)).rows;
+  const probs = (await db.query<{ id: string; source: string }>(`select id, source from r2_problems where nr = 1 and concept is null order by topic`)).rows;
   let k = 0;
   for (const [i, p] of people.entries()) {
     for (const pr of probs.slice(0, 2 + i)) {

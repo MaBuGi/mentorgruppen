@@ -1,0 +1,285 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import MathHtml from '../MathHtml';
+import { FELTER, KONCEPTER, feltFarve, type Felt, type Koncept } from './data';
+import { KONCEPT_IKON } from './icons';
+import { fremdrift, naeste, type Fremdrift, type KData } from './state';
+import { klik } from './lyd';
+
+// Forsiden: træet. Regneteknik er rødderne og stammen; den deler sig i fire grene (Kombinatorik, Geometri,
+// Talteori, Algebra), og koncepterne sidder op ad hver gren, fra grundlæggende til avanceret. Klik på et koncept
+// for at se et lille kort med "Start". På smalle skærme vises felterne i stedet under hinanden som en snoet sti.
+
+const W = 1200, H = 1400, HUB_Y = 930, REGNE_Y = 1150;
+const KOL: Record<Exclude<Felt, 'regneteknik'>, number> = { kombinatorik: 150, geometri: 450, talteori: 750, algebra: 1050 };
+type Pos = { x: number; y: number };
+
+function layout() {
+  const pos: Record<string, Pos> = {};
+  const hubs: Record<Felt, Pos> = { regneteknik: { x: 600, y: REGNE_Y }, ...Object.fromEntries(Object.entries(KOL).map(([f, x]) => [f, { x, y: HUB_Y }])) } as Record<Felt, Pos>;
+  const regne = KONCEPTER.filter((c) => c.felt === 'regneteknik');
+  regne.forEach((c, i) => { pos[c.id] = { x: 600 + (i - (regne.length - 1) / 2) * 135, y: REGNE_Y + 150 + (i % 2) * 40 }; });
+  for (const f of Object.keys(KOL) as (keyof typeof KOL)[]) {
+    KONCEPTER.filter((c) => c.felt === f).forEach((c, i) => { pos[c.id] = { x: KOL[f] + (i % 2 ? 58 : -58), y: HUB_Y - 140 - i * 98 }; });
+  }
+  return { pos, hubs };
+}
+const kurve = (a: Pos, b: Pos) => `M${a.x},${a.y} C${a.x},${(a.y + b.y) / 2} ${b.x},${(a.y + b.y) / 2} ${b.x},${b.y}`;
+
+function useSmal() {
+  const q = '(max-width: 767px)';
+  const [smal, setSmal] = useState(() => matchMedia(q).matches);
+  useEffect(() => {
+    const m = matchMedia(q);
+    const on = () => setSmal(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return smal;
+}
+
+const aaben = (c: Koncept) => { location.hash = `koncept/${c.id}`; };
+
+export default function Trae({ data }: { data: KData }) {
+  const smal = useSmal();
+  // Fra Min træningsplan ("Til træet →"): fremhæv det felt, eleven kom fra.
+  const [felt, setFelt] = useState<Felt | null>(() => {
+    const f = sessionStorage.getItem('trae-felt') as Felt | null;
+    sessionStorage.removeItem('trae-felt');
+    return f;
+  });
+  useEffect(() => {
+    if (felt) setTimeout(() => document.getElementById(`felt-${felt}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [valgt, setValgt] = useState<string | null>(null);
+  const forslag = naeste(data);
+
+  const vaelgFelt = (f: Felt) => {
+    const ny = felt === f ? null : f;
+    setFelt(ny);
+    setValgt(null);
+    if (ny) document.getElementById(`felt-${ny}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Hvad skal vi træne i dag?</h1>
+          <p className="mt-1 text-sm text-slate-600">Vælg et koncept i træet. Start nede ved rødderne, og klatr op ad grenene.</p>
+        </div>
+      </div>
+
+      {forslag && <Forslag k={forslag} f={fremdrift(data, forslag.id)} />}
+
+      {/* Felterne som chips (som emnerne øverst hos Brilliant). */}
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {FELTER.map((f) => (
+          <button key={f.id} onClick={() => vaelgFelt(f.id)} aria-pressed={felt === f.id}
+            className={'flex shrink-0 items-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-semibold transition '
+              + (felt === f.id ? 'shadow-lg' : 'border-slate-200 bg-white hover:-translate-y-0.5 hover:border-slate-300')}
+            style={felt === f.id ? { borderColor: feltFarve(f.id), background: `color-mix(in srgb, ${feltFarve(f.id)} 16%, var(--color-white))` } : undefined}>
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg text-sm font-black text-on-f" style={{ background: feltFarve(f.id) }}>{f.tegn}</span>
+            {f.navn}
+          </button>
+        ))}
+      </div>
+
+      {smal ? <Sti data={data} valgt={valgt} setValgt={setValgt} /> : <Laerred data={data} felt={felt} valgt={valgt} setValgt={setValgt} />}
+    </div>
+  );
+}
+
+function Forslag({ k, f }: { k: Koncept; f: Fremdrift }) {
+  return (
+    <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" style={{ ['--f' as string]: feltFarve(k.felt) }}>
+      <div className="svaev h-16 w-16 shrink-0">{KONCEPT_IKON[k.ikon]}</div>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: feltFarve(k.felt) }}>{f.loest ? 'Fortsæt hvor du slap' : 'Et godt sted at starte'}</div>
+        <div className="text-lg font-bold">{k.navn}</div>
+        <Bar f={f} farve={feltFarve(k.felt)} className="mt-1.5 max-w-xs" />
+      </div>
+      <button onClick={() => { klik(); aaben(k); }} className="shrink-0 rounded-xl px-5 py-2.5 font-bold text-on-f shadow-md transition hover:brightness-110 active:translate-y-0.5"
+        style={{ background: feltFarve(k.felt), boxShadow: `0 4px 0 color-mix(in srgb, ${feltFarve(k.felt)} 55%, #000)` }}>
+        {f.loest ? 'Fortsæt' : 'Start'}
+      </button>
+    </div>
+  );
+}
+
+export function Bar({ f, farve, className = '' }: { f: Fremdrift; farve: string; className?: string }) {
+  const pct = f.total ? (100 * f.loest) / f.total : 0;
+  const pctV = f.total ? (100 * f.venter) / f.total : 0;
+  return (
+    <div className={'flex h-2 overflow-hidden rounded-full bg-slate-200 ' + className}>
+      <div className="fyld h-full rounded-full" style={{ width: `${pct}%`, background: farve }} />
+      <div className="fyld h-full" style={{ width: `${pctV}%`, background: `color-mix(in srgb, ${farve} 40%, transparent)` }} />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Bred skærm: hele træet på ét lærred
+function Laerred({ data, felt, valgt, setValgt }: { data: KData; felt: Felt | null; valgt: string | null; setValgt: (id: string | null) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [s, setS] = useState(1);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const ro = new ResizeObserver(() => setS(Math.min(1, el.clientWidth / W)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const { pos, hubs } = useMemo(layout, []);
+  const dim = (f: Felt) => (felt && felt !== f ? 0.22 : 1);
+  const fr = useMemo(() => Object.fromEntries(KONCEPTER.map((c) => [c.id, fremdrift(data, c.id)])), [data]);
+  const klaret = (id: string) => fr[id].total > 0 && fr[id].loest === fr[id].total;
+
+  // Grenene: stamme, fire grene, kæderne op ad hver gren og rødderne under Regneteknik.
+  const grene: { d: string; f: Felt; w: number; delay: number; lys: boolean }[] = [];
+  const stammeTop = { x: 600, y: HUB_Y + 120 };
+  grene.push({ d: `M600,${REGNE_Y - 30} L600,${stammeTop.y}`, f: 'regneteknik', w: 26, delay: 0, lys: true });
+  for (const f of Object.keys(KOL) as (keyof typeof KOL)[]) {
+    grene.push({ d: kurve(stammeTop, { x: KOL[f], y: HUB_Y + 30 }), f, w: 16, delay: 0.35, lys: true });
+    const cs = KONCEPTER.filter((c) => c.felt === f);
+    cs.forEach((c, i) => {
+      const fra = i === 0 ? { x: KOL[f], y: HUB_Y - 30 } : pos[cs[i - 1].id];
+      grene.push({ d: kurve(fra, pos[c.id]), f, w: 7, delay: 0.75 + i * 0.1, lys: i === 0 || klaret(cs[i - 1].id) });
+    });
+  }
+  KONCEPTER.filter((c) => c.felt === 'regneteknik').forEach((c, i) => {
+    grene.push({ d: kurve({ x: 600, y: REGNE_Y + 30 }, pos[c.id]), f: 'regneteknik', w: 7, delay: 0.2 + i * 0.08, lys: true });
+  });
+
+  const v = valgt ? KONCEPTER.find((c) => c.id === valgt)! : null;
+  return (
+    <div ref={box} className="relative w-full" style={{ height: H * s, overflowX: 'clip', overflowY: 'visible' }} onClick={() => setValgt(null)}>
+      <div className="absolute left-0 top-0 origin-top-left" style={{ width: W, height: H, transform: `scale(${s})` }}>
+        <svg className="absolute inset-0" width={W} height={H} aria-hidden="true">
+          <defs>
+            <radialGradient id="jord" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="var(--f-regneteknik)" stopOpacity=".18" />
+              <stop offset="100%" stopColor="var(--f-regneteknik)" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <ellipse cx={600} cy={REGNE_Y + 160} rx={470} ry={150} fill="url(#jord)" />
+          {grene.map((g, i) => (
+            <path key={i} d={g.d} pathLength={1} className="gren" fill="none" strokeLinecap="round"
+              stroke={feltFarve(g.f)} strokeWidth={g.w}
+              style={{ animationDelay: `${g.delay}s`, opacity: dim(g.f) * (g.lys ? 0.85 : 0.3), transition: 'opacity .3s' }} />
+          ))}
+        </svg>
+
+        {FELTER.map((f, i) => (
+          <Hub key={f.id} id={f.id} navn={f.navn} tegn={f.tegn} pos={hubs[f.id]} opacity={dim(f.id)} delay={f.id === 'regneteknik' ? 0.05 : 0.55 + i * 0.05} />
+        ))}
+
+        {KONCEPTER.map((c) => {
+          const p = pos[c.id];
+          const delay = c.felt === 'regneteknik' ? 0.3 + KONCEPTER.indexOf(c) * 0.06 : 0.85 + (KONCEPTER.filter((x) => x.felt === c.felt).indexOf(c)) * 0.1;
+          return (
+            <div key={c.id} className="absolute" style={{ left: p.x - 60, top: p.y - 30, width: 120, opacity: dim(c.felt), transition: 'opacity .3s' }}>
+              <Knude k={c} f={fr[c.id]} valgt={valgt === c.id} delay={delay}
+                onClick={(e) => { e.stopPropagation(); klik(); setValgt(valgt === c.id ? null : c.id); }} />
+            </div>
+          );
+        })}
+
+        {v && (
+          <div className="absolute z-20" style={{ left: Math.max(10, Math.min(W - 290, pos[v.id].x - 140)), top: pos[v.id].y > H - 320 ? pos[v.id].y - 300 : pos[v.id].y + 78, width: 280 }}
+            onClick={(e) => e.stopPropagation()}>
+            <KortPop k={v} f={fr[v.id]} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Hub({ id, navn, tegn, pos, opacity, delay }: { id: Felt; navn: string; tegn: string; pos: Pos; opacity: number; delay: number }) {
+  return (
+    <div id={`felt-${id}`} className="pop-ind absolute flex items-center gap-3 rounded-2xl border-2 bg-white px-4 py-2.5 shadow-lg"
+      style={{ left: pos.x - 100, top: pos.y - 30, width: 200, borderColor: feltFarve(id), opacity, animationDelay: `${delay}s`,
+        boxShadow: `0 6px 0 color-mix(in srgb, ${feltFarve(id)} 45%, #000)`, transition: 'opacity .3s' }}>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg font-black text-on-f" style={{ background: feltFarve(id) }}>{tegn}</span>
+      <span className="text-lg font-bold">{navn}</span>
+    </div>
+  );
+}
+
+// Et koncept: ikonet svæver over en piedestal i feltets farve, med en ring for fremdriften og navnet under.
+function Knude({ k, f, valgt, delay, onClick }: { k: Koncept; f: Fremdrift; valgt: boolean; delay: number; onClick: (e: React.MouseEvent) => void }) {
+  const tom = f.total === 0;
+  const klaret = !tom && f.loest === f.total;
+  return (
+    <button onClick={onClick} aria-expanded={valgt} title={k.navn}
+      className={'knude pop-ind group flex w-full flex-col items-center outline-none ' + (valgt ? 'valgt ' : '') + (tom ? 'graa-k' : '')}
+      style={{ ['--f' as string]: feltFarve(k.felt), animationDelay: `${delay}s` }}>
+      <div className={'piedestal ' + (tom ? 'graa' : '')}>
+        <div className="side" /><div className="top" />
+        <Ring f={f} />
+        <div className={'ikon-holder ' + (tom ? 'opacity-60 grayscale-[.6]' : '')}>{KONCEPT_IKON[k.ikon]}</div>
+        {klaret && <span className="absolute -right-1 -top-9 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-black text-[#16161e] shadow">★</span>}
+      </div>
+      <span className={'relative z-10 mt-1 rounded-md bg-night/80 px-1.5 py-0.5 text-center text-[13px] font-semibold leading-tight ' + (tom ? 'text-slate-500' : 'text-fg')}>{k.navn}</span>
+    </button>
+  );
+}
+
+// Fremdriftsringen rundt om piedestalens top (en ellipse; strøget fylder den løste andel).
+function Ring({ f }: { f: Fremdrift }) {
+  if (!f.total) return null;
+  const pct = f.loest / f.total;
+  return (
+    <svg className="pointer-events-none absolute -inset-x-[5px] -top-[5px]" width={94} height={54} viewBox="0 0 94 54">
+      <ellipse cx={47} cy={27} rx={44} ry={24} fill="none" stroke="var(--color-slate-300)" strokeWidth={3} opacity={0.6} />
+      <ellipse cx={47} cy={27} rx={44} ry={24} fill="none" stroke="var(--color-amber-400)" strokeWidth={3.5} pathLength={1}
+        strokeDasharray={`${pct} 1`} strokeLinecap="round" transform="rotate(-90 47 27)" style={{ transition: 'stroke-dasharray .7s' }} />
+    </svg>
+  );
+}
+
+function KortPop({ k, f }: { k: Koncept; f: Fremdrift }) {
+  const farve = feltFarve(k.felt);
+  const tekst = f.total === 0 ? (k.video ? 'Se video' : 'Kig ind') : f.loest === 0 ? 'Start' : f.loest === f.total ? 'Gentag' : 'Fortsæt';
+  return (
+    <div className="pop rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-2xl" style={{ ['--f' as string]: farve }}>
+      <div className="text-lg font-bold">{k.navn}</div>
+      <MathHtml html={k.kort} inline className="mt-1 block text-sm text-slate-600" />
+      {f.total > 0 ? <Bar f={f} farve={farve} className="mx-auto mt-3 w-40" /> : <p className="mt-2 text-xs font-semibold text-slate-500">Opgaverne kommer snart</p>}
+      <button onClick={() => { klik(); aaben(k); }}
+        className="mt-4 w-full rounded-xl px-4 py-2.5 font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
+        style={{ background: farve, boxShadow: `0 4px 0 color-mix(in srgb, ${farve} 55%, #000)` }}>
+        {tekst}
+      </button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Smal skærm: én snoet sti pr. felt
+function Sti({ data, valgt, setValgt }: { data: KData; valgt: string | null; setValgt: (id: string | null) => void }) {
+  const ryk = [0, 56, 84, 56, 0, -56, -84, -56];
+  return (
+    <div className="space-y-6">
+      {FELTER.map((f) => (
+        <section key={f.id} id={`felt-${f.id}`} className="scroll-mt-20">
+          <div className="sticky top-[60px] z-10 rounded-2xl border-2 bg-white px-4 py-3 text-center shadow-md" style={{ borderColor: feltFarve(f.id) }}>
+            <div className="text-[11px] font-bold uppercase tracking-widest" style={{ color: feltFarve(f.id) }}>{f.tegn}</div>
+            <div className="font-bold">{f.navn}</div>
+          </div>
+          <div className="mt-4 flex flex-col items-center gap-4">
+            {KONCEPTER.filter((c) => c.felt === f.id).map((c, i) => {
+              const fr = fremdrift(data, c.id);
+              return (
+                <div key={c.id} className="flex w-full flex-col items-center">
+                  <div style={{ transform: `translateX(${ryk[i % ryk.length]}px)`, width: 120 }}>
+                    <Knude k={c} f={fr} valgt={valgt === c.id} delay={i * 0.06} onClick={() => { klik(); setValgt(valgt === c.id ? null : c.id); }} />
+                  </div>
+                  {valgt === c.id && <div className="mt-3 w-full max-w-xs"><KortPop k={c} f={fr} /></div>}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}

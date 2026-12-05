@@ -2,8 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Scoreboard, ScoreRow } from './api';
 import { Card, Spinner } from './App';
+import { cssColor, useTheme } from './theme';
 
-const MEDAL = ['#e0af68', '#a9b1d6', '#ff9e64'];
+const MEDAL = ['var(--color-gold)', 'var(--color-silver)', 'var(--color-bronze)'];
+
+// Grafens farver i det aktuelle tema (SVG-attributter kan ikke bruge var()).
+function useChartColors() {
+  const theme = useTheme();
+  void theme;
+  return {
+    grid: cssColor('--color-slate-200'), tick: cssColor('--color-slate-500'), axis: cssColor('--color-slate-300'),
+    medal: ['--color-gold', '--color-silver', '--color-bronze'].map(cssColor),
+  };
+}
+
 const day = new Intl.DateTimeFormat('da-DK', { day: 'numeric', month: 'short', timeZone: 'Europe/Copenhagen' });
 const dayTime = new Intl.DateTimeFormat('da-DK', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' });
 const clock = new Intl.DateTimeFormat('da-DK', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Copenhagen' });
@@ -15,6 +27,7 @@ export default function ScoreboardView({ load, start, end: endAt, subtitle, titl
   refreshKey?: unknown; hiddenText?: string;
 }) {
   const [data, setData] = useState<Scoreboard | null>(null);
+  const c = useChartColors();
   const [error, setError] = useState<string | null>(null);
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -73,15 +86,15 @@ export default function ScoreboardView({ load, start, end: endAt, subtitle, titl
             <div className="h-80 w-full">
               <ResponsiveContainer>
                 <LineChart data={merged(chartRows(data.rows), from, end)} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                  <CartesianGrid stroke="#3b4261" strokeDasharray="3 3" />
+                  <CartesianGrid stroke={c.grid} strokeDasharray="3 3" />
                   <XAxis dataKey="t" type="number" scale="time" domain={[from, end]}
-                    ticks={short ? undefined : dayTicks(from, end)} tickFormatter={(t) => (short ? clock : day).format(t)} tick={{ fontSize: 12, fill: '#737aa2' }} stroke="#414868" />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#737aa2' }} stroke="#414868" width={44} />
-                  <Tooltip contentStyle={{ background: '#1f2335', border: '1px solid #3b4261', borderRadius: 8, color: '#c0caf5' }} labelFormatter={(t) => dayTime.format(t as number)} formatter={(v, n) => [`${v} point`, n]} />
+                    ticks={short ? undefined : dayTicks(from, end)} tickFormatter={(t) => (short ? clock : day).format(t)} tick={{ fontSize: 12, fill: c.tick }} stroke={c.axis} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: c.tick }} stroke={c.axis} width={44} />
+                  <Tooltip contentStyle={{ background: 'var(--color-slate-50)', border: '1px solid var(--color-slate-200)', borderRadius: 8, color: 'var(--color-fg)' }} labelFormatter={(t) => dayTime.format(t as number)} formatter={(v, n) => [`${v} point`, n]} />
                   <Legend />
                   {chartRows(data.rows).map((r, i) => (
                     <Line key={r.name} name={r.name} dataKey={`k${i}`} type="stepAfter"
-                      stroke={MEDAL[r.pos - 1]} strokeWidth={2.5} dot={false} isAnimationActive={false} />
+                      stroke={c.medal[r.pos - 1]} strokeWidth={2.5} dot={false} isAnimationActive={false} />
                   ))}
                 </LineChart>
               </ResponsiveContainer>
