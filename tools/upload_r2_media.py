@@ -4,7 +4,7 @@
 Kør fra traeningsgym, EFTER at supabase/schema.sql er kørt (den opretter bucket og læseregler):
 
     export SUPABASE_URL=https://aythcybqrmffpzetfomu.supabase.co
-    export SUPABASE_SERVICE_ROLE_KEY=...        # Project Settings → API → service_role (aldrig i git eller i browseren)
+    export SUPABASE_SERVICE_ROLE_KEY=...        # Project Settings → API Keys: secret key (sb_secret_…) eller legacy service_role (eyJ…) (aldrig i git eller i browseren)
     python3 tools/upload_r2_media.py            # viser hvad der ville blive uploadet
     python3 tools/upload_r2_media.py --yes      # uploader (overskriver eksisterende filer)
     python3 tools/upload_r2_media.py --yes 2023-24_runde2-1   # kun én opgave
@@ -54,7 +54,7 @@ def main():
     for p in files:
         name = p.relative_to(MEDIA).as_posix()
         req = urllib.request.Request(f'{url}/storage/v1/object/{BUCKET}/{name}', data=p.read_bytes(), method='POST', headers={
-            'Authorization': f'Bearer {key}', 'apikey': key, 'Content-Type': 'video/mp4', 'x-upsert': 'true',
+            **({} if key.startswith('sb_') else {'Authorization': f'Bearer {key}'}), 'apikey': key, 'Content-Type': 'video/mp4', 'x-upsert': 'true',
             'Cache-Control': 'max-age=3600'})
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
