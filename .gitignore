@@ -23,3 +23,4 @@ tools/r2_manim/__pycache__/
 # Koncept-opgaverne (træet): facit og løsninger
 content/koncepter/
 supabase/seed_koncepter.sql
+supabase/*.local.sql
