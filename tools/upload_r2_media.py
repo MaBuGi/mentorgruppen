@@ -49,7 +49,10 @@ def main():
 
     url = os.environ.get('SUPABASE_URL', '').rstrip('/')
     key = os.environ.get('SUPABASE_SERVICE_ROLE_KEY', '')
-    key = key.strip().strip('"\'').strip()
+    if not key and sys.stdin.isatty():
+        import getpass
+        key = getpass.getpass('Indsæt service_role-nøglen (vises ikke): ')
+    key = ''.join(key.split()).strip('"\'')  # fjern mellemrum/linjeskift fra kopieringen
     art = ('secret key (sb_secret_…)' if key.startswith('sb_secret_') else
            'FORKERT: publishable key – brug en secret key' if key.startswith('sb_publishable_') else
            'legacy JWT (eyJ…)' if key.startswith('eyJ') and key.count('.') == 2 else
