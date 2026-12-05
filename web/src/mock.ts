@@ -29,6 +29,7 @@ const DEMO = ['Asger', 'Freja', 'Malthe', 'Ida', 'Viktor', 'Clara', 'Oskar', 'Al
 
 export async function mockApi(): Promise<Api> {
   const db = new PGlite('idb://traeningsgym-mock');
+  (globalThis as { __mockDb?: unknown }).__mockDb = db; // kun til fejlsøgning i mock-tilstanden
   const fresh = !(await db.query(`select 1 from pg_tables where tablename = 'attempts'`)).rows.length;
   if (fresh) {
     await db.exec(shim);

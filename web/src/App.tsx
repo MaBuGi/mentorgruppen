@@ -12,21 +12,22 @@ import { ThemeToggle } from './theme';
 import Trae from './koncepter/Trae';
 import Fokus, { parseFokus, vagt } from './koncepter/Fokus';
 import { useKData } from './koncepter/state';
-import { IkonAdmin, IkonStrategi, IkonTrae } from './koncepter/icons';
+import { IkonAdmin, IkonMig, IkonStrategi, IkonTrae } from './koncepter/icons';
+import MinSide from './MinSide';
 import Indstillinger, { Menu } from './Indstillinger';
 
 // Forsiden er træet med koncepterne (#trae); et koncept åbnes i fokus-tilstand (#koncept/<id>…, uden menuen).
 // Konkurrence-fanen er lukket (holdkonkurrencen var 15/11); resultatet kan stadig ses under Admin → Konkurrence.
 // Opgaver-fanen (1. runde, ugeopgaverne) er lukket nu, hvor 1. runde er overstået; administratorerne kan stadig se
 // ugeopgaverne og elevernes fremskridt under Admin → Ugeopgaver. Gamle links til #opgaver åbner Runde 2.
-type Tab = 'trae' | 'koncept' | 'strategier' | 'ansog' | 'indstillinger' | 'admin';
+type Tab = 'trae' | 'koncept' | 'strategier' | 'min' | 'ansog' | 'indstillinger' | 'admin';
 // #admin/r2/123 (link i notifikationsmailen) åbner Admin → Runde 2 med løsning 123.
 const tabFromHash = (): Tab => {
   const h = location.hash.replace('#', '').split('/')[0];
   // #ansog er den offentlige ansøgning til Runde 2-træningen; den virker også uden login.
   // Runde 2-fanen og Min træningsplan er skjult for eleverne (trænerne ser planerne under Admin → Træningsplaner);
   // gamle links (#runde2, #opgaver, #plan) åbner træet.
-  return h === 'admin' || h === 'strategier' || h === 'ansog' || h === 'indstillinger' || h === 'koncept' ? h : 'trae';
+  return h === 'admin' || h === 'strategier' || h === 'min' || h === 'ansog' || h === 'indstillinger' || h === 'koncept' ? h : 'trae';
 };
 
 // Løsninger uden feedback i de emner, man retter (assistenter med valgte emner ser kun deres egne i tallet).
@@ -157,8 +158,9 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
   return (
     <Shell
       nav={[
-        { id: 'trae', label: 'Træet', icon: <IkonTrae />, badge: unseenK },
+        { id: 'trae', label: 'Træet', icon: <IkonTrae /> },
         { id: 'strategier', label: 'Strategier', icon: <IkonStrategi /> },
+        { id: 'min', label: 'Min side', icon: <IkonMig />, badge: unseenK },
         ...(admin ? [{ id: 'admin', label: 'Admin', icon: <IkonAdmin />, badge: pending }] : []),
       ]}
       active={shown}
@@ -174,6 +176,7 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
     >
       {shown === 'trae' && <Trae data={kd} />}
       {shown === 'strategier' && <Strategier />}
+      {shown === 'min' && <MinSide api={api} data={kd} name={name} />}
       {shown === 'ansog' && <Ansog api={api} loggedIn email={email} />}
       {shown === 'indstillinger' && <Indstillinger />}
       {shown === 'admin' && staff && <Admin api={api} weeks={weeks} staff={staff} onPending={setPending} />}
