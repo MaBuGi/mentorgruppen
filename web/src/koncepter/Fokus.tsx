@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api, R2Problem, R2Submission } from '../api';
 import MathHtml from '../MathHtml';
 import { Spinner } from '../App';
 import { R2Video, StatusBadge, SubmissionView, UploadForm, statusOf } from '../Runde2';
-import { NIVEAU, feltFarve, feltNavn, koncept, type Koncept, type Trin } from './data';
+import { NIVEAU, feltFarve, feltNavn, koncept, type Koncept, type Laer, type Trin } from './data';
 import { IkonHint, IkonKamera, IkonKryds, IkonLaas, IkonLaasOp, IkonLydFra, IkonLydTil, IkonPlay, KONCEPT_IKON } from './icons';
 import { fremdrift, type KData } from './state';
 import { fanfare, forkert, klik, rigtig, saetLyd, sendt, useLyd } from './lyd';
@@ -14,12 +14,13 @@ import { Bar } from './Trae';
 // #koncept/<id>          start: ikon, titel, "Se video" og "Gå direkte til opgaver"
 // #koncept/<id>/video    videoen
 // #koncept/<id>/opg/<n>  opgave n (1, 2, …)
+// #koncept/<id>/laer/<n> den del af oplægget, der står efter opgave n
 
-export type FokusSti = { id: string; stage: 'start' | 'video' | 'opg'; n: number };
+export type FokusSti = { id: string; stage: 'start' | 'video' | 'opg' | 'laer'; n: number };
 export function parseFokus(hash: string): FokusSti | null {
-  const m = /^#?koncept\/([a-z0-9-]+)(?:\/(video|opg)(?:\/(\d+))?)?$/.exec(hash);
+  const m = /^#?koncept\/([a-z0-9-]+)(?:\/(video|opg|laer)(?:\/(\d+))?)?$/.exec(hash);
   if (!m || !koncept(m[1])) return null;
-  return { id: m[1], stage: (m[2] as 'video' | 'opg') ?? 'start', n: Math.max(1, Number(m[3] ?? 1)) };
+  return { id: m[1], stage: (m[2] as FokusSti['stage']) ?? 'start', n: Math.max(1, Number(m[3] ?? 1)) };
 }
 
 // App spørger vagten, før hashen skifter væk fra en uløst opgave. true = blokeret (vagten viser "Er du sikker?").
@@ -36,6 +37,12 @@ export default function Fokus({ api, data, sti }: { api: Api; data: KData; sti: 
   const [fest, setFest] = useState<'lille' | 'stor' | null>(null);
 
   const gaa = useCallback((to: string) => { location.hash = to; }, []);
+  const laer = sti.stage === 'laer' ? k.laer?.find((l) => l.efter === sti.n) : undefined;
+  // Fra opgave n videre til n+1: står der en del af oplægget imellem, kommer den først.
+  const tilOpg = (n: number) => {
+    const fra = sti.stage === 'opg' ? sti.n : 0;
+    gaa(n === fra + 1 && k.laer?.some((l) => l.efter === fra) ? `koncept/${k.id}/laer/${fra}` : `koncept/${k.id}/opg/${n}`);
+  };
   // Vagten: forlader man en uløst opgave (til noget uden for dette koncept), spørges der først.
   const blokér = useCallback((to: string) => {
     const t = to.replace(/^#/, '');
@@ -71,7 +78,8 @@ export default function Fokus({ api, data, sti }: { api: Api; data: KData; sti: 
           <button onClick={luk} title="Tilbage til træet (Esc)" aria-label="Luk" className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-fg">
             <IkonKryds className="h-6 w-6" />
           </button>
-          <Segmenter probs={probs} data={data} aktiv={p?.id} farve={farve} onPick={(n) => gaa(`koncept/${k.id}/opg/${n}`)} />
+          <Segmenter probs={probs} data={data} aktiv={p?.id} farve={farve} laer={k.laer} aktivLaer={laer?.efter}
+            onPick={(n) => gaa(`koncept/${k.id}/opg/${n}`)} onLaer={(n) => gaa(`koncept/${k.id}/laer/${n}`)} />
           <LydKnap />
         </div>
       </header>
@@ -84,7 +92,11 @@ export default function Fokus({ api, data, sti }: { api: Api; data: KData; sti: 
         {sti.stage === 'opg' && data.loaded && !p && <Tom k={k} />}
         {p && <Opgave key={p.id} api={api} data={data} p={p} n={probs.indexOf(p) + 1} antal={probs.length}
           subs={data.subs.filter((s) => s.problem_id === p.id)}
-          onNav={(n) => gaa(`koncept/${k.id}/opg/${n}`)} />}
+          onNav={tilOpg} />}
+        {sti.stage === 'laer' && (laer
+          ? <LaerTrin key={laer.efter} api={api} k={k} l={laer} farve={farve} sidst={laer.efter >= probs.length}
+              onVidere={() => gaa(laer.efter >= probs.length ? 'trae' : `koncept/${k.id}/opg/${laer.efter + 1}`)} />
+          : <Tom k={k} />)}
       </main>
 
       {fest && <Konfetti stor={fest === 'stor'} farve={farve} />}
@@ -97,7 +109,10 @@ export default function Fokus({ api, data, sti }: { api: Api; data: KData; sti: 
 
 // Fremdriftsbjælken: ét segment pr. opgave. Løst = feltets farve; venter på feedback = halvt; ellers grå med en lille
 // streg i sværhedsgradens farve. Den aktive opgave er markeret.
-function Segmenter({ probs, data, aktiv, farve, onPick }: { probs: R2Problem[]; data: KData; aktiv?: string; farve: string; onPick: (n: number) => void }) {
+function Segmenter({ probs, data, aktiv, farve, onPick, laer, aktivLaer, onLaer }: {
+  probs: R2Problem[]; data: KData; aktiv?: string; farve: string; onPick: (n: number) => void;
+  laer?: Laer[]; aktivLaer?: number; onLaer: (n: number) => void;
+}) {
   if (!probs.length) return <div className="flex-1" />;
   return (
     <div className="flex flex-1 items-center gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={probs.length}
@@ -106,13 +121,23 @@ function Segmenter({ probs, data, aktiv, farve, onPick }: { probs: R2Problem[]; 
         const st = data.status[p.id];
         const niv = NIVEAU[p.niveau ?? '1-2'];
         const fyld = st?.solved ? 100 : st?.pending ? 50 : 0;
+        const l = laer?.find((x) => x.efter === i + 1);
         return (
-          <button key={p.id} onClick={() => onPick(i + 1)} title={`Opgave ${i + 1} · ${niv.navn}${st?.solved ? ' · løst' : ''}`}
+          <Fragment key={p.id}>
+          <button onClick={() => onPick(i + 1)} title={`Opgave ${i + 1} · ${niv.navn}${st?.solved ? ' · løst' : ''}`}
             className={'relative h-3 flex-1 overflow-hidden rounded-full bg-slate-200 transition hover:brightness-125 ' + (aktiv === p.id ? 'ring-2 ring-offset-2 ring-offset-night' : '')}
             style={{ ['--tw-ring-color' as string]: farve }}>
             <span className="fyld absolute inset-y-0 left-0 rounded-full" style={{ width: `${fyld}%`, background: farve }} />
             <span className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: niv.farve, opacity: st?.solved ? 0 : 0.9 }} />
           </button>
+          {l && (
+            <button onClick={() => onLaer(l.efter)} title={l.titel} aria-label={`Oplæg: ${l.titel}`}
+              className={'grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 transition hover:scale-125 ' + (aktivLaer === l.efter ? 'scale-125' : '')}
+              style={{ borderColor: farve, background: aktivLaer === l.efter ? farve : 'transparent' }}>
+              <span className="text-[7px] leading-none" style={{ color: aktivLaer === l.efter ? 'var(--color-night)' : farve }}>▶</span>
+            </button>
+          )}
+          </Fragment>
         );
       })}
     </div>
@@ -390,6 +415,34 @@ function Gennemgang({ hent, klip, farve, styr, onFaerdig }: {
         )}
       </div>
       <p className="mt-1 text-center text-xs text-slate-500">Styr selv: {styr ? 'Enter, ' : ''}Næste, ← → eller prikkerne. Klik på billedet for at se trinnet igen.</p>
+    </div>
+  );
+}
+
+// En del af oplægget mellem to opgaver: trinvis gennemgang; Enter = næste klip, og efter sidste klip videre.
+function LaerTrin({ api, k, l, farve, sidst, onVidere }: { api: Api; k: Koncept; l: Laer; farve: string; sidst: boolean; onVidere: () => void }) {
+  const styr = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const tast = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || e.defaultPrevented) return;
+      if ((e.target as HTMLElement).closest('input, textarea, button, a, [role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      styr.current?.();
+    };
+    addEventListener('keydown', tast);
+    return () => removeEventListener('keydown', tast);
+  }, []);
+  return (
+    <div className="pop-ind">
+      <div className="text-xs font-bold uppercase tracking-widest" style={{ color: farve }}>Oplæg</div>
+      <h1 className="mb-4 text-2xl font-bold">{l.titel}</h1>
+      <Gennemgang klip={l.klip} farve={farve} styr={styr} onFaerdig={onVidere}
+        hent={(n) => api.kVideo(`koncept/${k.id}/${l.fil}_${String(n + 1).padStart(2, '0')}.mp4`)} />
+      <div className="mt-4 flex justify-end">
+        <button onClick={onVidere} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50">
+          {sidst ? 'Tilbage til træet' : 'Spring over: videre til næste opgave'} →
+        </button>
+      </div>
     </div>
   );
 }

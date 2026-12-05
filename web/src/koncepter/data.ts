@@ -11,7 +11,9 @@ export type Trin = { fil: string; titel: string } | { opgave: string }
   | { klip: number; titel: string }; // en trinvis gennemgang: koncept/<id>/klip_01.mp4 …, styres med Enter/pilene
 // YouTube-id, en Runde 2-opgaves video, eller et forløb af videoer og opgaver (koncept-videoer i 'r2_media').
 export type Video = { yt: string; start?: number } | { r2: string } | { forloeb: Trin[] };
-export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video };
+// En del af et oplæg, vist mellem to opgaver (efter opgave `efter`): klippene koncept/<id>/<fil>_01.mp4 … i trin.
+export type Laer = { efter: number; titel: string; fil: string; klip: number };
+export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video; laer?: Laer[] };
 
 export const FELTER: { id: Felt; navn: string; tegn: string }[] = [
   { id: 'regneteknik', navn: 'Regneteknik', tegn: '√' },
@@ -60,7 +62,13 @@ export const KONCEPTER: Koncept[] = [
   k('geometri', 'punkts-potens', 'Punkts potens', 'Sekanter og tangenter fra samme punkt.', 'punktspotens'),
   k('geometri', 'inversion', 'Inversion', 'Spejl i en cirkel: linjer bliver til cirkler.', 'inversion'),
 
-  k('kombinatorik', 'taeldet', 'Tæl det!', 'Gange- og additionsprincippet, rækkefølge eller ej.', 'taeldet'),
+  { ...k('kombinatorik', 'taeldet', 'Tæl det!', 'Gange- og additionsprincippet, rækkefølge eller ej.', 'taeldet'), laer: [
+    // Hver del af kombinatorik-oplægget kommer efter den første opgave, den handler om, og før den næste.
+    { efter: 1, titel: 'Multiplikationsprincippet', fil: 'gange', klip: 10 }, // opg. 1–7, 10
+    { efter: 8, titel: 'Spejlinger og det modsatte', fil: 'modsat', klip: 21 }, // opg. 8 (spejling), 9, 12 (det modsatte)
+    { efter: 13, titel: 'Rækkefølge og udvalg', fil: 'vaelg', klip: 14 }, // opg. 13–16, 18–20
+    { efter: 17, titel: 'Ruter i et gitter', fil: 'ruter', klip: 9 }, // opg. 17 (ens ting i rækkefølge = en rute)
+  ] },
   k('kombinatorik', 'pascal', 'Pascals trekant', 'Binomialkoefficienter og tæl på to måder.', 'pascal', { forloeb: [
     { fil: 'del1.mp4', titel: 'Del 1' },
     { opgave: 'Brug 10 min på at finde de mønstre du kan.' },
