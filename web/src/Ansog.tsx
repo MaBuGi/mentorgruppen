@@ -15,7 +15,7 @@ const DEFAULT_INTRO = `Vil du gerne gøre det godt i 2. runde af Georg Mohr? Så
 
 Formatet er anderledes end det netop afholdte forløb i november. Du er i en gruppe på 3-5 elever, sat sammen efter mål og niveau, og vi mødes tre gange online i 1.5 time i juleferien. Mellem møderne får du opgaver på hjemmesiden og videoer der gennemgår Teorien. Desuden afholder vi en fælles online træningsdag Lørdag 9. januar kl. 9–16, hvor du får et opgavesæt svarende til Runde 2.
 
-Forløbet foregår på Mentorgruppens Discord-server og hjemmeside og undervises af Mathias Gilje. Det koster 700 kr at deltage. Efter fristen får du en mail med betalingsinformation og link til Discord.
+Forløbet foregår på Mentorgruppens Discord-server og hjemmeside og undervises af Mathias Gilje. Det koster 500 kr at deltage. Efter fristen får du en mail med betalingsinformation og link til Discord.
 Aspirantgruppen og 8.–9. klasse har hver deres separate forløb.
 
 NB: Er du gået videre til 2. runde, deltager du i selve konkurrencen via din egen skole. Vi afholder ikke konkurrencen.`;
