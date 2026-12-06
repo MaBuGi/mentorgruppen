@@ -13,6 +13,7 @@ import Fokus, { parseFokus, vagt } from './koncepter/Fokus';
 import { useKData } from './koncepter/state';
 import { IkonAdmin, IkonMig, IkonTrae } from './koncepter/icons';
 import MinSide from './MinSide';
+import Tider from './Tider';
 import Indstillinger, { Menu } from './Indstillinger';
 
 // Forsiden er træet med koncepterne (#trae); et koncept åbnes i fokus-tilstand (#koncept/<id>…, uden menuen).
@@ -119,11 +120,14 @@ export default function App() {
   if (!api || user === undefined || (user && name === undefined)) return <Shell><Spinner /></Shell>;
   // Kun ansøgning (config.ts): alle ser kun ansøgningen; login kun via #login, og kun administratorer, assistenter og
   // Alpha-testere ser resten (Alpha uden admin-delen).
-  if (ONLY_APPLY && !user && location.hash !== '#login') return <Shell><Ansog api={api} loggedIn={false} /></Shell>;
+  // Undtagelse: optagelsesmailen linker til #min/tider (Mine tider i juleferien), så den adresse viser login.
+  const tiderLink = location.hash.startsWith('#min');
+  if (ONLY_APPLY && !user && location.hash !== '#login' && !tiderLink) return <Shell><Ansog api={api} loggedIn={false} /></Shell>;
   if (ONLY_APPLY && user && !admin && !alpha) {
+    // Optagne elever (har ansøgt) ser Mine tider; alle andre ansøgningen.
     return (
       <Shell right={<button className="rounded-md px-2 py-1 text-sm hover:bg-slate-100" onClick={() => api.signOut()}>Log ud</button>}>
-        <Ansog api={api} loggedIn={false} email={user.email} />
+        <KunTider api={api} name={name ?? null} email={user.email} onName={setName} />
       </Shell>
     );
   }
@@ -174,12 +178,22 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
       mock={api.mock}
     >
       {shown === 'trae' && <Trae data={kd} />}
-      {shown === 'min' && <MinSide api={api} data={kd} name={name} />}
+      {shown === 'min' && (hash.startsWith('#min/tider') ? <Tider api={api} name={name} /> : <MinSide api={api} data={kd} name={name} />)}
       {shown === 'ansog' && <Ansog api={api} loggedIn email={email} />}
       {shown === 'indstillinger' && <Indstillinger />}
       {shown === 'admin' && staff && <Admin api={api} weeks={weeks} staff={staff} onPending={setPending} />}
     </Shell>
   );
+}
+
+// Mens kun ansøgningen er åben (ONLY_APPLY): elever, der har ansøgt, ser Mine tider; andre ansøgningen.
+function KunTider({ api, name, email, onName }: { api: Api; name: string | null; email: string; onName: (n: string) => void }) {
+  const [maa, setMaa] = useState<boolean | null>(null);
+  useEffect(() => { api.mineTider().then((m) => setMaa(m.maa)).catch(() => setMaa(false)); }, [api]);
+  if (maa === null) return <Spinner />;
+  if (!maa) return <Ansog api={api} loggedIn={false} email={email} />;
+  if (!name) return <NameSetup api={api} email={email} onDone={onName} />;
+  return <Tider api={api} name={name} alene />;
 }
 
 type NavItem = { id: string; label: string; icon: React.ReactNode; badge?: number };

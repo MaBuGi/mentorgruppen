@@ -1863,3 +1863,117 @@ $$;
 
 revoke all on function public.is_alpha(), public.admin_alpha(), public.admin_set_alpha(text, boolean) from public, anon;
 grant execute on function public.is_alpha(), public.admin_alpha(), public.admin_set_alpha(text, boolean) to authenticated;
+
+-- ================================================================== Tider i juleferien (Min side → Mine tider)
+-- Grupperne mødes online tre gange i juleferien (21/12 2026 – 2/1 2027, som i teaseren). Eleven markerer på Min side,
+-- hvornår hun/han IKKE kan: hele dage eller tidsrum (kl. 8–22, kvarterer). Alt, der ikke er markeret, regnes som ledigt.
+-- Ét objekt pr. elev:  dage = {"2026-12-24": {"hele": true}, "2026-12-27": {"tider": [{"fra": 600, "til": 780, "note": "…"}]}}
+-- (fra/til i minutter efter midnat). Trænerne ser alle svar under Admin → Tider og finder fælles ledige tider.
+create table if not exists public.tider (
+  user_id     uuid primary key references auth.users(id) on delete cascade,
+  dage        jsonb not null default '{}'::jsonb,
+  bemaerkning text check (char_length(bemaerkning) <= 1000),
+  updated_at  timestamptz not null default now()
+);
+alter table public.tider enable row level security;
+revoke all on public.tider from anon, authenticated;
+-- Ingen policies: alt går gennem funktionerne nedenfor.
+
+-- Må den indloggede markere tider? Ansøgere (alle er optaget), trænere og Alpha-testere.
+create or replace function public.maa_markere_tider() returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and (public.har_ansoegt(auth.jwt() ->> 'email') or public.is_admin() or public.is_alpha());
+$$;
+
+create or replace function public.mine_tider() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Log ind først.';
+  end if;
+  return (select json_build_object('dage', coalesce(t.dage, '{}'::jsonb), 'bemaerkning', t.bemaerkning,
+                                   'updated_at', t.updated_at, 'maa', public.maa_markere_tider())
+          from (select 1) x left join public.tider t on t.user_id = auth.uid());
+end;
+$$;
+
+create or replace function public.gem_tider(p_dage jsonb, p_bemaerkning text) returns timestamptz
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  k text;
+  v jsonb;
+  t jsonb;
+  ren jsonb := '{}'::jsonb;
+  liste jsonb;
+  fra int;
+  til int;
+  n int;
+  nu timestamptz := now();
+begin
+  if not public.maa_markere_tider() then
+    raise exception 'Kun for elever, der er optaget på Runde 2-træningen.';
+  end if;
+  if p_dage is null or jsonb_typeof(p_dage) <> 'object' then
+    raise exception 'Ugyldige tider.';
+  end if;
+  for k, v in select * from jsonb_each(p_dage) loop
+    if k !~ '^\d{4}-\d{2}-\d{2}$' or k::date < date '2026-12-21' or k::date > date '2027-01-02' then
+      raise exception 'Datoen % er ikke i juleferien.', k;
+    end if;
+    if jsonb_typeof(v) <> 'object' then
+      raise exception 'Ugyldige tider den %.', k;
+    end if;
+    if coalesce((v ->> 'hele')::boolean, false) then
+      ren := ren || jsonb_build_object(k, jsonb_build_object('hele', true));
+      continue;
+    end if;
+    liste := '[]'::jsonb;
+    n := 0;
+    for t in select * from jsonb_array_elements(coalesce(v -> 'tider', '[]'::jsonb)) loop
+      n := n + 1;
+      if n > 12 then
+        raise exception 'For mange tidsrum den %.', k;
+      end if;
+      fra := (t ->> 'fra')::int;
+      til := (t ->> 'til')::int;
+      if fra is null or til is null or fra < 0 or til > 1440 or fra >= til or fra % 15 <> 0 or til % 15 <> 0 then
+        raise exception 'Ugyldigt tidsrum den %.', k;
+      end if;
+      liste := liste || jsonb_build_array(jsonb_build_object('fra', fra, 'til', til,
+                 'note', nullif(left(btrim(coalesce(t ->> 'note', '')), 80), '')));
+    end loop;
+    if jsonb_array_length(liste) > 0 then
+      ren := ren || jsonb_build_object(k, jsonb_build_object('tider', liste));
+    end if;
+  end loop;
+  p_bemaerkning := nullif(btrim(coalesce(p_bemaerkning, '')), '');
+  if char_length(p_bemaerkning) > 1000 then
+    raise exception 'Bemærkningen er for lang (højst 1000 tegn).';
+  end if;
+  insert into public.tider (user_id, dage, bemaerkning, updated_at) values (auth.uid(), ren, p_bemaerkning, nu)
+    on conflict (user_id) do update set dage = excluded.dage, bemaerkning = excluded.bemaerkning, updated_at = nu;
+  return nu;
+end;
+$$;
+
+-- Admin → Tider: alle ansøgere (navn og mål fra ansøgningen) med deres tider; updated_at = null: har ikke svaret.
+create or replace function public.admin_tider() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('id', a.id, 'name', a.name, 'email', a.email, 'grade', a.grade, 'goal', a.goal,
+                                      'dage', coalesce(t.dage, '{}'::jsonb), 'bemaerkning', t.bemaerkning,
+                                      'updated_at', t.updated_at) order by a.goal desc nulls last, lower(a.name))
+    from public.applications a
+    left join auth.users u on lower(u.email) = lower(a.email)
+    left join public.tider t on t.user_id = u.id), '[]'::json);
+end;
+$$;
+
+revoke all on function public.maa_markere_tider(), public.mine_tider(), public.gem_tider(jsonb, text), public.admin_tider()
+  from public, anon;
+grant execute on function public.maa_markere_tider(), public.mine_tider(), public.gem_tider(jsonb, text), public.admin_tider()
+  to authenticated;

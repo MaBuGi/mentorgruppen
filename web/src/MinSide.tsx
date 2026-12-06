@@ -32,6 +32,14 @@ export default function MinSide({ api, data, name }: { api: Api; data: KData; na
         <h1 className="text-2xl font-bold">Min side</h1>
         <p className="mt-1 text-slate-600">Hej {name.split(' ')[0]}. Her er de løsninger, du har sendt ind, og trænernes feedback.</p>
       </div>
+      <a href="#min/tider" className="flex items-center gap-4 rounded-2xl border border-tc bg-white p-4 shadow-sm hover:bg-slate-50">
+        <span className="text-3xl" aria-hidden>📅</span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">Mine tider i juleferien</span>
+          <span className="block text-sm text-slate-500">Marker, hvornår du ikke kan, så vi kan finde gode træningstider for din gruppe.</span>
+        </span>
+        <span className="font-semibold">→</span>
+      </a>
       {!data.loaded ? (
         <div className="py-12 text-center text-slate-500">Henter …</div>
       ) : !raekker.length ? (

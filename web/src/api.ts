@@ -99,6 +99,13 @@ export type Application = Omit<ApplyForm, 'goal'> & {
   id: number; created_at: string; mail_requested_at: string | null; mail_sent_at: string | null; mail_error: string | null;
 };
 export type AdminApply = { settings: ApplySettings; applications: Application[] };
+// Tider i juleferien (Min side → Mine tider). fra/til er minutter efter midnat; alt, der ikke er markeret, er ledigt.
+export type Tidsrum = { fra: number; til: number; note?: string | null };
+export type DagTider = { hele?: boolean; tider?: Tidsrum[] };
+export type Dage = Record<string, DagTider>; // nøgle: 'YYYY-MM-DD'
+export type MineTider = { dage: Dage; bemaerkning: string | null; updated_at: string | null; maa: boolean };
+export type AdminTider = { id: number; name: string; email: string; grade: string; goal: string | null; dage: Dage;
+  bemaerkning: string | null; updated_at: string | null }[];
 
 export interface Api {
   mock: boolean;
@@ -164,6 +171,9 @@ export interface Api {
   adminApplySettings(s: ApplySettings): Promise<void>;
   adminSendAcceptance(ids: number[] | null): Promise<number>; // null: alle, der mangler mailen
   adminApplicationDelete(id: number): Promise<void>;
+  mineTider(): Promise<MineTider>;
+  gemTider(dage: Dage, bemaerkning: string): Promise<string>; // returnerer updated_at
+  adminTider(): Promise<AdminTider>;
 }
 
 // Beder Apps Script om at sende mailkøen nu (ellers sker det ved næste tidsudløser, inden for et minut).
@@ -426,6 +436,21 @@ export function supabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('admin_koncepter');
       fail(error);
       return data as AdminKoncepter;
+    },
+    async mineTider() {
+      const { data, error } = await sb.rpc('mine_tider');
+      fail(error);
+      return data as MineTider;
+    },
+    async gemTider(dage, bemaerkning) {
+      const { data, error } = await sb.rpc('gem_tider', { p_dage: dage, p_bemaerkning: bemaerkning });
+      fail(error);
+      return data as string;
+    },
+    async adminTider() {
+      const { data, error } = await sb.rpc('admin_tider');
+      fail(error);
+      return (data as AdminTider) ?? [];
     },
     async mitMaal() {
       const { data, error } = await sb.rpc('mit_maal');

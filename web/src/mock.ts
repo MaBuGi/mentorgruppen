@@ -68,6 +68,7 @@ export async function mockApi(): Promise<Api> {
     if (!(await db.query(`select 1 from applications limit 1`)).rows.length) await demoApplications(db);
     await db.exec(`update applications set goal = (array['Løse opgave 1-2', 'Løse opgave 3', 'Løse opgave 4-5'])[1 + id % 3] where goal is null and email like '%@example.dk'`);
     await demoAssistant(db);
+    if (!(await db.query(`select 1 from tider limit 1`)).rows.length) await demoTider(db);
     localStorage.setItem(R2_KEY, r2Hash);
   }
 
@@ -239,6 +240,9 @@ export async function mockApi(): Promise<Api> {
       return r;
     },
     adminApply: () => one(`select admin_applications() as r`),
+    mineTider: () => one(`select mine_tider() as r`),
+    gemTider: (dage, b) => one(`select gem_tider($1::jsonb, $2) as r`, [JSON.stringify(dage), b]),
+    adminTider: () => one(`select admin_tider() as r`),
     async adminApplySettings(st) {
       await q(`select admin_apply_settings($1, $2, $3, $4)`, [st.open, st.deadline, st.intro, st.auto_accept]);
     },
@@ -348,6 +352,25 @@ async function demoApplications(db: PGlite) {
     await db.query(`insert into applications (name, email, school, grade, parent_email, goal, created_at, mail_requested_at, mail_sent_at)
                     values ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
       [name, `${first}@example.dk`, school, grade, `forælder.${first}@example.dk`, goal, t, sent ? t : null]);
+  }
+}
+
+// Fire af demo-ansøgerne har markeret tider i juleferien (Viktor har ikke svaret endnu).
+async function demoTider(db: PGlite) {
+  const h = (t: number) => t * 60;
+  const svar: Record<string, object> = {
+    asger: { '2026-12-24': { hele: true }, '2026-12-25': { hele: true }, '2026-12-22': { tider: [{ fra: h(9), til: h(15), note: 'Arbejde' }] },
+      '2026-12-29': { tider: [{ fra: h(17), til: h(22) }] }, '2026-12-31': { hele: true } },
+    freja: { '2026-12-24': { hele: true }, '2026-12-26': { hele: true }, '2026-12-27': { hele: true }, '2026-12-28': { hele: true },
+      '2026-12-22': { tider: [{ fra: h(8), til: h(12) }] }, '2026-12-30': { tider: [{ fra: h(13), til: h(18), note: 'Håndbold' }] } },
+    malthe: { '2026-12-24': { hele: true }, '2026-12-23': { tider: [{ fra: h(14), til: h(22), note: 'Lillejuleaften hos mormor' }] },
+      '2026-12-30': { tider: [{ fra: h(8), til: h(11) }] }, '2027-01-01': { hele: true } },
+    ida: { '2026-12-21': { tider: [{ fra: h(8), til: h(16) }] }, '2026-12-24': { hele: true }, '2026-12-25': { hele: true },
+      '2026-12-31': { tider: [{ fra: h(15), til: h(22) }] }, '2027-01-01': { hele: true } },
+  };
+  for (const [navn, dage] of Object.entries(svar)) {
+    await db.query(`insert into tider (user_id, dage, updated_at) select id, $2::jsonb, now() - interval '3 hours'
+                    from auth.users where email = $1 on conflict do nothing`, [`${navn}@example.dk`, JSON.stringify(dage)]);
   }
 }
 
