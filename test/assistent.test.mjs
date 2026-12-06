@@ -168,11 +168,16 @@ for (const t of ['r2_latex_queue', 'latex_worker']) { // RLS uden politikker: in
   assert.deepEqual(rows, []);
 }
 await assert.rejects(() => anon(`select latex_worker_check('hemmelig')`), /permission denied/);
+assert.equal(await anonOne(`select latex_worker_pending('hemmelig') as r`), 1);
 const jobs = await anonOne(`select latex_worker_jobs('hemmelig') as r`);
+assert.deepEqual(await anonOne(`select latex_worker_jobs('hemmelig') as r`), []); // taget: en anden worker får det ikke
+assert.equal(await anonOne(`select latex_worker_pending('hemmelig') as r`), 0);
 assert.deepEqual(jobs.map((j) => [j.id, j.urls]), [[s5, ['https://x/1']]]);
 assert.ok(jobs[0].problem.length > 0);
 let q5 = (await one('admin', `select admin_r2() as r`)).submissions.find((s) => s.id === s5).latex_queue;
-assert.ok(q5.worker_seen && !q5.error);
+assert.ok(q5.worker_seen && q5.claimed_at && !q5.error);
+await db.query(`update r2_latex_queue set claimed_at = now() - interval '11 minutes'`); // workeren døde undervejs
+assert.equal((await anonOne(`select latex_worker_jobs('hemmelig') as r`)).length, 1); // så tages jobbet igen
 await anon(`select latex_worker_fail('hemmelig', $1, 'Billedlinkene er udløbet.')`, [s5]);
 assert.deepEqual(await anonOne(`select latex_worker_jobs('hemmelig') as r`), []); // fejlede job tages ikke igen
 q5 = (await one('admin', `select admin_r2() as r`)).submissions.find((s) => s.id === s5).latex_queue;

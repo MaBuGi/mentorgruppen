@@ -7,7 +7,9 @@ import { fmtDateTime } from './format';
 // Knappen "LaTeX": løsningen sættes i kø, og LaTeX-workeren (tools/latex_worker.mjs: Claude Code på en træners PC,
 // på abonnementet, så det koster intet ekstra) læser billederne og skriver løsningen som LaTeX. Resultatet gemmes i
 // databasen; derefter kan det rettes i hånden, kopieres eller hentes som .tex. Panelet spørger hvert 4. sekund, mens den er i kø.
-const WORKER_IDLE_MS = 2 * 60_000; // workeren spørger hvert 15. sekund; længere tavshed = PC'en er slukket
+// PC'ens worker spørger hvert 15. sekund; er PC'en slukket, gør GitHub Actions det hvert 5. minut (ofte lidt forsinket).
+const PC_IDLE_MS = 2 * 60_000;
+const WORKER_DEAD_MS = 30 * 60_000;
 
 const PREAMBLE = `\\documentclass[11pt]{article}
 \\usepackage[utf8]{inputenc}
@@ -58,7 +60,7 @@ export default function LatexPanel({ api, sub, source, onChange }: {
       setBusy(false);
     }
   }
-  const workerAway = waiting && (!queue.worker_seen || Date.now() - Date.parse(queue.worker_seen) > WORKER_IDLE_MS);
+  const idle = waiting && queue.worker_seen ? Date.now() - Date.parse(queue.worker_seen) : Infinity;
   async function saveDraft() {
     if (draft === null) return;
     setBusy(true);
@@ -128,9 +130,11 @@ export default function LatexPanel({ api, sub, source, onChange }: {
       )}
       {waiting && (
         <p className="mt-2 text-xs text-slate-500">
-          {workerAway
-            ? <>I kø. LaTeX-workeren kører ikke lige nu{queue.worker_seen ? ` (sidst aktiv ${fmtDateTime(queue.worker_seen)})` : ''}; LaTeX'en laves, så snart den kører igen.</>
-            : <>Claude læser {pages === 1 ? 'siden' : `de ${pages} sider`} … det tager normalt under et minut{latex ? '; den nye udgave erstatter den gamle' : ''}.</>}
+          {queue.claimed_at || idle < PC_IDLE_MS
+            ? <>Claude læser {pages === 1 ? 'siden' : `de ${pages} sider`} … det tager normalt under et minut{latex ? '; den nye udgave erstatter den gamle' : ''}.</>
+            : idle < WORKER_DEAD_MS
+              ? <>I kø. Trænerens PC er slukket, så GitHub laver LaTeX'en inden for ca. 5–15 minutter. Du kan godt gå videre imens.</>
+              : <>I kø, men ingen LaTeX-worker har været aktiv{queue.worker_seen ? ` siden ${fmtDateTime(queue.worker_seen)}` : ''}. Tjek GitHub Actions (LaTeX-worker).</>}
         </p>
       )}
       {queue?.error && (

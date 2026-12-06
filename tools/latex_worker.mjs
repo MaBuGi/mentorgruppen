@@ -10,17 +10,19 @@
 //   SUPABASE_KEY=sb_publishable_…        (den offentlige nøgle, samme som på siden)
 //   WORKER_TOKEN=…                        (hemmelig; kun dens sha256 ligger i databasen, tabellen latex_worker)
 //   LATEX_MODEL=opus                      (valgfri)
-// Kør én gang og stop: node tools/latex_worker.mjs --once
+// Uden filen læses de samme navne fra miljøet (GitHub Actions: .github/workflows/latex.yml, når PC'en er slukket).
+// Kør én gang og stop: node tools/latex_worker.mjs --once.  Antal ventende (tager intet): --pending
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const CONFIG = join(homedir(), '.config/mentorgruppen/latex-worker.env');
-const env = Object.fromEntries(
+const env = existsSync(CONFIG) ? Object.fromEntries(
   (await readFile(CONFIG, 'utf8')).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
     .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
-);
+) : process.env;
 const { SUPABASE_URL, SUPABASE_KEY, WORKER_TOKEN } = env;
 if (!SUPABASE_URL || !SUPABASE_KEY || !WORKER_TOKEN) throw new Error(`Mangler SUPABASE_URL/SUPABASE_KEY/WORKER_TOKEN i ${CONFIG}`);
 const MODEL = env.LATEX_MODEL || 'opus';
@@ -105,6 +107,10 @@ async function handle(job) {
   }
 }
 
+if (process.argv.includes('--pending')) {
+  console.log(await rpc('latex_worker_pending', {}));
+  process.exit(0);
+}
 const once = process.argv.includes('--once');
 log(`LaTeX-worker startet (model ${MODEL})`);
 for (;;) {

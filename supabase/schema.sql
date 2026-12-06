@@ -664,6 +664,8 @@ create table if not exists public.r2_latex_queue (
   error         text
 );
 alter table public.r2_latex_queue enable row level security; -- kun gennem funktionerne nedenfor
+-- claimed_at: en worker er i gang (PC'en eller GitHub Actions); et job tages ikke af en anden de næste 10 minutter.
+alter table public.r2_latex_queue add column if not exists claimed_at timestamptz;
 -- Workerens nøgle (kun sha256-hash gemmes) og hvornår den sidst spurgte efter arbejde.
 create table if not exists public.latex_worker (
   token_hash text primary key,
@@ -813,7 +815,7 @@ begin
                                         'created_at', s.created_at, 'verdict', s.verdict, 'feedback', s.feedback,
                                         'reviewed_by', s.reviewed_by, 'reviewed_at', s.reviewed_at, 'seen_at', s.seen_at,
                                         'latex', s.latex, 'latex_meta', s.latex_meta,
-                                        'latex_queue', (select json_build_object('requested_at', q.requested_at, 'error', q.error,
+                                        'latex_queue', (select json_build_object('requested_at', q.requested_at, 'error', q.error, 'claimed_at', q.claimed_at,
                                                                  'worker_seen', (select max(w.last_seen) from public.latex_worker w))
                                                         from public.r2_latex_queue q where q.submission_id = s.id),
                                         'hint_at', (select h.at from public.r2_hints h
@@ -1163,7 +1165,7 @@ begin
   end if;
   insert into public.r2_latex_queue (submission_id, urls, requested_by) values (p_id, p_urls, auth.uid())
     on conflict (submission_id) do update
-      set urls = excluded.urls, requested_at = now(), requested_by = excluded.requested_by, error = null;
+      set urls = excluded.urls, requested_at = now(), requested_by = excluded.requested_by, error = null, claimed_at = null;
   return json_build_object('requested_at', now(), 'error', null,
                            'worker_seen', (select max(last_seen) from public.latex_worker));
 end;
@@ -1186,15 +1188,32 @@ revoke all on function public.latex_worker_check(text) from public, anon, authen
 
 create or replace function public.latex_worker_jobs(p_token text) returns json
 language plpgsql volatile security definer set search_path = public as $$
+declare
+  r json;
 begin
   perform public.latex_worker_check(p_token);
-  return coalesce((
-    select json_agg(json_build_object('id', q.submission_id, 'urls', q.urls, 'problem', p.text, 'source', p.source)
-                    order by q.requested_at)
-    from public.r2_latex_queue q
-    join public.r2_submissions s on s.id = q.submission_id
-    join public.r2_problems p on p.id = s.problem_id
-    where q.error is null), '[]'::json);
+  with claimed as (
+    update public.r2_latex_queue set claimed_at = now()
+      where error is null and (claimed_at is null or claimed_at < now() - interval '10 minutes')
+      returning submission_id, urls, requested_at
+  )
+  select coalesce(json_agg(json_build_object('id', c.submission_id, 'urls', c.urls, 'problem', p.text, 'source', p.source)
+                           order by c.requested_at), '[]'::json)
+    into r
+    from claimed c
+    join public.r2_submissions s on s.id = c.submission_id
+    join public.r2_problems p on p.id = s.problem_id;
+  return r;
+end;
+$$;
+
+-- Antal ventende job uden at tage dem (GitHub Actions installerer kun Claude Code, når der er noget at lave).
+create or replace function public.latex_worker_pending(p_token text) returns integer
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform public.latex_worker_check(p_token);
+  return (select count(*) from public.r2_latex_queue
+          where error is null and (claimed_at is null or claimed_at < now() - interval '10 minutes'));
 end;
 $$;
 
@@ -1220,10 +1239,10 @@ begin
     where submission_id = p_id;
 end;
 $$;
-revoke all on function public.latex_worker_jobs(text), public.latex_worker_save(text, bigint, text, jsonb),
-  public.latex_worker_fail(text, bigint, text) from public;
-grant execute on function public.latex_worker_jobs(text), public.latex_worker_save(text, bigint, text, jsonb),
-  public.latex_worker_fail(text, bigint, text) to anon, authenticated;
+revoke all on function public.latex_worker_jobs(text), public.latex_worker_pending(text),
+  public.latex_worker_save(text, bigint, text, jsonb), public.latex_worker_fail(text, bigint, text) from public;
+grant execute on function public.latex_worker_jobs(text), public.latex_worker_pending(text),
+  public.latex_worker_save(text, bigint, text, jsonb), public.latex_worker_fail(text, bigint, text) to anon, authenticated;
 
 -- ================================================================== Runde 2: hint og videoer
 -- Hint: eleven kan se opgavens idé (r2_keys.idea) gennem r2_hint(), men kun for åbne opgaver. Første gang logges i

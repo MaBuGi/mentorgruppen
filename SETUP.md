@@ -217,6 +217,11 @@ ekstra forbrug) og gemmer i `r2_submissions.latex`. Resultatet genbruges; det ka
    `insert into latex_worker (token_hash) values ('<sha256 af $t i hex>');` (`printf %s "$t" | sha256sum`).
 2. Systemd-brugertjeneste `~/.config/systemd/user/mentorgruppen-latex.service` (ExecStart=node …/tools/latex_worker.mjs,
    Restart=always), `systemctl --user enable --now mentorgruppen-latex`. Log: `journalctl --user -u mentorgruppen-latex -f`.
+3. Når PC'en er slukket: `.github/workflows/latex.yml` kører samme worker på GitHub Actions hvert 5. minut (kun når der
+   er noget i køen installeres Claude Code). Repo-hemmeligheder: `CLAUDE_CODE_OAUTH_TOKEN` (fra `claude setup-token`, bruger
+   abonnementet, gyldig et år) og `LATEX_WORKER_TOKEN` (egen worker-nøgle; hashen indsættes i `latex_worker` som i trin 1).
+   Et job tages kun af én worker ad gangen (`r2_latex_queue.claimed_at`, frigives efter 10 min.). NB: GitHub slår planlagte
+   workflows fra i offentlige repoer efter 60 dage uden commits; slå det til igen under Actions → LaTeX-worker.
 
 ```
 supabase/functions/notify/index.ts   mails om nye løsninger (kaldes kun af databasen, med x-notify-secret)

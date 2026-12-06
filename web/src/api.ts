@@ -76,7 +76,7 @@ export type AdminR2 = { problems: AdminR2Problem[]; submissions: AdminR2Submissi
 export type StorageUse = { files: number; bytes: number };
 export type AiUsage = { conversions: number; input_tokens: number; output_tokens: number; cost_usd: number };
 // LaTeX laves af LaTeX-workeren (tools/latex_worker.mjs: Claude Code på en træners PC). worker_seen: hvornår den sidst spurgte.
-export type LatexQueue = { requested_at: string; error: string | null; worker_seen: string | null };
+export type LatexQueue = { requested_at: string; error: string | null; claimed_at?: string | null; worker_seen: string | null };
 
 // Holdet: 'admin' kan alt; 'assistent' har admin-adgang (ser alt, retter), men styrer ikke holdet.
 // topics: de emner, man retter (null = alle). notify: mail ved hver ny Runde 2-løsning i ens emner.
