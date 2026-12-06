@@ -278,7 +278,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     const { m } = findVed(px, py);
     if (touch.current) setHover(m);
     ned.current = { maal: m, x: px, y: py, t: Date.now(), touch: touch.current };
-    if (tilst.k === 'fri' && (m?.k === 'punkt' || m?.k === 'spoegelse')) svg.current?.setPointerCapture(e.pointerId);
+    if (tilst.k === 'fri' && (m?.k === 'punkt' || m?.k === 'spoegelse')) try { svg.current?.setPointerCapture(e.pointerId); } catch { /* pointeren findes ikke længere */ }
     // Langt tryk (touch) på et eget objekt: slet det.
     const egenId = m?.k === 'punkt' ? m.id : m?.k === 'kurve' ? m.op : m?.k === 'vinkel' ? m.id : undefined;
     if (redigerbar && touch.current && egenId && fig.byId.get(egenId)?.egen) {

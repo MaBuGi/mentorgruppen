@@ -261,7 +261,9 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
   --geo-lilla: #9854f1; --geo-orange: #b15c00; --geo-graa: #8990b3;
   --geo-egen: var(--f-geometri); --geo-hover: #007197;
 }
-.geo-svg { display: block; touch-action: manipulation; outline: none; -webkit-tap-highlight-color: transparent; }
+.geo-svg { display: block; touch-action: manipulation; outline: none; -webkit-tap-highlight-color: transparent; overflow: visible; }
+/* Store cirkler må gå lidt ud i kortets kant i stedet for at blive skåret af ved figurens rand. */
+.geo { overflow: clip; overflow-clip-margin: 20px; }
 .geo-streg { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .geo-streg.stiplet { stroke-dasharray: 6 6; stroke-width: 1.6; opacity: .85; }
 .geo-polyfyld { fill: color-mix(in srgb, var(--c) 10%, transparent); stroke: none; }
