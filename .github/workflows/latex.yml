@@ -31,6 +31,10 @@ jobs:
       - if: fromJSON(steps.q.outputs.pending || '0') > 0
         run: npm install -g @anthropic-ai/claude-code
       - if: fromJSON(steps.q.outputs.pending || '0') > 0
-        run: node tools/latex_worker.mjs --once
+        # Tjek af Claude-tokenet uden at vise det: længde og om det har den rigtige form (sk-ant-oat…, én linje).
+        run: |
+          t="$CLAUDE_CODE_OAUTH_TOKEN"
+          echo "Claude-token: ${#t} tegn; form ok: $([[ "$t" =~ ^sk-ant-oat[0-9]+-[A-Za-z0-9_-]+$ ]] && echo ja || echo NEJ)"
+          node tools/latex_worker.mjs --once
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
