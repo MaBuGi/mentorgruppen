@@ -160,6 +160,8 @@ Kildekoden til videoerne (`tools/r2_manim/<slug>.py`) indeholder løsningerne og
 tools/r2_manim/build.py [slug] [--scene Opgave|Loesning] [--draft] [--sheet]
                            renderer til media/runde2/<slug>/ (720p30, H.264, +faststart, < 8 MB); --sheet laver kontaktark
 tools/upload_r2_media.py   uploader media/runde2/*/*.mp4 til bucket r2_media (service-nøgle fra miljøet; uden --yes kun oversigt)
+tools/publish_koncept_media.py  lægger media/runde2/koncept/** på GitHub Pages (repo MaBuGi/mentorgruppen-media, OFFENTLIGT):
+                           koncept-videoerne hentes derfra, så de ikke bruger Supabase Free's 5 GB trafik/md.
 test/runde2_media.test.mjs hint, hint-log og læsereglerne for videoerne:  cd test && node runde2_media.test.mjs
 ```
 I testtilstand (`npm run dev:mock`) serverer Vite `media/runde2` som `./r2-media/`, og mocken lægger filerne ind i

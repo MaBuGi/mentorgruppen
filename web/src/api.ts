@@ -66,6 +66,8 @@ export type AdminR2Submission = R2Submission & {
   hint_at: string | null; // eleven har brugt hint til opgaven (første gang)
 };
 export type R2VideoKind = 'opgave' | 'loesning' | `loesning_${string}`; // loesning_01 …: klip i en gennemgang
+// Koncept-videoerne på GitHub Pages (repo MaBuGi/mentorgruppen-media); samme domæne som siden.
+const MEDIA_URL = 'https://mabugi.github.io/mentorgruppen-media';
 // Opgave-id -> mappe i bucket 'r2_media': 'r2/2023-24/runde2-1' -> '2023-24_runde2-1'.
 export const r2Slug = (problemId: string) => problemId.replace(/^r2\//, '').replace('/', '_');
 export type AdminR2Problem = Omit<R2Problem, 'opens_at' | 'numeric'> & { answer: string | null; idea: string | null; tal: string | null };
@@ -403,6 +405,14 @@ export function supabaseApi(url: string, key: string): Api {
       return data.signedUrl;
     },
     async kVideo(path) {
+      // Koncept-videoerne (åbne for alle indloggede) ligger på GitHub Pages, ikke i Supabase: Supabase Free har kun
+      // 5 GB udgående trafik om måneden. Læg dem dér med tools/publish_koncept_media.py. Løsningsvideoerne bliver
+      // i Supabase (låst). En manglende video giver null ("kommer snart"), ligesom før.
+      if (path.startsWith('koncept/')) {
+        const url = `${MEDIA_URL}/${path}`;
+        const ok = await fetch(url, { method: 'HEAD' }).then((r) => r.ok, () => false);
+        return ok ? url : null;
+      }
       const hit = videos.get(path);
       if (hit && hit.until > Date.now()) return hit.url;
       const { data, error } = await sb.storage.from('r2_media').createSignedUrl(path, 3600);
