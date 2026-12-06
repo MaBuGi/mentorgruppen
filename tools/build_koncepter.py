@@ -7,13 +7,14 @@ Kør fra GM/platform/mentorgruppen:  python3 tools/build_koncepter.py
 
 Format for content/koncepter/<koncept>.txt (filnavnet = koncept-id'et i web/src/koncepter/data.ts):
     # kommentar
-    navn: Brøker                 (vises for trænerne under Admin → Runde 2)
+    navn: Brøker                 (vises for mentorerne under Admin → Runde 2)
     emne: algebra                (algebra | kombinatorik | talteori | geometri; styrer hvilke assistenter der retter)
 
     @ tal: 3/4 | opg 3           (en opgave, der kan besvares med et tal; facit som heltal, decimal eller brøk)
                                  (| opg 1-2, | opg 3 eller | opg 4-5: sværhedsgrad som i GM 2. runde; standard opg 1-2)
     Opgavetekst, HTML med \\( \\) og \\[ \\]. Flere linjer er tilladt; en tom linje = nyt afsnit.
     Figur: fliser.svg            (valgfri, første linje: content/koncepter/fig/<fil>, lægges ind som data-URI)
+    Figur: trekant.py            (eller en interaktiv geometrifigur skrevet med tools/geo/mgeo.py, manim-agtigt)
     Hint: kort hint (valgfrit)
     Løsning: løsningen (valgfri), vises når den er låst op
 
@@ -27,13 +28,14 @@ tools/upload_r2_media.py). Antallet af klip tælles her og gemmes i r2_problems.
 Opgave nr. n i filen får id'et r2/k-<koncept>/<n>. Seed-filen kan køres igen; opgaver, der er fjernet fra filen,
 slettes kun, hvis ingen har indsendt eller svaret på dem.
 """
-import base64, re, sys
+import base64, re, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 SRC = HERE / 'content' / 'koncepter'
 OUT = HERE / 'supabase' / 'seed_koncepter.sql'
 FIG = SRC / 'fig'
+MGEO = HERE / 'tools' / 'geo' / 'mgeo.py'
 MEDIA = HERE / 'media' / 'runde2'
 OPENS = '2026-12-01 00:00'
 TOPICS = {'algebra', 'kombinatorik', 'talteori', 'geometri'}
@@ -87,8 +89,13 @@ def parse(path):
         m = re.match(r'Figur:\s*(\S+)\s*\n', body)
         if m:
             f = FIG / m.group(1)
-            assert f.suffix == '.svg' and f.exists(), f'{path.name}: figuren {f} findes ikke (kun .svg)'
-            fig = 'data:image/svg+xml;base64,' + base64.b64encode(f.read_bytes()).decode()
+            assert f.suffix in ('.svg', '.py') and f.exists(), f'{path.name}: figuren {f} findes ikke (.svg eller .py)'
+            if f.suffix == '.py':  # interaktiv geometrifigur (tools/geo/mgeo.py)
+                r = subprocess.run([sys.executable, '-I', str(MGEO), str(f)], capture_output=True, text=True)
+                assert r.returncode == 0, f'{path.name}: figuren {f.name} fejler:\n{r.stderr}'
+                fig = 'geo:' + r.stdout.strip()
+            else:
+                fig = 'data:image/svg+xml;base64,' + base64.b64encode(f.read_bytes()).decode()
             body = body[m.end():]
         parts = re.split(r'^(Hint|Løsning):', body, flags=re.M)
         text, fields = parts[0], dict(zip(parts[1::2], parts[2::2]))

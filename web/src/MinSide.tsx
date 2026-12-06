@@ -30,7 +30,7 @@ export default function MinSide({ api, data, name }: { api: Api; data: KData; na
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
         <h1 className="text-2xl font-bold">Min side</h1>
-        <p className="mt-1 text-slate-600">Hej {name.split(' ')[0]}. Her er de løsninger, du har sendt ind, og trænernes feedback.</p>
+        <p className="mt-1 text-slate-600">Hej {name.split(' ')[0]}. Her er de løsninger, du har sendt ind, og mentorernes feedback.</p>
       </div>
       <a href="#min/tider" className="flex items-center gap-4 rounded-2xl border border-tc bg-white p-4 shadow-sm hover:bg-slate-50">
         <span className="text-3xl" aria-hidden>📅</span>
@@ -45,13 +45,13 @@ export default function MinSide({ api, data, name }: { api: Api; data: KData; na
       ) : !raekker.length ? (
         <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center">
           <p className="text-slate-600">Du har ikke sendt nogen løsninger ind endnu.</p>
-          <p className="mt-1 text-sm text-slate-500">Tryk på <b>Indsend løsning</b> under en opgave for at få feedback fra en træner.</p>
+          <p className="mt-1 text-sm text-slate-500">Tryk på <b>Indsend løsning</b> under en opgave for at få feedback fra en mentor.</p>
           <a href="#trae" className="mt-4 inline-block rounded-xl bg-tc px-5 py-2.5 font-bold text-white">Til træet →</a>
         </div>
       ) : (
         <>
           <Gruppe titel="Ny feedback" tekst="Du har fået feedback, som du ikke har set endnu." rk={ny} api={api} fremhaev />
-          <Gruppe titel="Venter på feedback" tekst="En træner kigger på din løsning. Du får besked her, når der er feedback." rk={venter} api={api} />
+          <Gruppe titel="Venter på feedback" tekst="En mentor kigger på din løsning. Du får besked her, når der er feedback." rk={venter} api={api} />
           <Gruppe titel="Har fået feedback" rk={feedback} api={api} />
         </>
       )}
@@ -102,7 +102,7 @@ function Kort({ r, api }: { r: Raekke; api: Api }) {
           </button>
           {aaben && (
             <div className="mt-2 rounded-lg border border-tc/40 bg-slate-50 p-3">
-              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-tc">Feedback fra {s.reviewed_by ?? 'træneren'}</div>
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-tc">Feedback fra {s.reviewed_by ?? 'mentoren'}</div>
               {s.feedback ? <UserText text={s.feedback} className="text-sm leading-relaxed" /> : <p className="text-sm text-slate-500">(ingen kommentar)</p>}
               <div className="mt-3"><Thumbs api={api} paths={s.images} /></div>
             </div>

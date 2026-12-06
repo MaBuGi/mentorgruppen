@@ -5,7 +5,7 @@ import { KONCEPT_IKON } from './icons';
 
 // En elevs træningsplan: navn og mål (fra ansøgningen: opg. 1–2, 3 eller 4–5) og hvor mange koncept-opgaver eleven
 // har løst, pr. sværhedsgrad og pr. felt. Niveauerne op til og med målet er planen; dem over er ekstra.
-// Vises lige nu kun for trænerne (Admin → Træningsplaner); elevernes egen fane er skjult.
+// Vises lige nu kun for mentorerne (Admin → Træningsplaner); elevernes egen fane er skjult.
 export const NIV: Niveau[] = ['1-2', '3', '4-5'];
 const MAAL_TEKST: Record<Niveau, string> = {
   '1-2': 'Løse opgave 1–2 i 2. runde',

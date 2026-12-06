@@ -144,7 +144,7 @@ Pladsforbrug i SQL: `select count(*), pg_size_pretty(sum((metadata->>'size')::bi
 Hver af de 20 opgaver har (når videoerne er rendret):
 - **Animation** af opsætningen (15–40 s, ingen løsning). Den afspilles lydløst én gang, første gang mindst halvdelen af den er
   synlig, og bliver stående på sidste billede. »↻ Se igen« og afspillerens knapper afspiller den igen.
-- **Hint**-knap: viser opgavens *Idé* (`r2_keys.idea`) via `r2_hint()`. Første gang logges i `r2_hints`, og træneren ser
+- **Hint**-knap: viser opgavens *Idé* (`r2_keys.idea`) via `r2_hint()`. Første gang logges i `r2_hints`, og mentoren ser
   »brugte hint« i Admin → Runde 2 (i listen og ved løsningen).
 - **Vis løsning**: en løsningsvideo (1–3 min). Knappen vises først, når eleven har en løsning med feedback (`reviewed_at`
   sat), og databasen udleverer først da et link til videoen.
@@ -207,8 +207,8 @@ Opsætning (én gang):
 Test: indsend en løsning i testtilstand på den rigtige side og se `select * from net._http_response order by id desc limit 5;`.
 
 **LaTeX-knappen.** Under hver løsning i Admin → Runde 2. Knappen sætter løsningen i kø (`r2_latex_queue`, med signerede
-billedlinks, gyldige en uge). LaTeX-workeren `tools/latex_worker.mjs` kører på en træners PC, spørger hvert 15. sekund,
-transskriberer med Claude Code (`claude -p`, kun værktøjet Read, på trænerens Claude-abonnement: ingen API-nøgle, intet
+billedlinks, gyldige en uge). LaTeX-workeren `tools/latex_worker.mjs` kører på en mentors PC, spørger hvert 15. sekund,
+transskriberer med Claude Code (`claude -p`, kun værktøjet Read, på mentorens Claude-abonnement: ingen API-nøgle, intet
 ekstra forbrug) og gemmer i `r2_submissions.latex`. Resultatet genbruges; det kan rettes i hånden, kopieres eller hentes som
 `.tex`. Er PC'en slukket, venter løsningen i køen (panelet siger det).
 1. Nøgle til workeren (kun hashen ligger i databasen):
@@ -272,3 +272,21 @@ mail/optagelsesmail.gs     Apps Script, der sender optagelsesmailen
 test/ansoegning.test.mjs   tests af formular, admin og mailkø:  cd test && node ansoegning.test.mjs
 ```
 `npm run dev:mock` har fem demoansøgere; "sendte" mails skrives i browserens konsol.
+
+## Geometrifigurer (interaktive) og Tegnebrættet
+
+Geometrifigurer skrives som små Python-filer i manim-stil og vises på siden som interaktive SVG-figurer
+(`web/src/geo/`). Stregerne tegnes op, når opgaven åbnes. Eleven kan holde musen over vinkler, punkter og skæringer,
+markere vinkler og tegne linjer, cirkler og vinkler med musen. Elevens tegninger gemmes kun i browseren (localStorage).
+
+- En figur til en koncept-opgave: læg `content/koncepter/fig/<navn>.py`, og skriv `Figur: <navn>.py` som første linje i
+  opgaven. `python3 tools/build_koncepter.py` gemmer den som `geo:{…}` i `r2_problems.figure` (ingen ny kolonne).
+  Kør derefter `supabase/seed_koncepter.sql` i SQL-editoren som før.
+- Byg og kontrollér en figur: `python3 tools/geo/mgeo.py content/koncepter/fig/<navn>.py --check`. Hele API'et står
+  øverst i `tools/geo/mgeo.py` (Dot, Midpoint, Intersection, Circumcenter, Line, FullLine, Circle, Polygon, Angle …).
+- Gradtal vises ikke i opgaver, fordi de ellers ville afsløre svaret i en vinkeljagt. `config(measures='button')` giver
+  eleven en "Vis mål"-knap, og `config(measures=True)` viser gradtallene fra start.
+- Tegnebrættet (fanen *Tegnebræt*, `#tegn`) er et frit lærred med eksempler fra `tools/geo/eksempler/*.py`. Efter en
+  ændring: `python3 tools/geo/build_eksempler.py` (skriver `web/src/geo/eksempler.json`).
+- Til videoer: `mgeo.to_manim(mgeo.load('fig.py'))` giver samme figur som manim-objekter i sidens farver.
+- Test: `node --test test/geo.test.mjs`.

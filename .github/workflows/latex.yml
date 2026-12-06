@@ -1,5 +1,5 @@
-# LaTeX-workeren, når trænerens PC er slukket: hvert 5. minut ser GitHub efter løsninger i LaTeX-køen og
-# transskriberer dem med Claude Code på trænerens Claude-abonnement (CLAUDE_CODE_OAUTH_TOKEN fra `claude setup-token`).
+# LaTeX-workeren, når mentorens PC er slukket: hvert 5. minut ser GitHub efter løsninger i LaTeX-køen og
+# transskriberer dem med Claude Code på mentorens Claude-abonnement (CLAUDE_CODE_OAUTH_TOKEN fra `claude setup-token`).
 # Køen deles med PC'ens worker (tools/latex_worker.mjs); et job tages kun af én af dem (r2_latex_queue.claimed_at).
 # Repoet er offentligt, så loggen må aldrig indeholde elevens tekst: workeren logger kun id, sideantal og længde.
 name: LaTeX-worker
@@ -24,10 +24,17 @@ jobs:
         with: { node-version: 22 }
       - id: q
         if: env.WORKER_TOKEN != ''  # hemmelighederne er ikke sat endnu: gør intet (ingen fejlmails)
-        run: echo "pending=$(node tools/latex_worker.mjs --pending)" >> "$GITHUB_OUTPUT"
+        # Fejler højt (fx forkert nøgle). Nøglens sha256-start logges, så den kan sammenlignes med latex_worker.token_hash.
+        run: |
+          p=$(node tools/latex_worker.mjs --pending) || { echo "worker-nøgle sha256: $(printf %s "$WORKER_TOKEN" | sha256sum | cut -c1-12)…"; exit 1; }
+          echo "pending=$p" >> "$GITHUB_OUTPUT"
       - if: fromJSON(steps.q.outputs.pending || '0') > 0
         run: npm install -g @anthropic-ai/claude-code
       - if: fromJSON(steps.q.outputs.pending || '0') > 0
-        run: node tools/latex_worker.mjs --once
+        # Tjek af Claude-tokenet uden at vise det: længde og om det har den rigtige form (sk-ant-oat…, én linje).
+        run: |
+          t="$CLAUDE_CODE_OAUTH_TOKEN"
+          echo "Claude-token: ${#t} tegn; form ok: $([[ "$t" =~ ^sk-ant-oat[0-9]+-[A-Za-z0-9_-]+$ ]] && echo ja || echo NEJ)"
+          node tools/latex_worker.mjs --once
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

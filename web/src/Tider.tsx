@@ -1,6 +1,6 @@
 // Min side → Mine tider (#min/tider): eleven markerer, hvornår hun/han IKKE kan træne i juleferien (dagene fra
 // teaseren). Hele dage eller tidsrum på en tidslinje kl. 8–22: træk hen over linjen, eller tryk "+ Tidsrum".
-// Alt gemmes af sig selv (gem_tider); trænerne ser svarene under Admin → Tider.
+// Alt gemmes af sig selv (gem_tider); mentorerne ser svarene under Admin → Tider.
 import { useEffect, useRef, useState } from 'react';
 import type { Api, Dage, DagTider, Tidsrum } from './api';
 import { Card, Spinner } from './App';

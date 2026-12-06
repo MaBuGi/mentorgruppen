@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import renderMathInElement from 'katex/contrib/auto-render';
 
-// Tekst skrevet af en elev eller træner (kommentar, feedback): vises som ren tekst (ingen HTML), med linjeskift,
+// Tekst skrevet af en elev eller mentor (kommentar, feedback): vises som ren tekst (ingen HTML), med linjeskift,
 // og matematik i $…$, $$…$$, \( \) og \[ \] sættes med KaTeX.
 export default function UserText({ text, className }: { text: string; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);

@@ -4,7 +4,7 @@ import type { AdminR2Submission, Api, LatexMeta, LatexQueue } from './api';
 import { Card } from './App';
 import { fmtDateTime } from './format';
 
-// Knappen "LaTeX": løsningen sættes i kø, og LaTeX-workeren (tools/latex_worker.mjs: Claude Code på en træners PC,
+// Knappen "LaTeX": løsningen sættes i kø, og LaTeX-workeren (tools/latex_worker.mjs: Claude Code på en mentors PC,
 // på abonnementet, så det koster intet ekstra) læser billederne og skriver løsningen som LaTeX. Resultatet gemmes i
 // databasen; derefter kan det rettes i hånden, kopieres eller hentes som .tex. Panelet spørger hvert 4. sekund, mens den er i kø.
 // PC'ens worker spørger hvert 15. sekund; er PC'en slukket, gør GitHub Actions det hvert 5. minut (ofte lidt forsinket).
@@ -124,7 +124,7 @@ export default function LatexPanel({ api, sub, source, onChange }: {
 
       {!latex && !waiting && !queue?.error && (
         <p className="mt-2 text-xs text-slate-500">
-          Claude læser {pages === 1 ? 'siden' : `de ${pages} sider`} og skriver løsningen som LaTeX (gratis: Claude Code på trænerens abonnement).
+          Claude læser {pages === 1 ? 'siden' : `de ${pages} sider`} og skriver løsningen som LaTeX (gratis: Claude Code på mentorens abonnement).
           Resultatet gemmes, så det kun sker én gang pr. løsning.
         </p>
       )}
@@ -133,7 +133,7 @@ export default function LatexPanel({ api, sub, source, onChange }: {
           {queue.claimed_at || idle < PC_IDLE_MS
             ? <>Claude læser {pages === 1 ? 'siden' : `de ${pages} sider`} … det tager normalt under et minut{latex ? '; den nye udgave erstatter den gamle' : ''}.</>
             : idle < WORKER_DEAD_MS
-              ? <>I kø. Trænerens PC er slukket, så GitHub laver LaTeX'en inden for ca. 5–15 minutter. Du kan godt gå videre imens.</>
+              ? <>I kø. Mentorens PC er slukket, så GitHub laver LaTeX'en inden for ca. 5–15 minutter. Du kan godt gå videre imens.</>
               : <>I kø, men ingen LaTeX-worker har været aktiv{queue.worker_seen ? ` siden ${fmtDateTime(queue.worker_seen)}` : ''}. Tjek GitHub Actions (LaTeX-worker).</>}
         </p>
       )}

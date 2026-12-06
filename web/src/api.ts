@@ -49,7 +49,7 @@ export type KStatus = {
 export type KCheck = { rigtig: boolean; unlocked: boolean };
 // Admin → Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne.
 export type AdminKUser = {
-  user_id: string; name: string | null; email: string; goal: Niveau | null;
+  user_id: string; has_account: boolean; name: string | null; email: string; goal: Niveau | null; // user_id: 'ansoegning-<id>' uden konto
   solved: string[]; pending: string[]; tries: number; hints: number; last_activity: string | null;
 };
 export type AdminKoncepter = {
@@ -75,7 +75,7 @@ export type AdminR2Problem = Omit<R2Problem, 'opens_at' | 'numeric'> & { answer:
 export type AdminR2 = { problems: AdminR2Problem[]; submissions: AdminR2Submission[] };
 export type StorageUse = { files: number; bytes: number };
 export type AiUsage = { conversions: number; input_tokens: number; output_tokens: number; cost_usd: number };
-// LaTeX laves af LaTeX-workeren (tools/latex_worker.mjs: Claude Code på en træners PC). worker_seen: hvornår den sidst spurgte.
+// LaTeX laves af LaTeX-workeren (tools/latex_worker.mjs: Claude Code på en mentors PC). worker_seen: hvornår den sidst spurgte.
 export type LatexQueue = { requested_at: string; error: string | null; claimed_at?: string | null; worker_seen: string | null };
 
 // Holdet: 'admin' kan alt; 'assistent' har admin-adgang (ser alt, retter), men styrer ikke holdet.
@@ -149,7 +149,7 @@ export interface Api {
   r2Withdraw(id: number): Promise<void>;
   r2Seen(problem: string): Promise<void>;
   imageUrls(paths: string[]): Promise<Record<string, string>>; // midlertidige links til billederne
-  r2Hint(problem: string): Promise<string>; // opgavens idé (HTML); logges, så træneren kan se det
+  r2Hint(problem: string): Promise<string>; // opgavens idé (HTML); logges, så mentoren kan se det
   r2Video(problem: string, kind: R2VideoKind): Promise<string | null>; // signeret link, eller null (ingen adgang/ingen video)
   kVideo(path: string): Promise<string | null>; // koncept-video i r2_media, fx 'koncept/pascal/del1.mp4'
   adminKoncepter(): Promise<AdminKoncepter>;
