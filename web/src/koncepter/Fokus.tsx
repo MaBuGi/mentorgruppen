@@ -9,6 +9,7 @@ import { fremdrift, type KData } from './state';
 import { fanfare, forkert, klik, rigtig, saetLyd, sendt, useLyd } from './lyd';
 import Forlad from './Forlad';
 import { Bar } from './Trae';
+import Figur from '../geo/Figur';
 
 // Fokus-tilstand for ét koncept: hele skærmen, kun ✕, fremdriftsbjælken og lyd-knappen øverst.
 // #koncept/<id>          start: ikon, titel, "Se video" og "Gå direkte til opgaver"
@@ -567,7 +568,7 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
               : subs.length > 0 && <StatusBadge status={status} />}
           </div>
           <MathHtml html={p.text} className="space-y-3 text-[17px] leading-relaxed" />
-          {p.figure && <img src={p.figure.startsWith('data:') ? p.figure : `./fig/${p.figure}`} alt="Figur" className="figure mx-auto mt-4 max-h-64" />}
+          {p.figure && <Figur figure={p.figure} opgave={p.id} imgClass="mt-4 max-h-64" geoClass="mt-4" />}
           <R2Video api={api} problem={p.id} kind="opgave" autoplay />
 
           {p.numeric && (

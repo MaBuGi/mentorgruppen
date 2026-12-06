@@ -3,6 +3,7 @@ import type { Api, Attempt, Problem, SubmitResult, Week } from './api';
 import { Card, Spinner } from './App';
 import MathHtml from './MathHtml';
 import { fmtDate } from './format';
+import Figur from './geo/Figur';
 
 export const POINTS = [30, 15, 5];
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
@@ -204,7 +205,7 @@ export function ProblemCard({ problem, attempts, submit, onAttempt, onStale, rea
 
       <div className="flex flex-col gap-4 sm:flex-row">
         <MathHtml html={problem.text} className="flex-1 leading-relaxed" />
-        {problem.figure && <img src={problem.figure.startsWith('data:') ? problem.figure : `./fig/${problem.figure}`} alt="Figur" className="figure mx-auto max-h-48 self-start sm:max-w-[42%]" loading="lazy" />}
+        {problem.figure && <Figur figure={problem.figure} opgave={problem.id} maxH={260} imgClass="max-h-48 self-start sm:max-w-[42%]" geoClass="w-full sm:w-[42%]" />}
       </div>
 
       <div className="mt-4 grid gap-2">

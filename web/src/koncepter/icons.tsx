@@ -400,6 +400,7 @@ const Line = ({ children, className = 'h-5 w-5' }: { children: ReactNode; classN
 export const IkonTrae = (p: { className?: string }) => <Line {...p}><path d="M12 22v-8M12 14l-4-3M12 12l4-3" /><circle cx="12" cy="7" r="4" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="11" r="3" /></Line>;
 export const IkonRunde2 = (p: { className?: string }) => <Line {...p}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13 7l4 4" /></Line>;
 export const IkonStrategi = (p: { className?: string }) => <Line {...p}><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.4.3.5.7.5 1.1h6c0-.4.1-.8.5-1.1A6 6 0 0 0 12 3z" /></Line>;
+export const IkonTegn = (p: { className?: string }) => <Line {...p}><circle cx="11" cy="13" r="7" /><path d="M4 20 20 4" /><circle cx="11" cy="13" r="1" /></Line>;
 export const IkonMig = (p: { className?: string }) => <Line {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></Line>;
 export const IkonAdmin = (p: { className?: string }) => <Line {...p}><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /><path d="M9 12l2 2 4-4" /></Line>;
 export const IkonLydTil = (p: { className?: string }) => <Line {...p}><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16 9a3 3 0 0 1 0 6M18.5 6.5a7 7 0 0 1 0 11" /></Line>;
