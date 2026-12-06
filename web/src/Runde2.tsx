@@ -7,7 +7,7 @@ import { compressImage, fmtBytes, MAX_PAGES } from './image';
 import { fmtDateTime } from './format';
 
 // Runde 2: åbne opgaver fra Abelkonkurrencens 2. runde og finale, ordnet efter emne. Eleven skriver en fuld løsning
-// på papir, uploader billeder af den, og en træner giver en vurdering og skriftlig feedback.
+// på papir, uploader billeder af den, og en mentor giver en vurdering og skriftlig feedback.
 
 export const TOPICS: [Topic, string][] = [['algebra', 'Algebra'], ['kombinatorik', 'Kombinatorik'], ['talteori', 'Talteori'], ['geometri', 'Geometri']];
 export const VERDICT: Record<Verdict, { label: string; cls: string }> = {
@@ -81,7 +81,7 @@ export default function Runde2({ api, onUnseen }: { api: Api; onUnseen: (n: numb
         <p className="mt-1 text-sm leading-relaxed text-slate-600">
           Opgaver fra Abelkonkurrencens 2. runde og finale, ordnet efter emne. I Georg Mohr 2. runde skal du skrive
           en <b>fuld løsning med begrundelser</b>, ikke kun svaret. Øv det her: skriv løsningen på papir, tag billeder af
-          siderne og indsend dem. En træner læser den og giver dig feedback. Du kan altid indsende en ny version.
+          siderne og indsend dem. En mentor læser den og giver dig feedback. Du kan altid indsende en ny version.
         </p>
       </Card>
 
@@ -121,7 +121,7 @@ function R2Card({ api, problem, subs, unseen, reload }: {
   const [solution, setSolution] = useState(false);
   const status = statusOf(subs);
   const pending = subs.find((s) => !s.reviewed_at);
-  // Løsningsvideoen kan først ses, når en træner har givet feedback på en af elevens løsninger.
+  // Løsningsvideoen kan først ses, når en mentor har givet feedback på en af elevens løsninger.
   const reviewed = subs.some((s) => s.reviewed_at);
   const showHint = async () => {
     if (hint?.html) { setHint(null); return; }
@@ -170,7 +170,7 @@ function R2Card({ api, problem, subs, unseen, reload }: {
       {hint?.html && (
         <div className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm leading-relaxed ring-1 ring-amber-200">
           <span className="font-semibold text-amber-900">Hint: </span><MathHtml html={hint.html} inline />
-          <p className="mt-1 text-xs text-slate-500">Prøv selv videre, før du ser mere. Træneren kan se, at du har brugt hintet.</p>
+          <p className="mt-1 text-xs text-slate-500">Prøv selv videre, før du ser mere. Mentoren kan se, at du har brugt hintet.</p>
         </div>
       )}
       {hint?.error && <p className="mt-2 text-sm text-rose-700">{hint.error}</p>}
@@ -271,7 +271,7 @@ export function SubmissionView({ api, sub, label, onWithdraw }: { api: Api; sub:
       {sub.note && <div className="mt-2 text-sm text-slate-600"><span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Din kommentar</span><UserText text={sub.note} /></div>}
       {sub.reviewed_at ? (
         <div className="mt-3 rounded-lg border border-tc/40 bg-white p-3">
-          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-tc">Feedback fra {sub.reviewed_by ?? 'træneren'} · {fmtDateTime(sub.reviewed_at)}</div>
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-tc">Feedback fra {sub.reviewed_by ?? 'mentoren'} · {fmtDateTime(sub.reviewed_at)}</div>
           {sub.feedback ? <UserText text={sub.feedback} className="text-sm leading-relaxed" /> : <p className="text-sm text-slate-500">(ingen kommentar)</p>}
         </div>
       ) : (
@@ -400,7 +400,7 @@ export function UploadForm({ api, problem, again, onDone }: { api: Api; problem:
       {done && <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Tak! Din løsning er sendt. Du får besked her, når der er feedback.</p>}
       <p className="mt-1 text-xs text-slate-500">
         Tag et skarpt billede af hver side ovenfra i godt lys (op til {MAX_PAGES} sider). Billederne bliver gjort mindre, før de sendes,
-        og kun du og trænerne kan se dem.
+        og kun du og mentorerne kan se dem.
       </p>
       <div className="mt-3 flex flex-wrap gap-3">
         {pages.map((p, i) => (
@@ -423,7 +423,7 @@ export function UploadForm({ api, problem, again, onDone }: { api: Api; problem:
         )}
       </div>
       <label className="mt-3 block text-sm">
-        <span className="text-slate-600">Kommentar til træneren (valgfri)</span>
+        <span className="text-slate-600">Kommentar til mentoren (valgfri)</span>
         <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} rows={2}
           placeholder="Fx: Jeg er i tvivl om sidste skridt."
           className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-tc focus:ring-2 focus:ring-tc/20" />

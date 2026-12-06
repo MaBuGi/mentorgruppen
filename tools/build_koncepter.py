@@ -7,7 +7,7 @@ Kør fra GM/platform/mentorgruppen:  python3 tools/build_koncepter.py
 
 Format for content/koncepter/<koncept>.txt (filnavnet = koncept-id'et i web/src/koncepter/data.ts):
     # kommentar
-    navn: Brøker                 (vises for trænerne under Admin → Runde 2)
+    navn: Brøker                 (vises for mentorerne under Admin → Runde 2)
     emne: algebra                (algebra | kombinatorik | talteori | geometri; styrer hvilke assistenter der retter)
 
     @ tal: 3/4 | opg 3           (en opgave, der kan besvares med et tal; facit som heltal, decimal eller brøk)

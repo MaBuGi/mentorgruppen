@@ -75,7 +75,7 @@ export default function AdminPlaner({ api }: { api: Api }) {
         <h2 className="text-lg font-semibold">Træningsplaner</h2>
         <p className="mt-1 text-sm text-slate-600">
           Fremdriften i koncept-opgaverne (træet) for elever, der har ansøgt om 2. runde, i forhold til deres mål fra ansøgningen. "Planen" er niveauerne op til og med
-          målet. {aktive} af {data.users.length} elever er gået i gang. Klik på en elev for at se hele planen.
+          målet. {data.users.length} har ansøgt, {data.users.filter((u) => !u.has_account).length} har ikke oprettet en konto endnu, og {aktive} er gået i gang. Klik på en elev for at se hele planen.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-slate-500">Mål:</span>
@@ -135,7 +135,7 @@ export default function AdminPlaner({ api }: { api: Api }) {
                   <td className="px-2 py-2.5 text-right tabular-nums">{u.tries}</td>
                   <td className="px-2 py-2.5 text-right tabular-nums">{u.hints}</td>
                   <td className="px-4 py-2.5 text-xs text-slate-500">
-                    {u.last_activity ? fmtDateTime(u.last_activity) : 'ikke startet'}
+                    {u.last_activity ? fmtDateTime(u.last_activity) : u.has_account ? 'ikke startet' : 'ingen konto endnu'}
                     {u.pending.length > 0 && <div className="font-semibold text-violet-800">{u.pending.length} venter på feedback</div>}
                   </td>
                 </tr>

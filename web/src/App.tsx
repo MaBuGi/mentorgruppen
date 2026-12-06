@@ -25,7 +25,7 @@ type Tab = 'trae' | 'koncept' | 'min' | 'ansog' | 'indstillinger' | 'admin';
 const tabFromHash = (): Tab => {
   const h = location.hash.replace('#', '').split('/')[0];
   // #ansog er den offentlige ansøgning til Runde 2-træningen; den virker også uden login.
-  // Runde 2-fanen og Min træningsplan er skjult for eleverne (trænerne ser planerne under Admin → Træningsplaner);
+  // Runde 2-fanen og Min træningsplan er skjult for eleverne (mentorerne ser planerne under Admin → Træningsplaner);
   // gamle links (#runde2, #opgaver, #plan) åbner træet.
   return h === 'admin' || h === 'min' || h === 'ansog' || h === 'indstillinger' || h === 'koncept' ? h : 'trae';
 };

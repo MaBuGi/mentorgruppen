@@ -654,7 +654,7 @@ create table if not exists public.r2_submissions (
 -- latex: AI-transskription af billederne (knappen "LaTeX" hos admins/assistenter), gemt så den kun koster tokens én gang.
 alter table public.r2_submissions add column if not exists latex text check (char_length(latex) <= 100000);
 alter table public.r2_submissions add column if not exists latex_meta jsonb; -- {model, input_tokens, output_tokens, cost_usd, at}
--- Kø til LaTeX-workeren (tools/latex_worker.mjs på en træners PC, Claude Code på abonnementet: ingen API-nøgle).
+-- Kø til LaTeX-workeren (tools/latex_worker.mjs på en mentors PC, Claude Code på abonnementet: ingen API-nøgle).
 -- urls: signerede billedlinks lavet af den admin, der trykkede (workeren har ingen adgang til bucket'en).
 create table if not exists public.r2_latex_queue (
   submission_id bigint primary key references public.r2_submissions(id) on delete cascade,
@@ -763,7 +763,7 @@ begin
     raise exception 'Du har allerede en løsning, der venter på feedback. Træk den tilbage, hvis du vil sende en ny.';
   end if;
   if (select count(*) from public.r2_submissions where user_id = uid and problem_id = p_problem) >= 10 then
-    raise exception 'Du har indsendt 10 løsninger til denne opgave. Spørg en træner.';
+    raise exception 'Du har indsendt 10 løsninger til denne opgave. Spørg en mentor.';
   end if;
   if exists (select 1 from public.r2_submissions s where s.images && p_images) then
     raise exception 'Billedet er allerede brugt.';
@@ -1088,7 +1088,7 @@ create trigger r2_notify after insert on public.r2_submissions for each row exec
 
 -- ------------------------------------------------------------------ LaTeX (AI-transskription af billederne)
 -- Knappen "LaTeX" sætter løsningen i kø (admin_r2_request_latex). LaTeX-workeren (tools/latex_worker.mjs, Claude Code
--- på en træners PC) henter køen, transskriberer billederne og gemmer resultatet i r2_submissions.latex.
+-- på en mentors PC) henter køen, transskriberer billederne og gemmer resultatet i r2_submissions.latex.
 
 -- Det Edge Function'en skal bruge: billederne, opgaveteksten og et evt. gemt resultat. Kun for admins/assistenter.
 create or replace function public.admin_r2_latex_job(p_id bigint) returns json
@@ -1246,7 +1246,7 @@ grant execute on function public.latex_worker_jobs(text), public.latex_worker_pe
 
 -- ================================================================== Runde 2: hint og videoer
 -- Hint: eleven kan se opgavens idé (r2_keys.idea) gennem r2_hint(), men kun for åbne opgaver. Første gang logges i
--- r2_hints, så træneren kan se "brugte hint" ved løsningen (admin_r2 → hint_at).
+-- r2_hints, så mentoren kan se "brugte hint" ved løsningen (admin_r2 → hint_at).
 create table if not exists public.r2_hints (
   user_id    uuid not null references auth.users(id) on delete cascade,
   problem_id text not null references public.r2_problems(id) on delete cascade,
@@ -1447,7 +1447,7 @@ begin
     raise exception 'Skriv et tal, fx 12, 2,5, 3/4 eller 2^10.';
   end if;
   if (select count(*) from public.r2_attempts where user_id = uid and problem_id = p_problem) >= 200 then
-    raise exception 'Du har prøvet rigtig mange gange. Spørg en træner, eller indsend din løsning.';
+    raise exception 'Du har prøvet rigtig mange gange. Spørg en mentor, eller indsend din løsning.';
   end if;
   select tal into facit from public.r2_keys where problem_id = p_problem;
   ok := facit is not null and public.r2_num(facit) = n;
@@ -1574,9 +1574,11 @@ begin
     'problems', coalesce((select json_agg(json_build_object('id', p.id, 'concept', p.concept, 'niveau', p.niveau,
                                                             'nr', p.nr, 'numeric', p.numeric) order by p.concept, p.nr)
                           from public.r2_problems p where p.concept is not null), '[]'::json),
+    -- Præcis dem, der har ansøgt om 2. runde (én række pr. ansøgning), også dem uden konto endnu (has_account = false).
     'users', coalesce((
       select json_agg(json_build_object(
-        'user_id', u.id, 'name', pr.display_name, 'email', u.email, 'goal', public.maal_for(u.email),
+        'user_id', coalesce(u.id::text, 'ansoegning-' || ap.id), 'has_account', u.id is not null,
+        'name', coalesce(pr.display_name, ap.name), 'email', coalesce(u.email, ap.email), 'goal', public.maal_for(ap.email),
         'solved', coalesce((select json_agg(distinct p.id) from public.r2_problems p where p.concept is not null and (
                     exists (select 1 from public.r2_attempts a where a.user_id = u.id and a.problem_id = p.id and a.rigtig)
                     or exists (select 1 from public.r2_submissions s where s.user_id = u.id and s.problem_id = p.id
@@ -1593,10 +1595,10 @@ begin
           (select max(o.at) from public.r2_opened o where o.user_id = u.id),
           (select max(s.created_at) from public.r2_submissions s join public.r2_problems p on p.id = s.problem_id
            where s.user_id = u.id and p.concept is not null)))
-        order by lower(coalesce(pr.display_name, u.email)))
-      from auth.users u join public.profiles pr on pr.user_id = u.id
-      where not exists (select 1 from public.admins ad where lower(ad.email) = lower(u.email))
-        and public.har_ansoegt(u.email)), '[]'::json)
+        order by lower(coalesce(pr.display_name, ap.name)))
+      from public.applications ap
+      left join auth.users u on lower(u.email) = lower(btrim(ap.email))
+      left join public.profiles pr on pr.user_id = u.id), '[]'::json)
   );
 end;
 $$;

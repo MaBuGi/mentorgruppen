@@ -1,5 +1,5 @@
-# LaTeX-workeren, når trænerens PC er slukket: hvert 5. minut ser GitHub efter løsninger i LaTeX-køen og
-# transskriberer dem med Claude Code på trænerens Claude-abonnement (CLAUDE_CODE_OAUTH_TOKEN fra `claude setup-token`).
+# LaTeX-workeren, når mentorens PC er slukket: hvert 5. minut ser GitHub efter løsninger i LaTeX-køen og
+# transskriberer dem med Claude Code på mentorens Claude-abonnement (CLAUDE_CODE_OAUTH_TOKEN fra `claude setup-token`).
 # Køen deles med PC'ens worker (tools/latex_worker.mjs); et job tages kun af én af dem (r2_latex_queue.claimed_at).
 # Repoet er offentligt, så loggen må aldrig indeholde elevens tekst: workeren logger kun id, sideantal og længde.
 name: LaTeX-worker

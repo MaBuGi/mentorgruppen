@@ -411,7 +411,7 @@ async function demoR2(db: PGlite) {
                       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [p.user_id, pr.id, names, k % 3 === 0 ? 'Jeg er ikke sikker på sidste skridt.' : null, when,
          reviewed ? 'delvis' : null, reviewed ? 'Fin idé! Men du mangler at vise tilfældet $n$ lige.' : null,
-         reviewed ? 'Træner' : null, reviewed ? new Date(Date.now() - 3600e3).toISOString() : null]);
+         reviewed ? 'Mentor' : null, reviewed ? new Date(Date.now() - 3600e3).toISOString() : null]);
     }
   }
 }

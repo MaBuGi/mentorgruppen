@@ -144,7 +144,7 @@ Pladsforbrug i SQL: `select count(*), pg_size_pretty(sum((metadata->>'size')::bi
 Hver af de 20 opgaver har (når videoerne er rendret):
 - **Animation** af opsætningen (15–40 s, ingen løsning). Den afspilles lydløst én gang, første gang mindst halvdelen af den er
   synlig, og bliver stående på sidste billede. »↻ Se igen« og afspillerens knapper afspiller den igen.
-- **Hint**-knap: viser opgavens *Idé* (`r2_keys.idea`) via `r2_hint()`. Første gang logges i `r2_hints`, og træneren ser
+- **Hint**-knap: viser opgavens *Idé* (`r2_keys.idea`) via `r2_hint()`. Første gang logges i `r2_hints`, og mentoren ser
   »brugte hint« i Admin → Runde 2 (i listen og ved løsningen).
 - **Vis løsning**: en løsningsvideo (1–3 min). Knappen vises først, når eleven har en løsning med feedback (`reviewed_at`
   sat), og databasen udleverer først da et link til videoen.
@@ -207,8 +207,8 @@ Opsætning (én gang):
 Test: indsend en løsning i testtilstand på den rigtige side og se `select * from net._http_response order by id desc limit 5;`.
 
 **LaTeX-knappen.** Under hver løsning i Admin → Runde 2. Knappen sætter løsningen i kø (`r2_latex_queue`, med signerede
-billedlinks, gyldige en uge). LaTeX-workeren `tools/latex_worker.mjs` kører på en træners PC, spørger hvert 15. sekund,
-transskriberer med Claude Code (`claude -p`, kun værktøjet Read, på trænerens Claude-abonnement: ingen API-nøgle, intet
+billedlinks, gyldige en uge). LaTeX-workeren `tools/latex_worker.mjs` kører på en mentors PC, spørger hvert 15. sekund,
+transskriberer med Claude Code (`claude -p`, kun værktøjet Read, på mentorens Claude-abonnement: ingen API-nøgle, intet
 ekstra forbrug) og gemmer i `r2_submissions.latex`. Resultatet genbruges; det kan rettes i hånden, kopieres eller hentes som
 `.tex`. Er PC'en slukket, venter løsningen i køen (panelet siger det).
 1. Nøgle til workeren (kun hashen ligger i databasen):
