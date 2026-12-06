@@ -9,7 +9,7 @@ import seed from '../../supabase/seed.sql?raw';
 import konkStub from '../../test/konkurrence_stub.sql?raw';
 import r2Stub from '../../test/runde2_stub.sql?raw';
 import kStub from '../../test/koncepter_stub.sql?raw';
-import { r2Slug, type Api, type ApplyResult, type LatexMeta, type User } from './api';
+import { r2Slug, type Api, type ApplyResult, type LatexMeta, type LatexQueue, type User } from './api';
 
 // Konkurrencen: supabase/seed_konkurrence.sql, hvis den findes (gitignored), ellers en lille stub fra test/.
 const konkReal = import.meta.glob('../../supabase/seed_konkurrence.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -216,20 +216,19 @@ export async function mockApi(): Promise<Api> {
     adminR2Storage: () => one(`select admin_r2_storage() as r`),
     async adminR2Feedback(id, verdict, feedback) { await q(`select admin_r2_feedback($1, $2, $3)`, [id, verdict, feedback]); },
     async adminR2Delete(id) { await removeFiles(await one<string[]>(`select admin_r2_delete($1) as r`, [id])); },
-    // Mocken kalder ikke Claude: den laver en eksempel-transskription med et realistisk tokenforbrug.
-    async adminR2Latex(id, force = false) {
-      const job = await one<{ images: string[]; latex: string | null; latex_meta: LatexMeta | null; source: string }>(
-        `select admin_r2_latex_job($1) as r`, [id]);
-      if (job.latex && !force) return { latex: job.latex, meta: job.latex_meta, cached: true };
-      await new Promise((r) => setTimeout(r, 1200));
-      const pages = job.images.length;
-      const latex = job.images.map((_, i) => `% --- side ${i + 1} ---\n` + (i === 0
-        ? `\\textbf{Løsning.} Antag at $a,b>0$. Så gælder\n\\[\n\\begin{aligned}\n(a-b)^2 &\\ge 0 \\\\\na^2+b^2 &\\ge 2ab,\n\\end{aligned}\n\\]\nså følger det at $\\frac{a}{b}+\\frac{b}{a}\\ge 2$.`
-        : `Lighed gælder netop når $a=b$. \\textbf{[ulæseligt]} Dermed er påstanden vist. $\\square$`)).join('\n\n');
-      const meta: LatexMeta = { model: 'mock (claude-opus-5-5)', pages, input_tokens: 3300 * pages + 350, output_tokens: 700 * pages + 300, cost_usd: 0 };
-      meta.cost_usd = Math.round((meta.input_tokens * 4 + meta.output_tokens * 20) / 1e6 * 1e5) / 1e5;
-      await q(`select admin_r2_save_latex($1, $2, $3)`, [id, latex, meta]);
-      return { latex, meta: { ...meta, at: new Date().toISOString() }, cached: false };
+    // Mocken har ingen worker: den sætter i kø og "transskriberer" selv efter et par sekunder (eksempeltekst).
+    async adminR2Latex(id, images) {
+      const queue = await one<LatexQueue>(`select admin_r2_request_latex($1, $2) as r`, [id, images.map((p) => `https://mock/${p}`)]);
+      setTimeout(async () => {
+        const pages = images.length;
+        const latex = images.map((_, i) => `% --- side ${i + 1} ---\n` + (i === 0
+          ? `\\textbf{Løsning.} Antag at $a,b>0$. Så gælder\n\\[\n\\begin{aligned}\n(a-b)^2 &\\ge 0 \\\\\na^2+b^2 &\\ge 2ab,\n\\end{aligned}\n\\]\nså følger det at $\\frac{a}{b}+\\frac{b}{a}\\ge 2$.`
+          : `Lighed gælder netop når $a=b$. \\textbf{[ulæseligt]} Dermed er påstanden vist. $\\square$`)).join('\n\n');
+        const meta: LatexMeta = { model: 'mock (Claude Code)', pages, input_tokens: 3300 * pages, output_tokens: 700 * pages, cost_usd: 0 };
+        await q(`select admin_r2_save_latex($1, $2, $3)`, [id, latex, meta]);
+        await db.query(`delete from r2_latex_queue where submission_id = $1`, [id]); // som workeren (uden RLS)
+      }, 2500);
+      return queue;
     },
     async adminR2SaveLatex(id, latex) { await q(`select admin_r2_save_latex($1, $2, null)`, [id, latex]); },
     adminR2AiUsage: () => one(`select admin_r2_ai_usage() as r`),

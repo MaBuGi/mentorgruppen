@@ -204,21 +204,21 @@ Opsætning (én gang):
    ```
 Test: indsend en løsning i testtilstand på den rigtige side og se `select * from net._http_response order by id desc limit 5;`.
 
-**LaTeX-knappen.** Under hver løsning i Admin → Runde 2. Edge Function `latex` henter billederne (med den indloggede
-admins/assistents egen adgang; elever afvises af databasen), sender dem til Claude og gemmer resultatet i
-`r2_submissions.latex`. Resultatet genbruges, så hver løsning kun koster tokens én gang; det kan rettes i hånden, kopieres eller
-hentes som `.tex`. API-nøglen ligger kun i Supabase, aldrig i browseren.
-1. Lav en API-nøgle på https://platform.claude.com (sæt gerne en månedlig udgiftsgrænse).
-2. `supabase functions deploy latex` og `supabase secrets set ANTHROPIC_API_KEY=<nøgle>`.
-3. Valgfrit: `supabase secrets set LATEX_MODEL=claude-haiku-5-5` for den billige model.
-
-Pris pr. håndskrevet side (billedet ≈ 3.300 input-tokens, svaret + tænkning ≈ 1.000 output-tokens, `effort: low`):
-Opus 5.5 (standard) ≈ $0,03 (≈ 0,25 kr.), Haiku 5.5 ≈ $0,001. 300 løsninger à 2,5 sider ≈ $25 med Opus, ≈ $1 med Haiku.
-Forbruget står under Admin → Runde 2 (lager-kortet) og i `select admin_r2_ai_usage();`.
+**LaTeX-knappen.** Under hver løsning i Admin → Runde 2. Knappen sætter løsningen i kø (`r2_latex_queue`, med signerede
+billedlinks, gyldige en uge). LaTeX-workeren `tools/latex_worker.mjs` kører på en træners PC, spørger hvert 15. sekund,
+transskriberer med Claude Code (`claude -p`, kun værktøjet Read, på trænerens Claude-abonnement: ingen API-nøgle, intet
+ekstra forbrug) og gemmer i `r2_submissions.latex`. Resultatet genbruges; det kan rettes i hånden, kopieres eller hentes som
+`.tex`. Er PC'en slukket, venter løsningen i køen (panelet siger det).
+1. Nøgle til workeren (kun hashen ligger i databasen):
+   `t=$(openssl rand -hex 32)`, gem `SUPABASE_URL`, `SUPABASE_KEY` (den offentlige) og `WORKER_TOKEN=$t` i
+   `~/.config/mentorgruppen/latex-worker.env` (chmod 600), og kør i SQL Editor
+   `insert into latex_worker (token_hash) values ('<sha256 af $t i hex>');` (`printf %s "$t" | sha256sum`).
+2. Systemd-brugertjeneste `~/.config/systemd/user/mentorgruppen-latex.service` (ExecStart=node …/tools/latex_worker.mjs,
+   Restart=always), `systemctl --user enable --now mentorgruppen-latex`. Log: `journalctl --user -u mentorgruppen-latex -f`.
 
 ```
 supabase/functions/notify/index.ts   mails om nye løsninger (kaldes kun af databasen, med x-notify-secret)
-supabase/functions/latex/index.ts    AI-transskription; tjek: deno check supabase/functions/*/index.ts
+tools/latex_worker.mjs               LaTeX-workeren (Claude Code); én runde: node tools/latex_worker.mjs --once
 test/assistent.test.mjs              roller, notifikationer (pg_net efterlignes) og LaTeX-cachen:  cd test && node assistent.test.mjs
 ```
 I testtilstand (`npm run dev:mock`) findes en demo-assistent: log ind som `assistent@example.dk`. Mocken kalder ikke Claude,

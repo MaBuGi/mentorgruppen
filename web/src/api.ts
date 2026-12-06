@@ -63,6 +63,7 @@ export type R2Submission = {
 export type LatexMeta = { model: string; pages?: number; input_tokens: number; output_tokens: number; cost_usd: number; at?: string };
 export type AdminR2Submission = R2Submission & {
   user_id: string; name: string | null; email: string; latex: string | null; latex_meta: LatexMeta | null;
+  latex_queue: LatexQueue | null; // i kø til LaTeX-workeren
   hint_at: string | null; // eleven har brugt hint til opgaven (første gang)
 };
 export type R2VideoKind = 'opgave' | 'loesning' | `loesning_${string}`; // loesning_01 …: klip i en gennemgang
@@ -72,7 +73,8 @@ export type AdminR2Problem = Omit<R2Problem, 'opens_at' | 'numeric'> & { answer:
 export type AdminR2 = { problems: AdminR2Problem[]; submissions: AdminR2Submission[] };
 export type StorageUse = { files: number; bytes: number };
 export type AiUsage = { conversions: number; input_tokens: number; output_tokens: number; cost_usd: number };
-export type LatexResult = { latex: string; meta: LatexMeta | null; cached: boolean };
+// LaTeX laves af LaTeX-workeren (tools/latex_worker.mjs: Claude Code på en træners PC). worker_seen: hvornår den sidst spurgte.
+export type LatexQueue = { requested_at: string; error: string | null; worker_seen: string | null };
 
 // Holdet: 'admin' kan alt; 'assistent' har admin-adgang (ser alt, retter), men styrer ikke holdet.
 // topics: de emner, man retter (null = alle). notify: mail ved hver ny Runde 2-løsning i ens emner.
@@ -151,7 +153,7 @@ export interface Api {
   adminR2Storage(): Promise<StorageUse>;
   adminR2Feedback(id: number, verdict: Verdict, feedback: string): Promise<void>;
   adminR2Delete(id: number): Promise<void>;
-  adminR2Latex(id: number, force?: boolean): Promise<LatexResult>; // AI-transskription (Edge Function 'latex'), gemmes
+  adminR2Latex(id: number, images: string[]): Promise<LatexQueue>; // sæt i kø til LaTeX-workeren
   adminR2SaveLatex(id: number, latex: string): Promise<void>; // efter rettelse i hånden
   adminR2AiUsage(): Promise<AiUsage>;
   applyInfo(): Promise<ApplyInfo>; // virker uden login
@@ -458,14 +460,13 @@ export function supabaseApi(url: string, key: string): Api {
       fail(error);
       if ((data as string[])?.length) await bucket().remove(data as string[]);
     },
-    async adminR2Latex(id, force = false) {
-      const { data, error } = await sb.functions.invoke('latex', { body: { id, force } });
-      if (error) {
-        // Edge Function'en svarer {error: "..."}; vis den besked i stedet for den generiske.
-        const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
-        throw new Error(body?.error ?? 'LaTeX-tjenesten svarede ikke. Er funktionen "latex" deployet?');
-      }
-      return data as LatexResult;
+    async adminR2Latex(id, images) {
+      // Workeren har ingen adgang til bucket'en: den får signerede links (gyldige en uge, hvis PC'en er slukket).
+      const { data: signed, error: e1 } = await bucket().createSignedUrls(images, 7 * 24 * 3600);
+      if (e1 || !signed || signed.some((u) => !u.signedUrl)) throw new Error('Kunne ikke lave links til billederne.');
+      const { data, error } = await sb.rpc('admin_r2_request_latex', { p_id: id, p_urls: signed.map((u) => u.signedUrl) });
+      fail(error);
+      return data as LatexQueue;
     },
     async adminR2SaveLatex(id, latex) {
       const { error } = await sb.rpc('admin_r2_save_latex', { p_id: id, p_latex: latex, p_meta: null });

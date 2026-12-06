@@ -1,12 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import renderMathInElement from 'katex/contrib/auto-render';
-import type { AdminR2Submission, Api, LatexMeta } from './api';
+import type { AdminR2Submission, Api, LatexMeta, LatexQueue } from './api';
 import { Card } from './App';
 import { fmtDateTime } from './format';
 
-// Knappen "LaTeX": en AI-model (Claude, via Edge Function 'latex') læser billederne og skriver løsningen som LaTeX.
-// Resultatet gemmes i databasen, så hver løsning højst koster tokens én gang; derefter kan det rettes i hånden,
-// kopieres eller hentes som .tex. Det koster ca. 3.300 input- + 1.000 output-tokens pr. side (≈ $0,03 med Opus 5.5).
+// Knappen "LaTeX": løsningen sættes i kø, og LaTeX-workeren (tools/latex_worker.mjs: Claude Code på en træners PC,
+// på abonnementet, så det koster intet ekstra) læser billederne og skriver løsningen som LaTeX. Resultatet gemmes i
+// databasen; derefter kan det rettes i hånden, kopieres eller hentes som .tex. Panelet spørger hvert 4. sekund, mens den er i kø.
+const WORKER_IDLE_MS = 2 * 60_000; // workeren spørger hvert 15. sekund; længere tavshed = PC'en er slukket
 
 const PREAMBLE = `\\documentclass[11pt]{article}
 \\usepackage[utf8]{inputenc}
@@ -27,23 +28,37 @@ export default function LatexPanel({ api, sub, source, onChange }: {
   const [busy, setBusy] = useState(false);
   const [confirmRedo, setConfirmRedo] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [queue, setQueue] = useState<LatexQueue | null>(sub.latex_queue);
 
-  async function generate(force: boolean) {
+  // Nye data fra serveren (efter opdatering): workeren kan have gemt LaTeX'en eller meldt en fejl.
+  useEffect(() => {
+    setQueue(sub.latex_queue);
+    if (draft === null) {
+      setLatex(sub.latex);
+      setMeta(sub.latex_meta);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sub]);
+  const waiting = !!queue && !queue.error;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => void onChange().catch(() => {}), 4000);
+    return () => clearInterval(t);
+  }, [waiting, onChange]);
+
+  async function generate() {
     setBusy(true);
     setMsg(null);
     setConfirmRedo(false);
     try {
-      const r = await api.adminR2Latex(sub.id, force);
-      setLatex(r.latex);
-      setMeta(r.meta);
-      setDraft(null);
-      await onChange();
+      setQueue(await api.adminR2Latex(sub.id, sub.images));
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     } finally {
       setBusy(false);
     }
   }
+  const workerAway = waiting && (!queue.worker_seen || Date.now() - Date.parse(queue.worker_seen) > WORKER_IDLE_MS);
   async function saveDraft() {
     if (draft === null) return;
     setBusy(true);
@@ -91,9 +106,9 @@ export default function LatexPanel({ api, sub, source, onChange }: {
         )}
         <span className="ml-auto" />
         {!latex && (
-          <button disabled={busy} onClick={() => generate(false)}
+          <button disabled={busy || waiting} onClick={generate}
             className="rounded-lg bg-tc px-4 py-1.5 text-sm font-semibold text-white hover:bg-tc-dark disabled:opacity-50">
-            {busy ? 'Læser håndskriften …' : 'LaTeX'}
+            {waiting ? 'Læser håndskriften …' : queue?.error ? 'Prøv igen' : 'LaTeX'}
           </button>
         )}
         {latex && draft === null && (
@@ -105,13 +120,23 @@ export default function LatexPanel({ api, sub, source, onChange }: {
         )}
       </div>
 
-      {!latex && !busy && (
+      {!latex && !waiting && !queue?.error && (
         <p className="mt-2 text-xs text-slate-500">
-          AI læser {pages === 1 ? 'siden' : `de ${pages} sider`} og skriver løsningen som LaTeX (ca. {(0.035 * pages).toFixed(2).replace('.', ',')} $ ≈ {Math.max(1, Math.round(0.24 * pages * 10) / 10).toString().replace('.', ',')} kr.).
+          Claude læser {pages === 1 ? 'siden' : `de ${pages} sider`} og skriver løsningen som LaTeX (gratis: Claude Code på trænerens abonnement).
           Resultatet gemmes, så det kun sker én gang pr. løsning.
         </p>
       )}
-      {busy && !latex && <div className="mt-3 h-24 animate-pulse rounded-lg bg-slate-100" />}
+      {waiting && (
+        <p className="mt-2 text-xs text-slate-500">
+          {workerAway
+            ? <>I kø. LaTeX-workeren kører ikke lige nu{queue.worker_seen ? ` (sidst aktiv ${fmtDateTime(queue.worker_seen)})` : ''}; LaTeX'en laves, så snart den kører igen.</>
+            : <>Claude læser {pages === 1 ? 'siden' : `de ${pages} sider`} … det tager normalt under et minut{latex ? '; den nye udgave erstatter den gamle' : ''}.</>}
+        </p>
+      )}
+      {queue?.error && (
+        <p className="mt-2 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-800">LaTeX mislykkedes: {queue.error}</p>
+      )}
+      {waiting && !latex && <div className="mt-3 h-24 animate-pulse rounded-lg bg-slate-100" />}
 
       {latex && draft === null && (view === 'vis'
         ? <LatexPreview latex={latex} className="mt-3 rounded-lg bg-slate-50 px-4 py-3 text-sm leading-relaxed" />
@@ -131,18 +156,18 @@ export default function LatexPanel({ api, sub, source, onChange }: {
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
           {meta && (
             <span title="Tokens brugt, da LaTeX'en blev lavet (output inkluderer modellens tænkning)">
-              {meta.model} · {k(meta.input_tokens)} ind / {k(meta.output_tokens)} ud · ${Number(meta.cost_usd).toFixed(3)}{meta.at ? ` · ${fmtDateTime(meta.at)}` : ''}
+              {meta.model} · {k(meta.input_tokens)} ind / {k(meta.output_tokens)} ud{Number(meta.cost_usd) > 0 ? ` · $${Number(meta.cost_usd).toFixed(3)}` : ''}{meta.at ? ` · ${fmtDateTime(meta.at)}` : ''}
             </span>
           )}
           <span className="ml-auto" />
           {confirmRedo ? (
             <>
-              <span>Lav LaTeX igen med AI? Det koster tokens igen, og dine rettelser forsvinder.</span>
-              <button disabled={busy} onClick={() => generate(true)} className="rounded-md bg-tc px-2 py-0.5 font-semibold text-white">Ja</button>
+              <span>Lav LaTeX igen med Claude? Dine rettelser forsvinder.</span>
+              <button disabled={busy} onClick={generate} className="rounded-md bg-tc px-2 py-0.5 font-semibold text-white">Ja</button>
               <button onClick={() => setConfirmRedo(false)} className="rounded-md px-2 py-0.5 hover:bg-slate-100">Nej</button>
             </>
           ) : (
-            draft === null && <button disabled={busy} onClick={() => setConfirmRedo(true)} className="underline hover:text-tc disabled:opacity-50">{busy ? 'Arbejder …' : 'Lav igen'}</button>
+            draft === null && <button disabled={busy || waiting} onClick={() => setConfirmRedo(true)} className="underline hover:text-tc disabled:opacity-50">{waiting ? 'Arbejder …' : 'Lav igen'}</button>
           )}
         </div>
       )}

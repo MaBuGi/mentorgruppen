@@ -654,6 +654,22 @@ create table if not exists public.r2_submissions (
 -- latex: AI-transskription af billederne (knappen "LaTeX" hos admins/assistenter), gemt så den kun koster tokens én gang.
 alter table public.r2_submissions add column if not exists latex text check (char_length(latex) <= 100000);
 alter table public.r2_submissions add column if not exists latex_meta jsonb; -- {model, input_tokens, output_tokens, cost_usd, at}
+-- Kø til LaTeX-workeren (tools/latex_worker.mjs på en træners PC, Claude Code på abonnementet: ingen API-nøgle).
+-- urls: signerede billedlinks lavet af den admin, der trykkede (workeren har ingen adgang til bucket'en).
+create table if not exists public.r2_latex_queue (
+  submission_id bigint primary key references public.r2_submissions(id) on delete cascade,
+  urls          text[] not null,
+  requested_at  timestamptz not null default now(),
+  requested_by  uuid references auth.users(id) on delete set null,
+  error         text
+);
+alter table public.r2_latex_queue enable row level security; -- kun gennem funktionerne nedenfor
+-- Workerens nøgle (kun sha256-hash gemmes) og hvornår den sidst spurgte efter arbejde.
+create table if not exists public.latex_worker (
+  token_hash text primary key,
+  last_seen  timestamptz
+);
+alter table public.latex_worker enable row level security;
 -- Koncepter (træet på forsiden): en koncept-opgave er en Runde 2-opgave med concept sat (se afsnittet "Koncepter" nederst).
 alter table public.r2_problems add column if not exists concept text;          -- fx 'broeker'; null = almindelig Runde 2-opgave
 alter table public.r2_problems add column if not exists numeric boolean not null default false; -- kan besvares med et tal
@@ -797,6 +813,9 @@ begin
                                         'created_at', s.created_at, 'verdict', s.verdict, 'feedback', s.feedback,
                                         'reviewed_by', s.reviewed_by, 'reviewed_at', s.reviewed_at, 'seen_at', s.seen_at,
                                         'latex', s.latex, 'latex_meta', s.latex_meta,
+                                        'latex_queue', (select json_build_object('requested_at', q.requested_at, 'error', q.error,
+                                                                 'worker_seen', (select max(w.last_seen) from public.latex_worker w))
+                                                        from public.r2_latex_queue q where q.submission_id = s.id),
                                         'hint_at', (select h.at from public.r2_hints h
                                                     where h.user_id = s.user_id and h.problem_id = s.problem_id))
                       order by s.created_at)
@@ -1066,8 +1085,8 @@ drop trigger if exists r2_notify on public.r2_submissions;
 create trigger r2_notify after insert on public.r2_submissions for each row execute function public.r2_notify_trigger();
 
 -- ------------------------------------------------------------------ LaTeX (AI-transskription af billederne)
--- Knappen "LaTeX" kalder Edge Function 'latex' (supabase/functions/latex), som sender billederne til Claude og gemmer
--- resultatet i r2_submissions.latex, så hver løsning kun koster tokens én gang.
+-- Knappen "LaTeX" sætter løsningen i kø (admin_r2_request_latex). LaTeX-workeren (tools/latex_worker.mjs, Claude Code
+-- på en træners PC) henter køen, transskriberer billederne og gemmer resultatet i r2_submissions.latex.
 
 -- Det Edge Function'en skal bruge: billederne, opgaveteksten og et evt. gemt resultat. Kun for admins/assistenter.
 create or replace function public.admin_r2_latex_job(p_id bigint) returns json
@@ -1127,6 +1146,84 @@ revoke all on function public.admin_r2_latex_job(bigint), public.admin_r2_save_l
   public.admin_r2_ai_usage() from public, anon;
 grant execute on function public.admin_r2_latex_job(bigint), public.admin_r2_save_latex(bigint, text, jsonb),
   public.admin_r2_ai_usage() to authenticated;
+
+-- Sæt en løsning i kø til LaTeX-workeren (også "Lav igen": den gamle LaTeX bliver stående, til den nye er klar).
+create or replace function public.admin_r2_request_latex(p_id bigint, p_urls text[]) returns json
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  if not exists (select 1 from public.r2_submissions where id = p_id) then
+    raise exception 'Løsningen findes ikke.';
+  end if;
+  if coalesce(array_length(p_urls, 1), 0) not between 1 and 10
+     or exists (select 1 from unnest(p_urls) u where u !~ '^https://') then
+    raise exception 'Ugyldige billedlinks.';
+  end if;
+  insert into public.r2_latex_queue (submission_id, urls, requested_by) values (p_id, p_urls, auth.uid())
+    on conflict (submission_id) do update
+      set urls = excluded.urls, requested_at = now(), requested_by = excluded.requested_by, error = null;
+  return json_build_object('requested_at', now(), 'error', null,
+                           'worker_seen', (select max(last_seen) from public.latex_worker));
+end;
+$$;
+revoke all on function public.admin_r2_request_latex(bigint, text[]) from public, anon;
+grant execute on function public.admin_r2_request_latex(bigint, text[]) to authenticated;
+
+-- Workerens funktioner: kaldes med den offentlige nøgle + workerens hemmelige nøgle (p_token).
+create or replace function public.latex_worker_check(p_token text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  update public.latex_worker set last_seen = now()
+    where token_hash = encode(sha256(convert_to(coalesce(p_token, ''), 'UTF8')), 'hex');
+  if not found then
+    raise exception 'Ugyldig worker-nøgle.';
+  end if;
+end;
+$$;
+revoke all on function public.latex_worker_check(text) from public, anon, authenticated;
+
+create or replace function public.latex_worker_jobs(p_token text) returns json
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform public.latex_worker_check(p_token);
+  return coalesce((
+    select json_agg(json_build_object('id', q.submission_id, 'urls', q.urls, 'problem', p.text, 'source', p.source)
+                    order by q.requested_at)
+    from public.r2_latex_queue q
+    join public.r2_submissions s on s.id = q.submission_id
+    join public.r2_problems p on p.id = s.problem_id
+    where q.error is null), '[]'::json);
+end;
+$$;
+
+create or replace function public.latex_worker_save(p_token text, p_id bigint, p_latex text, p_meta jsonb) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform public.latex_worker_check(p_token);
+  if char_length(p_latex) > 100000 then
+    raise exception 'LaTeX-teksten er for lang.';
+  end if;
+  update public.r2_submissions
+    set latex = nullif(btrim(p_latex), ''), latex_meta = coalesce(p_meta, '{}'::jsonb) || jsonb_build_object('at', now())
+    where id = p_id;
+  delete from public.r2_latex_queue where submission_id = p_id;
+end;
+$$;
+
+create or replace function public.latex_worker_fail(p_token text, p_id bigint, p_error text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform public.latex_worker_check(p_token);
+  update public.r2_latex_queue set error = left(coalesce(nullif(btrim(p_error), ''), 'Ukendt fejl.'), 500)
+    where submission_id = p_id;
+end;
+$$;
+revoke all on function public.latex_worker_jobs(text), public.latex_worker_save(text, bigint, text, jsonb),
+  public.latex_worker_fail(text, bigint, text) from public;
+grant execute on function public.latex_worker_jobs(text), public.latex_worker_save(text, bigint, text, jsonb),
+  public.latex_worker_fail(text, bigint, text) to anon, authenticated;
 
 -- ================================================================== Runde 2: hint og videoer
 -- Hint: eleven kan se opgavens idé (r2_keys.idea) gennem r2_hint(), men kun for åbne opgaver. Første gang logges i

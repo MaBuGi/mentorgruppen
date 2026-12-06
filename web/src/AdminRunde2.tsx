@@ -116,7 +116,7 @@ export default function AdminRunde2({ api, staff, onPending }: { api: Api; staff
           )}
           {ai && ai.conversions > 0 && (
             <div className="mt-1 text-[11px] text-slate-500" title={`${ai.input_tokens.toLocaleString('da-DK')} input- og ${ai.output_tokens.toLocaleString('da-DK')} output-tokens`}>
-              LaTeX med AI: {ai.conversions} stk. · ${Number(ai.cost_usd).toFixed(2)}
+              LaTeX med AI: {ai.conversions} stk.{Number(ai.cost_usd) > 0 ? ` · $${Number(ai.cost_usd).toFixed(2)}` : ''}
             </div>
           )}
         </Card>

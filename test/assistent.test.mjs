@@ -147,6 +147,47 @@ assert.deepEqual(await one('admin', `select admin_r2_ai_usage() as r`), { conver
 await fails('ida', `select admin_r2_latex_job(999999)`, [], /findes ikke/);
 ok('LaTeX gemmes én gang pr. løsning og kan rettes; forbruget summeres; elever har ikke adgang');
 
+// LaTeX-workeren (Claude Code på en PC): kø med signerede links, workerens nøgle, gem/fejl.
+async function anon(sql, params = []) {
+  return db.transaction(async (tx) => {
+    await tx.query(`select set_config('request.jwt.claims', '{}', true)`);
+    await tx.exec(`set local role anon`);
+    return (await tx.query(sql, params)).rows;
+  });
+}
+const anonOne = async (sql, params = []) => (await anon(sql, params))[0].r;
+await db.query(`insert into latex_worker (token_hash) values (encode(sha256(convert_to('hemmelig', 'UTF8')), 'hex'))`);
+await fails('eva', `select admin_r2_request_latex($1, $2)`, [s5, ['https://x/1']], /Kun for administratorer/);
+await fails('ida', `select admin_r2_request_latex($1, $2)`, [s5, []], /Ugyldige billedlinks/);
+await fails('ida', `select admin_r2_request_latex($1, $2)`, [s5, ['javascript:alert(1)']], /Ugyldige billedlinks/);
+const queued = await one('ida', `select admin_r2_request_latex($1, $2) as r`, [s5, ['https://x/1']]);
+assert.equal(queued.worker_seen, null); // workeren har aldrig spurgt
+await assert.rejects(() => anon(`select latex_worker_jobs('forkert')`), /Ugyldig worker-nøgle/);
+for (const t of ['r2_latex_queue', 'latex_worker']) { // RLS uden politikker: ingen direkte adgang
+  const rows = await anon(`select * from ${t}`).catch((e) => (/permission denied/.test(e.message) ? [] : Promise.reject(e)));
+  assert.deepEqual(rows, []);
+}
+await assert.rejects(() => anon(`select latex_worker_check('hemmelig')`), /permission denied/);
+const jobs = await anonOne(`select latex_worker_jobs('hemmelig') as r`);
+assert.deepEqual(jobs.map((j) => [j.id, j.urls]), [[s5, ['https://x/1']]]);
+assert.ok(jobs[0].problem.length > 0);
+let q5 = (await one('admin', `select admin_r2() as r`)).submissions.find((s) => s.id === s5).latex_queue;
+assert.ok(q5.worker_seen && !q5.error);
+await anon(`select latex_worker_fail('hemmelig', $1, 'Billedlinkene er udløbet.')`, [s5]);
+assert.deepEqual(await anonOne(`select latex_worker_jobs('hemmelig') as r`), []); // fejlede job tages ikke igen
+q5 = (await one('admin', `select admin_r2() as r`)).submissions.find((s) => s.id === s5).latex_queue;
+assert.equal(q5.error, 'Billedlinkene er udløbet.');
+await as('ida', `select admin_r2_request_latex($1, $2)`, [s5, ['https://x/2']]); // "Prøv igen" nulstiller fejlen
+assert.equal((await anonOne(`select latex_worker_jobs('hemmelig') as r`)).length, 1);
+await anon(`select latex_worker_save('hemmelig', $1, ' Lad $a=3$. ', $2)`, [s5, { model: 'opus (Claude Code)', input_tokens: 4000, output_tokens: 300, cost_usd: 0 }]);
+const done = (await one('admin', `select admin_r2() as r`)).submissions.find((s) => s.id === s5);
+assert.equal(done.latex, 'Lad $a=3$.');
+assert.equal(done.latex_meta.model, 'opus (Claude Code)');
+assert.ok(done.latex_meta.at);
+assert.equal(done.latex_queue, null);
+await assert.rejects(() => anon(`select latex_worker_save('forkert', $1, 'x', null)`, [s5]), /Ugyldig worker-nøgle/);
+ok('LaTeX-workeren: kun admins sætter i kø, kun med den rigtige nøgle hentes/gemmes; fejl vises og kan prøves igen');
+
 console.log('Alpha');
 assert.equal(await one('otto', `select is_alpha() as r`), false);
 await fails('otto', `select admin_set_alpha('otto@example.dk', true)`, [], /Kun for administratorer/);
