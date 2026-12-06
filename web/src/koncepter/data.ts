@@ -9,8 +9,9 @@ export type Felt = 'regneteknik' | 'algebra' | 'talteori' | 'geometri' | 'kombin
 export type Trin = { fil: string; titel: string } | { opgave: string }
   | { side: 'binom-notation'; titel: string } // en forklaringsside (React-komponent i Fokus.tsx)
   | { klip: number; titel: string }; // en trinvis gennemgang: koncept/<id>/klip_01.mp4 …, styres med Enter/pilene
-// YouTube-id, en Runde 2-opgaves video, eller et forløb af videoer og opgaver (koncept-videoer i 'r2_media').
-export type Video = { yt: string; start?: number } | { r2: string } | { forloeb: Trin[] };
+// En Runde 2-opgaves video eller et forløb af videoer og opgaver (koncept-videoer i 'r2_media').
+// Aldrig YouTube: indlejrede YouTube-videoer viser reklamer. Kun egne videoer fra 'r2_media'.
+export type Video = { r2: string } | { forloeb: Trin[] };
 // En del af et oplæg, vist mellem to opgaver (efter opgave `efter`): klippene koncept/<id>/<fil>_01.mp4 … i trin.
 export type Laer = { efter: number; titel: string; fil: string; klip: number };
 export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video; laer?: Laer[] };
@@ -54,7 +55,7 @@ export const KONCEPTER: Koncept[] = [
   k('talteori', 'diofantiske', 'Diofantiske ligninger', 'Ligninger, hvor løsningerne skal være heltal.', 'diofantisk'),
 
   k('geometri', 'arealer', 'Arealer', 'Del figuren op, og regn arealer på to måder.', 'arealer'),
-  k('geometri', 'vinkeljagten', 'Vinkeljagten', 'Find alle vinklerne: vinkelsum, topvinkler og parallelle linjer.', 'vinkeljagt', { yt: 'OkmNXy7er84' }),
+  k('geometri', 'vinkeljagten', 'Vinkeljagten', 'Find alle vinklerne: vinkelsum, topvinkler og parallelle linjer.', 'vinkeljagt'),
   k('geometri', 'pythagoras', 'Pythagoras', 'Retvinklede trekanter overalt.', 'pythagoras'),
   k('geometri', 'ligedannethed', 'Ligedannethed', 'Samme form, anden størrelse: forhold mellem sider.', 'ligedannet'),
   k('geometri', 'trigonometri', 'Trigonometri', 'Sinus, cosinus og sinusrelationen.', 'trigonometri'),

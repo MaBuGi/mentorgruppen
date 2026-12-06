@@ -192,23 +192,15 @@ function VideoTrin({ api, k, harOpg, onOpg }: { api: Api; k: Koncept; harOpg: bo
   const farve = feltFarve(k.felt);
   const [slut, setSlut] = useState(false);
   const v = k.video;
-  const params = new URLSearchParams({ rel: '0', modestbranding: '1', playsinline: '1', hl: 'da', cc_lang_pref: 'da', autoplay: '1' });
   return (
     <div className="space-y-6">
       <h1 className="text-center text-2xl font-bold">{k.navn}</h1>
       {!v && <p className="text-center text-slate-500">Videoen kommer snart.</p>}
-      {v && 'yt' in v && (
-        <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-xl">
-          <iframe className="h-full w-full" title={k.navn} allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
-            src={`https://www.youtube-nocookie.com/embed/${v.yt}?${params}${v.start ? `&start=${v.start}` : ''}`}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" />
-        </div>
-      )}
       {v && 'r2' in v && <R2Video api={api} problem={v.r2} kind="opgave" onEnded={() => setSlut(true)} />}
       {v && 'forloeb' in v && <Forloeb api={api} k={k} trin={v.forloeb} onSlut={() => setSlut(true)} />}
       <div className="flex justify-center">
         {harOpg ? (
-          <Knap primær={slut || !v || 'yt' in v} farve={farve} onClick={onOpg} className={slut ? 'pop' : ''}>Til opgaverne →</Knap>
+          <Knap primær={slut || !v} farve={farve} onClick={onOpg} className={slut ? 'pop' : ''}>Til opgaverne →</Knap>
         ) : (
           <a href="#trae" className={'rounded-xl px-5 py-2.5 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50 ' + (slut ? 'pop' : '')}>← Tilbage til træet</a>
         )}
