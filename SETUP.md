@@ -272,3 +272,21 @@ mail/optagelsesmail.gs     Apps Script, der sender optagelsesmailen
 test/ansoegning.test.mjs   tests af formular, admin og mailkø:  cd test && node ansoegning.test.mjs
 ```
 `npm run dev:mock` har fem demoansøgere; "sendte" mails skrives i browserens konsol.
+
+## Geometrifigurer (interaktive) og Tegnebrættet
+
+Geometrifigurer skrives som små Python-filer i manim-stil og vises på siden som interaktive SVG-figurer
+(`web/src/geo/`). Stregerne tegnes op, når opgaven åbnes. Eleven kan holde musen over vinkler, punkter og skæringer,
+markere vinkler og tegne linjer, cirkler og vinkler med musen. Elevens tegninger gemmes kun i browseren (localStorage).
+
+- En figur til en koncept-opgave: læg `content/koncepter/fig/<navn>.py`, og skriv `Figur: <navn>.py` som første linje i
+  opgaven. `python3 tools/build_koncepter.py` gemmer den som `geo:{…}` i `r2_problems.figure` (ingen ny kolonne).
+  Kør derefter `supabase/seed_koncepter.sql` i SQL-editoren som før.
+- Byg og kontrollér en figur: `python3 tools/geo/mgeo.py content/koncepter/fig/<navn>.py --check`. Hele API'et står
+  øverst i `tools/geo/mgeo.py` (Dot, Midpoint, Intersection, Circumcenter, Line, FullLine, Circle, Polygon, Angle …).
+- Gradtal vises ikke i opgaver, fordi de ellers ville afsløre svaret i en vinkeljagt. `config(measures='button')` giver
+  eleven en "Vis mål"-knap, og `config(measures=True)` viser gradtallene fra start.
+- Tegnebrættet (fanen *Tegnebræt*, `#tegn`) er et frit lærred med eksempler fra `tools/geo/eksempler/*.py`. Efter en
+  ændring: `python3 tools/geo/build_eksempler.py` (skriver `web/src/geo/eksempler.json`).
+- Til videoer: `mgeo.to_manim(mgeo.load('fig.py'))` giver samme figur som manim-objekter i sidens farver.
+- Test: `node --test test/geo.test.mjs`.

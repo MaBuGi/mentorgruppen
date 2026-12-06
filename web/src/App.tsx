@@ -11,7 +11,8 @@ import { ThemeToggle } from './theme';
 import Trae from './koncepter/Trae';
 import Fokus, { parseFokus, vagt } from './koncepter/Fokus';
 import { useKData } from './koncepter/state';
-import { IkonAdmin, IkonMig, IkonTrae } from './koncepter/icons';
+import { IkonAdmin, IkonMig, IkonTegn, IkonTrae } from './koncepter/icons';
+import Tegnebraet from './geo/Tegnebraet';
 import MinSide from './MinSide';
 import Indstillinger, { Menu } from './Indstillinger';
 
@@ -20,14 +21,14 @@ import Indstillinger, { Menu } from './Indstillinger';
 // Opgaver-fanen (1. runde, ugeopgaverne) er lukket nu, hvor 1. runde er overstået; administratorerne kan stadig se
 // ugeopgaverne og elevernes fremskridt under Admin → Ugeopgaver. Gamle links til #opgaver åbner Runde 2.
 // Strategier-fanen (indlejrede YouTube-videoer) er fjernet: YouTube viste reklamer. Ingen YouTube på siden.
-type Tab = 'trae' | 'koncept' | 'min' | 'ansog' | 'indstillinger' | 'admin';
+type Tab = 'trae' | 'koncept' | 'tegn' | 'min' | 'ansog' | 'indstillinger' | 'admin';
 // #admin/r2/123 (link i notifikationsmailen) åbner Admin → Runde 2 med løsning 123.
 const tabFromHash = (): Tab => {
   const h = location.hash.replace('#', '').split('/')[0];
   // #ansog er den offentlige ansøgning til Runde 2-træningen; den virker også uden login.
   // Runde 2-fanen og Min træningsplan er skjult for eleverne (mentorerne ser planerne under Admin → Træningsplaner);
   // gamle links (#runde2, #opgaver, #plan) åbner træet.
-  return h === 'admin' || h === 'min' || h === 'ansog' || h === 'indstillinger' || h === 'koncept' ? h : 'trae';
+  return h === 'admin' || h === 'min' || h === 'ansog' || h === 'indstillinger' || h === 'koncept' || h === 'tegn' ? h : 'trae';
 };
 
 // Løsninger uden feedback i de emner, man retter (assistenter med valgte emner ser kun deres egne i tallet).
@@ -159,6 +160,7 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
     <Shell
       nav={[
         { id: 'trae', label: 'Træet', icon: <IkonTrae /> },
+        { id: 'tegn', label: 'Tegnebræt', icon: <IkonTegn /> },
         { id: 'min', label: 'Min side', icon: <IkonMig />, badge: unseenK },
         ...(admin ? [{ id: 'admin', label: 'Admin', icon: <IkonAdmin />, badge: pending }] : []),
       ]}
@@ -174,6 +176,7 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
       mock={api.mock}
     >
       {shown === 'trae' && <Trae data={kd} />}
+      {shown === 'tegn' && <Tegnebraet />}
       {shown === 'min' && <MinSide api={api} data={kd} name={name} />}
       {shown === 'ansog' && <Ansog api={api} loggedIn email={email} />}
       {shown === 'indstillinger' && <Indstillinger />}

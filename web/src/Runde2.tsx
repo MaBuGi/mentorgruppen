@@ -5,6 +5,7 @@ import MathHtml from './MathHtml';
 import UserText from './UserText';
 import { compressImage, fmtBytes, MAX_PAGES } from './image';
 import { fmtDateTime } from './format';
+import Figur from './geo/Figur';
 
 // Runde 2: åbne opgaver fra Abelkonkurrencens 2. runde og finale, ordnet efter emne. Eleven skriver en fuld løsning
 // på papir, uploader billeder af den, og en mentor giver en vurdering og skriftlig feedback.
@@ -148,7 +149,7 @@ function R2Card({ api, problem, subs, unseen, reload }: {
         </div>
       </div>
       <MathHtml html={problem.text} className="space-y-2 leading-relaxed" />
-      {problem.figure && <img src={problem.figure.startsWith('data:') ? problem.figure : `./fig/${problem.figure}`} alt="Figur" className="figure mx-auto mt-3 max-h-60" loading="lazy" />}
+      {problem.figure && <Figur figure={problem.figure} opgave={problem.id} imgClass="mt-3 max-h-60" geoClass="mt-3" />}
       <R2Video api={api} problem={problem.id} kind="opgave" autoplay />
 
       <div className="mt-4 flex flex-wrap gap-2">
