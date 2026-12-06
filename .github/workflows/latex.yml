@@ -24,7 +24,10 @@ jobs:
         with: { node-version: 22 }
       - id: q
         if: env.WORKER_TOKEN != ''  # hemmelighederne er ikke sat endnu: gør intet (ingen fejlmails)
-        run: echo "pending=$(node tools/latex_worker.mjs --pending)" >> "$GITHUB_OUTPUT"
+        # Fejler højt (fx forkert nøgle). Nøglens sha256-start logges, så den kan sammenlignes med latex_worker.token_hash.
+        run: |
+          p=$(node tools/latex_worker.mjs --pending) || { echo "worker-nøgle sha256: $(printf %s "$WORKER_TOKEN" | sha256sum | cut -c1-12)…"; exit 1; }
+          echo "pending=$p" >> "$GITHUB_OUTPUT"
       - if: fromJSON(steps.q.outputs.pending || '0') > 0
         run: npm install -g @anthropic-ai/claude-code
       - if: fromJSON(steps.q.outputs.pending || '0') > 0
