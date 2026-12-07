@@ -1867,7 +1867,7 @@ revoke all on function public.is_alpha(), public.admin_alpha(), public.admin_set
 grant execute on function public.is_alpha(), public.admin_alpha(), public.admin_set_alpha(text, boolean) to authenticated;
 
 -- ================================================================== Tider i juleferien (Min side → Mine tider)
--- Grupperne mødes online tre gange i juleferien (21/12 2026 – 2/1 2027, som i teaseren). Eleven markerer på Min side,
+-- Grupperne mødes online tre gange i juleferien (20/12 2026 – 2/1 2027; 1. møde 20.–22/12, 2. møde 26.–27/12, 3. møde ~2/1). Eleven markerer på Min side,
 -- hvornår hun/han IKKE kan: hele dage eller tidsrum (kl. 8–22, kvarterer). Alt, der ikke er markeret, regnes som ledigt.
 -- Ét objekt pr. elev:  dage = {"2026-12-24": {"hele": true}, "2026-12-27": {"tider": [{"fra": 600, "til": 780, "note": "…"}]}}
 -- (fra/til i minutter efter midnat). Mentorerne ser alle svar under Admin → Tider og finder fælles ledige tider.
@@ -1919,7 +1919,7 @@ begin
     raise exception 'Ugyldige tider.';
   end if;
   for k, v in select * from jsonb_each(p_dage) loop
-    if k !~ '^\d{4}-\d{2}-\d{2}$' or k::date < date '2026-12-21' or k::date > date '2027-01-02' then
+    if k !~ '^\d{4}-\d{2}-\d{2}$' or k::date < date '2026-12-20' or k::date > date '2027-01-02' then
       raise exception 'Datoen % er ikke i juleferien.', k;
     end if;
     if jsonb_typeof(v) <> 'object' then
@@ -1979,3 +1979,111 @@ revoke all on function public.maa_markere_tider(), public.mine_tider(), public.g
   from public, anon;
 grant execute on function public.maa_markere_tider(), public.mine_tider(), public.gem_tider(jsonb, text), public.admin_tider()
   to authenticated;
+
+-- ================================================================== Grupper (Admin → Grupper)
+-- Mentorerne fordeler de optagne elever (ansøgningerne) i grupper på 3–5 og vælger gruppens tre mødetider ud fra
+-- elevernes tider. En ansøgning uden række i gruppe_medlemmer er "ikke i en gruppe endnu" (også alle, der ansøger sent).
+-- moeder = {"1": "2026-12-21T19:00", "2": …, "3": …} (dansk tid, starttidspunkt; mødet varer 1,5 time).
+create table if not exists public.grupper (
+  id         bigint generated always as identity primary key,
+  navn       text not null check (char_length(navn) between 1 and 60),
+  moeder     jsonb not null default '{}'::jsonb,
+  note       text check (char_length(note) <= 1000),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.gruppe_medlemmer (
+  application_id bigint primary key references public.applications(id) on delete cascade,
+  gruppe_id      bigint not null references public.grupper(id) on delete cascade
+);
+alter table public.grupper enable row level security;
+alter table public.gruppe_medlemmer enable row level security;
+revoke all on public.grupper, public.gruppe_medlemmer from anon, authenticated;
+-- Ingen policies: alt går gennem funktionerne nedenfor (kun mentorer).
+
+create or replace function public.admin_grupper() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('id', g.id, 'navn', g.navn, 'moeder', g.moeder, 'note', g.note,
+             'medlemmer', coalesce((select json_agg(m.application_id order by m.application_id)
+                                    from public.gruppe_medlemmer m where m.gruppe_id = g.id), '[]'::json))
+           order by g.id)
+    from public.grupper g), '[]'::json);
+end;
+$$;
+
+create or replace function public.admin_gruppe_ny(p_navn text) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  ny bigint;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  insert into public.grupper (navn) values (coalesce(nullif(btrim(p_navn), ''), 'Gruppe')) returning id into ny;
+  return ny;
+end;
+$$;
+
+-- Gem navn, mødetider og note. Mødetiderne skal være 'YYYY-MM-DDTHH:MM' eller mangle.
+create or replace function public.admin_gruppe_gem(p_id bigint, p_navn text, p_moeder jsonb, p_note text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  k text;
+  v jsonb;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  if p_moeder is null or jsonb_typeof(p_moeder) <> 'object' then
+    raise exception 'Ugyldige mødetider.';
+  end if;
+  for k, v in select * from jsonb_each(p_moeder) loop
+    if k not in ('1', '2', '3') or jsonb_typeof(v) <> 'string'
+       or (v #>> '{}') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$' then
+      raise exception 'Ugyldig mødetid: %', v;
+    end if;
+  end loop;
+  update public.grupper set navn = coalesce(nullif(btrim(p_navn), ''), navn), moeder = p_moeder,
+                            note = nullif(btrim(coalesce(p_note, '')), '')
+   where id = p_id;
+  if not found then
+    raise exception 'Gruppen findes ikke.';
+  end if;
+end;
+$$;
+
+-- Slet en gruppe: medlemmerne bliver "ikke i en gruppe endnu".
+create or replace function public.admin_gruppe_slet(p_id bigint) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  delete from public.grupper where id = p_id;
+end;
+$$;
+
+-- Flyt en elev (ansøgning) til en gruppe, eller ud af grupperne med p_gruppe = null.
+create or replace function public.admin_gruppe_flyt(p_application bigint, p_gruppe bigint) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  if p_gruppe is null then
+    delete from public.gruppe_medlemmer where application_id = p_application;
+  else
+    insert into public.gruppe_medlemmer (application_id, gruppe_id) values (p_application, p_gruppe)
+      on conflict (application_id) do update set gruppe_id = excluded.gruppe_id;
+  end if;
+end;
+$$;
+
+revoke all on function public.admin_grupper(), public.admin_gruppe_ny(text), public.admin_gruppe_gem(bigint, text, jsonb, text),
+  public.admin_gruppe_slet(bigint), public.admin_gruppe_flyt(bigint, bigint) from public, anon;
+grant execute on function public.admin_grupper(), public.admin_gruppe_ny(text), public.admin_gruppe_gem(bigint, text, jsonb, text),
+  public.admin_gruppe_slet(bigint), public.admin_gruppe_flyt(bigint, bigint) to authenticated;

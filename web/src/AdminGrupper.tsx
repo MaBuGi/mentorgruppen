@@ -1,0 +1,295 @@
+// Admin → Grupper: fordel de optagne elever i grupper på 3–5, og vælg gruppens tre mødetider ud fra elevernes tider
+// (Min side → Mine tider). Alle starter i "Ikke i en gruppe endnu", også dem, der ansøger efter fristen.
+// Flyt en elev: træk kortet hen på en gruppe, eller tryk på kortet og så "Flyt hertil". Når en elev er valgt, viser hver
+// gruppe, hvor mange af de tre møder der stadig har en tid, hvor alle kan, hvis eleven kommer med.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { AdminTider as Tider, Api, Gruppe } from './api';
+import { Card, Spinner } from './App';
+import { MOEDER, MOEDE_MINUTTER, TIDER } from './config';
+import { HELLIGDAGE, dagNavn, kl } from './Tider';
+import { MAAL, MAAL_FARVE, optaget } from './AdminTider';
+
+type Elev = Tider[number];
+type Moede = (typeof MOEDER)[number];
+type Forslag = { dag: string; fra: number; kanIkke: Elev[] };
+
+const svaret = (e: Elev) => !!e.updated_at;
+const fornavn = (e: Elev) => e.name.split(' ')[0];
+
+// Hvem i gruppen kan ikke et møde, der starter `fra` på dagen `dag`? (Elever uden svar regnes som ledige.)
+function kanIkke(medl: Elev[], dag: string, fra: number): Elev[] {
+  return medl.filter((e) => optaget(e.dage, dag).some((t) => t.fra < fra + MOEDE_MINUTTER && t.til > fra));
+}
+
+// De bedste starttider for et møde: færrest, der ikke kan; så den foretrukne dag; så kl. 10–20 og hele timer.
+function forslag(medl: Elev[], m: Moede, antal = 3): Forslag[] {
+  const alle: (Forslag & { straf: number })[] = [];
+  const helst = new Date(m.helst).getTime();
+  for (const dag of m.dage) {
+    const afstand = Math.abs(new Date(dag).getTime() - helst) / 864e5;
+    for (let fra = TIDER.start; fra + MOEDE_MINUTTER <= TIDER.slut; fra += 30) {
+      const ki = kanIkke(medl, dag, fra);
+      const tid = fra < 600 ? (600 - fra) / 60 : fra > 1200 ? (fra - 1200) / 60 : 0;
+      alle.push({ dag, fra, kanIkke: ki, straf: ki.length * 100 + afstand * 4 + tid * 2 + (fra % 60 ? 0.5 : 0) + Math.abs(fra - 1080) / 600 });
+    }
+  }
+  alle.sort((a, b) => a.straf - b.straf);
+  const ud: Forslag[] = [];
+  for (const f of alle) {
+    if (ud.some((u) => u.dag === f.dag && Math.abs(u.fra - f.fra) < 180)) continue;
+    ud.push(f);
+    if (ud.length === antal) break;
+  }
+  return ud;
+}
+
+const tilTekst = (dag: string, fra: number) => `${dagNavn(dag, true)} kl. ${kl(fra)}–${kl(fra + MOEDE_MINUTTER)}`;
+const parse = (v: string | undefined) => (v ? { dag: v.slice(0, 10), fra: Number(v.slice(11, 13)) * 60 + Number(v.slice(14, 16)) } : null);
+const iso = (dag: string, fra: number) => `${dag}T${String(Math.floor(fra / 60)).padStart(2, '0')}:${String(fra % 60).padStart(2, '0')}`;
+
+export default function AdminGrupper({ api }: { api: Api }) {
+  const [elever, setElever] = useState<Tider | null>(null);
+  const [grupper, setGrupper] = useState<Gruppe[] | null>(null);
+  const [fejl, setFejl] = useState<string | null>(null);
+  const [valgt, setValgt] = useState<number | null>(null); // ansøgningens id
+  const [kopieret, setKopieret] = useState(false);
+
+  const hent = useCallback(() => Promise.all([api.adminTider(), api.adminGrupper()])
+    .then(([e, g]) => { setElever(e); setGrupper(g); })
+    .catch((e) => setFejl((e as Error).message)), [api]);
+  useEffect(() => {
+    void hent();
+    const t = setInterval(hent, 60_000);
+    return () => clearInterval(t);
+  }, [hent]);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setValgt(null); };
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, []);
+
+  const run = (f: () => Promise<unknown>) => { setFejl(null); return f().then(hent).catch((e) => setFejl((e as Error).message)); };
+  const flyt = (app: number, gruppe: number | null) => {
+    setValgt(null);
+    // Straks på skærmen; serveren bekræfter ved næste hentning.
+    setGrupper((gs) => gs && gs.map((g) => ({ ...g, medlemmer: [...g.medlemmer.filter((m) => m !== app), ...(g.id === gruppe ? [app] : [])] })));
+    void run(() => api.adminGruppeFlyt(app, gruppe));
+  };
+  const gem = (g: Gruppe) => {
+    setGrupper((gs) => gs && gs.map((x) => (x.id === g.id ? g : x)));
+    void run(() => api.adminGruppeGem(g));
+  };
+
+  const byId = useMemo(() => new Map((elever ?? []).map((e) => [e.id, e])), [elever]);
+  if (fejl && !elever) return <Card className="text-sm text-red-700">{fejl}</Card>;
+  if (!elever || !grupper) return <Spinner />;
+
+  const iGruppe = new Map<number, number>();
+  for (const g of grupper) for (const m of g.medlemmer) iGruppe.set(m, g.id);
+  const uden = elever.filter((e) => !iGruppe.has(e.id));
+  const valgtElev = valgt !== null ? byId.get(valgt) ?? null : null;
+  const medlemmer = (g: Gruppe) => g.medlemmer.map((m) => byId.get(m)).filter((e): e is Elev => !!e);
+
+  const nyGruppe = () => run(() => api.adminGruppeNy(`Gruppe ${grupper.length + 1}`));
+  const kopier = () => {
+    const tekst = grupper.map((g) => [
+      g.navn,
+      ...medlemmer(g).map((e) => `  ${e.name} <${e.email}>`),
+      ...MOEDER.map((m) => { const p = parse(g.moeder[m.nr]); return `  ${m.navn}: ${p ? tilTekst(p.dag, p.fra) : 'ikke valgt'}`; }),
+    ].join('\n')).join('\n\n');
+    void navigator.clipboard.writeText(tekst).then(() => { setKopieret(true); setTimeout(() => setKopieret(false), 2000); });
+  };
+
+  return (
+    <div className="space-y-5">
+      <Card className="space-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 className="text-lg font-bold">Grupper</h2>
+          <span className="text-sm text-slate-500">
+            <b className="tabular-nums text-fg">{elever.length - uden.length}</b> af <b className="tabular-nums text-fg">{elever.length}</b> elever er i en gruppe
+          </span>
+          <div className="ml-auto flex gap-2">
+            {grupper.length > 0 && (
+              <button onClick={kopier} className="rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50">
+                {kopieret ? 'Kopieret ✓' : 'Kopiér oversigt'}
+              </button>
+            )}
+            <button onClick={() => void nyGruppe()} className="rounded-lg bg-tc px-3 py-1.5 text-sm font-semibold text-white hover:bg-tc-dark">+ Ny gruppe</button>
+          </div>
+        </div>
+        <p className="text-sm text-slate-500">
+          Træk en elev hen på en gruppe, eller tryk på eleven og så <b>Flyt hertil</b>. Møderne varer {String(MOEDE_MINUTTER / 60).replace('.', ',')} time
+          {' '}og ligger {MOEDER.map((m) => `${Number(m.dage[0].slice(8))}.–${Number(m.dage[m.dage.length - 1].slice(8))}/${Number(m.dage[0].slice(5, 7))}`).join(', ')}.
+          {' '}Elever, der ikke har svaret, regnes som ledige.
+        </p>
+        {fejl && <p className="text-sm text-red-700">{fejl}</p>}
+      </Card>
+
+      <Spand titel="Ikke i en gruppe endnu" antal={uden.length} onDrop={(a) => flyt(a, null)}
+        knap={valgtElev && iGruppe.has(valgtElev.id) ? <button onClick={() => flyt(valgtElev.id, null)} className="rounded-lg bg-tc px-3 py-1 text-sm font-semibold text-white">Tag {fornavn(valgtElev)} ud af gruppen</button> : null}>
+        {uden.length === 0 ? <p className="text-sm text-slate-500">Alle er i en gruppe.</p> : (
+          <div className="flex flex-wrap gap-2">
+            {uden.map((e) => <ElevKort key={e.id} e={e} valgt={valgt === e.id} onVaelg={() => setValgt(valgt === e.id ? null : e.id)} />)}
+          </div>
+        )}
+      </Spand>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {grupper.map((g) => (
+          <GruppeKort key={g.id} g={g} medl={medlemmer(g)} valgt={valgt} valgtElev={valgtElev && iGruppe.get(valgtElev.id) !== g.id ? valgtElev : null}
+            onVaelg={(id) => setValgt(valgt === id ? null : id)} onFlyt={(a) => flyt(a, g.id)} onUd={(a) => flyt(a, null)} onGem={gem}
+            onSlet={() => void run(() => api.adminGruppeSlet(g.id))} />
+        ))}
+      </div>
+      {grupper.length === 0 && <p className="text-center text-sm text-slate-500">Ingen grupper endnu. Tryk <b>+ Ny gruppe</b>.</p>}
+    </div>
+  );
+}
+
+// En boks, man kan trække elever hen på.
+function Spand({ titel, antal, onDrop, knap, children, className }: {
+  titel: React.ReactNode; antal?: number; onDrop: (app: number) => void; knap?: React.ReactNode; children: React.ReactNode; className?: string;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const a = Number(e.dataTransfer.getData('text/plain')); if (a) onDrop(a); }}
+      className={'rounded-xl border bg-white p-4 shadow-sm transition ' + (over ? 'border-tc ring-2 ring-tc/40' : 'border-slate-200') + ' ' + (className ?? '')}>
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h3 className="font-bold">{titel}</h3>
+        {antal !== undefined && <span className="text-sm text-slate-500 tabular-nums">{antal}</span>}
+        <div className="ml-auto">{knap}</div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ElevKort({ e, valgt, onVaelg, onFjern }: { e: Elev; valgt: boolean; onVaelg: () => void; onFjern?: () => void }) {
+  return (
+    <div draggable onDragStart={(ev) => { ev.dataTransfer.setData('text/plain', String(e.id)); ev.dataTransfer.effectAllowed = 'move'; }}
+      onClick={onVaelg} title={[e.email, e.bemaerkning ? `“${e.bemaerkning}”` : ''].filter(Boolean).join('\n')}
+      className={'flex cursor-grab select-none items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm ring-1 transition active:cursor-grabbing '
+        + (valgt ? 'bg-tc-light ring-2 ring-tc' : 'ring-slate-300 hover:bg-slate-50')}>
+      {e.goal && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: MAAL_FARVE[e.goal] }} title={`Mål: opg. ${MAAL[e.goal]}`} />}
+      <span className={'font-semibold ' + (svaret(e) ? '' : 'opacity-60')}>{e.name}</span>
+      <span className="text-xs text-slate-500">{e.grade}{!svaret(e) && ' · ingen tider'}</span>
+      {onFjern && (
+        <button onClick={(ev) => { ev.stopPropagation(); onFjern(); }} aria-label={`Tag ${e.name} ud af gruppen`}
+          className="-mr-1 rounded px-1 text-slate-500 hover:bg-slate-100 hover:text-fg">×</button>
+      )}
+    </div>
+  );
+}
+
+function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, onSlet }: {
+  g: Gruppe; medl: Elev[]; valgt: number | null; valgtElev: Elev | null; onVaelg: (id: number) => void; onFlyt: (app: number) => void; onUd: (app: number) => void;
+  onGem: (g: Gruppe) => void; onSlet: () => void;
+}) {
+  const [navn, setNavn] = useState(g.navn);
+  useEffect(() => setNavn(g.navn), [g.navn]);
+  const [sletter, setSletter] = useState(false);
+  // Med den valgte elev: hvor mange møder har stadig en tid, hvor alle kan?
+  // Er mødetiden allerede valgt, tæller kun den; ellers den bedste tid for gruppen med eleven.
+  const passer = valgtElev ? MOEDER.filter((m) => {
+    const p = parse(g.moeder[m.nr]);
+    return p ? kanIkke([valgtElev], p.dag, p.fra).length === 0 : forslag([...medl, valgtElev], m, 1)[0]?.kanIkke.length === 0;
+  }).length : null;
+  const str = medl.length < 3 || medl.length > 5 ? 'text-amber-400' : 'text-slate-500';
+
+  return (
+    <Spand onDrop={onFlyt} className={valgtElev ? 'border-dashed' : ''}
+      titel={
+        <input value={navn} onChange={(e) => setNavn(e.target.value)} onBlur={() => { if (navn.trim() && navn !== g.navn) onGem({ ...g, navn: navn.trim() }); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+          className="w-40 rounded bg-transparent px-1 font-bold outline-none hover:ring-1 hover:ring-slate-300 focus:ring-2 focus:ring-tc" aria-label="Gruppens navn" />
+      }
+      knap={
+        <div className="flex items-center gap-2">
+          <span className={'text-sm tabular-nums ' + str}>{medl.length} {medl.length === 1 ? 'elev' : 'elever'}</span>
+          {valgtElev && (
+            <button onClick={() => onFlyt(valgtElev.id)}
+              className={'rounded-lg px-3 py-1 text-sm font-semibold text-white ' + (passer === 3 ? 'bg-emerald-600' : passer === 0 ? 'bg-rose-500' : 'bg-tc')}>
+              Flyt {fornavn(valgtElev)} hertil · {passer}/3 møder passer
+            </button>
+          )}
+        </div>
+      }>
+      <div className="flex flex-wrap gap-2">
+        {medl.map((e) => <ElevKort key={e.id} e={e} valgt={valgt === e.id} onVaelg={() => onVaelg(e.id)} onFjern={() => onUd(e.id)} />)}
+        {medl.length === 0 && <p className="text-sm text-slate-500">Træk elever herhen.</p>}
+      </div>
+      {medl.length > 0 && (
+        <div className="mt-4 space-y-2 border-t border-slate-200 pt-3">
+          {MOEDER.map((m) => <MoedeRaekke key={m.nr} m={m} medl={medl} valgt={g.moeder[m.nr]}
+            onValg={(v) => { const moeder = { ...g.moeder }; if (v) moeder[m.nr] = v; else delete moeder[m.nr]; onGem({ ...g, moeder }); }} />)}
+        </div>
+      )}
+      <div className="mt-3 text-right">
+        {sletter ? (
+          <span className="text-sm">
+            Slet {g.navn}? Eleverne bliver uden gruppe.{' '}
+            <button onClick={() => setSletter(false)} className="rounded px-2 py-0.5 font-semibold ring-1 ring-slate-300">Nej</button>{' '}
+            <button onClick={onSlet} className="rounded px-2 py-0.5 font-semibold text-rose-400 hover:underline">Slet</button>
+          </span>
+        ) : (
+          <button onClick={() => setSletter(true)} className="text-xs text-slate-500 hover:text-rose-400 hover:underline">Slet gruppen</button>
+        )}
+      </div>
+    </Spand>
+  );
+}
+
+function MoedeRaekke({ m, medl, valgt, onValg }: { m: Moede; medl: Elev[]; valgt: string | undefined; onValg: (v: string | null) => void }) {
+  const [selv, setSelv] = useState(false);
+  const p = parse(valgt);
+  const fs = forslag(medl, m);
+  const navne = (es: Elev[]) => es.map(fornavn).join(', ');
+
+  if (p) {
+    const ki = kanIkke(medl, p.dag, p.fra);
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="w-16 shrink-0 font-semibold">{m.navn}</span>
+        <span className="font-semibold">{tilTekst(p.dag, p.fra)}</span>
+        {ki.length ? <span className="text-rose-400">{navne(ki)} kan ikke</span> : <span className="text-emerald-500">alle kan ✓</span>}
+        <button onClick={() => onValg(null)} className="ml-auto text-xs text-slate-500 hover:underline">Skift</button>
+      </div>
+    );
+  }
+  return (
+    <div className="text-sm">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <span className="w-16 shrink-0 font-semibold">{m.navn}</span>
+        {fs.map((f) => (
+          <button key={f.dag + f.fra} onClick={() => onValg(iso(f.dag, f.fra))}
+            title={f.kanIkke.length ? `${navne(f.kanIkke)} kan ikke` : 'Alle kan'}
+            className={'rounded-lg px-2 py-1 ring-1 hover:bg-slate-50 ' + (f.kanIkke.length ? 'ring-rose-400/60' : 'ring-emerald-500/60')}>
+            {dagNavn(f.dag, true)} {kl(f.fra)}
+            {f.kanIkke.length > 0 && <span className="ml-1 text-xs text-rose-400">−{navne(f.kanIkke)}</span>}
+          </button>
+        ))}
+        <button onClick={() => setSelv(!selv)} className="text-xs text-slate-500 hover:underline">{selv ? 'Luk' : 'Vælg selv'}</button>
+      </div>
+      {selv && <VaelgSelv m={m} medl={medl} onValg={(v) => { setSelv(false); onValg(v); }} />}
+    </div>
+  );
+}
+
+// Vælg selv: dag og starttid; viser straks, hvem der ikke kan.
+function VaelgSelv({ m, medl, onValg }: { m: Moede; medl: Elev[]; onValg: (v: string) => void }) {
+  const [dag, setDag] = useState(m.helst);
+  const [tid, setTid] = useState('19:00');
+  const fra = Number(tid.slice(0, 2)) * 60 + Number(tid.slice(3, 5));
+  const ki = tid ? kanIkke(medl, dag, fra) : [];
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 pl-[4.5rem]">
+      <select value={dag} onChange={(e) => setDag(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1">
+        {m.dage.map((d) => <option key={d} value={d}>{dagNavn(d, true)}{HELLIGDAGE[d] ? ` (${HELLIGDAGE[d]})` : ''}</option>)}
+      </select>
+      <input type="time" step={900} value={tid} onChange={(e) => setTid(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1" />
+      <span className={ki.length ? 'text-rose-400' : 'text-emerald-500'}>{ki.length ? `${ki.map(fornavn).join(', ')} kan ikke` : 'alle kan'}</span>
+      <button disabled={!tid} onClick={() => onValg(iso(dag, fra))} className="rounded-lg bg-tc px-3 py-1 font-semibold text-white disabled:opacity-60">Vælg</button>
+    </div>
+  );
+}

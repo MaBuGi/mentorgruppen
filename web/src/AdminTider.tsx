@@ -9,11 +9,11 @@ import { HELLIGDAGE, dagNavn, ferieDage, flet, kl } from './Tider';
 
 const MOEDE = 90; // minutter
 
-const MAAL: Record<string, string> = { 'Løse opgave 1-2': '1–2', 'Løse opgave 3': '3', 'Løse opgave 4-5': '4–5' };
-const MAAL_FARVE: Record<string, string> = { 'Løse opgave 1-2': '#9ece6a', 'Løse opgave 3': '#e0af68', 'Løse opgave 4-5': '#f7768e' };
+export const MAAL: Record<string, string> = { 'Løse opgave 1-2': '1–2', 'Løse opgave 3': '3', 'Løse opgave 4-5': '4–5' };
+export const MAAL_FARVE: Record<string, string> = { 'Løse opgave 1-2': '#9ece6a', 'Løse opgave 3': '#e0af68', 'Løse opgave 4-5': '#f7768e' };
 
 // Optaget en given dag (hele dagen = hele tidslinjen).
-function optaget(dage: Dage, d: string): Tidsrum[] {
+export function optaget(dage: Dage, d: string): Tidsrum[] {
   const v = dage[d];
   if (!v) return [];
   if (v.hele) return [{ fra: TIDER.start, til: TIDER.slut, note: 'hele dagen' }];

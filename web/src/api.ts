@@ -107,6 +107,9 @@ export type MineTider = { dage: Dage; bemaerkning: string | null; updated_at: st
 export type AdminTider = { id: number; name: string; email: string; grade: string; goal: string | null; dage: Dage;
   bemaerkning: string | null; updated_at: string | null }[];
 
+// Grupper (Admin → Grupper). medlemmer = ansøgningernes id; moeder = {"1": "2026-12-21T19:00", …}.
+export type Gruppe = { id: number; navn: string; moeder: Partial<Record<'1' | '2' | '3', string>>; note: string | null; medlemmer: number[] };
+
 export interface Api {
   mock: boolean;
   currentUser(): Promise<User | null>;
@@ -174,6 +177,11 @@ export interface Api {
   mineTider(): Promise<MineTider>;
   gemTider(dage: Dage, bemaerkning: string): Promise<string>; // returnerer updated_at
   adminTider(): Promise<AdminTider>;
+  adminGrupper(): Promise<Gruppe[]>;
+  adminGruppeNy(navn: string): Promise<number>;
+  adminGruppeGem(g: Gruppe): Promise<void>;
+  adminGruppeSlet(id: number): Promise<void>;
+  adminGruppeFlyt(application: number, gruppe: number | null): Promise<void>;
 }
 
 // Beder Apps Script om at sende mailkøen nu (ellers sker det ved næste tidsudløser, inden for et minut).
@@ -451,6 +459,25 @@ export function supabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('admin_tider');
       fail(error);
       return (data as AdminTider) ?? [];
+    },
+    async adminGrupper() {
+      const { data, error } = await sb.rpc('admin_grupper');
+      fail(error);
+      return ((data as Gruppe[]) ?? []).map((g) => ({ ...g, id: Number(g.id), medlemmer: g.medlemmer.map(Number) }));
+    },
+    async adminGruppeNy(navn) {
+      const { data, error } = await sb.rpc('admin_gruppe_ny', { p_navn: navn });
+      fail(error);
+      return Number(data);
+    },
+    async adminGruppeGem(g) {
+      fail((await sb.rpc('admin_gruppe_gem', { p_id: g.id, p_navn: g.navn, p_moeder: g.moeder, p_note: g.note ?? '' })).error);
+    },
+    async adminGruppeSlet(id) {
+      fail((await sb.rpc('admin_gruppe_slet', { p_id: id })).error);
+    },
+    async adminGruppeFlyt(application, gruppe) {
+      fail((await sb.rpc('admin_gruppe_flyt', { p_application: application, p_gruppe: gruppe })).error);
     },
     async mitMaal() {
       const { data, error } = await sb.rpc('mit_maal');

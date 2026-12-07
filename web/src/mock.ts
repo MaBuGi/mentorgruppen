@@ -9,7 +9,7 @@ import seed from '../../supabase/seed.sql?raw';
 import konkStub from '../../test/konkurrence_stub.sql?raw';
 import r2Stub from '../../test/runde2_stub.sql?raw';
 import kStub from '../../test/koncepter_stub.sql?raw';
-import { r2Slug, type Api, type ApplyResult, type LatexMeta, type LatexQueue, type User } from './api';
+import { r2Slug, type Api, type Gruppe, type ApplyResult, type LatexMeta, type LatexQueue, type User } from './api';
 
 // Konkurrencen: supabase/seed_konkurrence.sql, hvis den findes (gitignored), ellers en lille stub fra test/.
 const konkReal = import.meta.glob('../../supabase/seed_konkurrence.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -243,6 +243,12 @@ export async function mockApi(): Promise<Api> {
     mineTider: () => one(`select mine_tider() as r`),
     gemTider: (dage, b) => one(`select gem_tider($1::jsonb, $2) as r`, [JSON.stringify(dage), b]),
     adminTider: () => one(`select admin_tider() as r`),
+    adminGrupper: async () => ((await one<Gruppe[]>(`select admin_grupper() as r`)) ?? [])
+      .map((g) => ({ ...g, id: Number(g.id), medlemmer: g.medlemmer.map(Number) })),
+    adminGruppeNy: async (navn) => Number(await one(`select admin_gruppe_ny($1) as r`, [navn])),
+    async adminGruppeGem(g) { await q(`select admin_gruppe_gem($1, $2, $3::jsonb, $4)`, [g.id, g.navn, JSON.stringify(g.moeder), g.note ?? '']); },
+    async adminGruppeSlet(id) { await q(`select admin_gruppe_slet($1)`, [id]); },
+    async adminGruppeFlyt(a, g) { await q(`select admin_gruppe_flyt($1, $2)`, [a, g]); },
     async adminApplySettings(st) {
       await q(`select admin_apply_settings($1, $2, $3, $4)`, [st.open, st.deadline, st.intro, st.auto_accept]);
     },
@@ -345,6 +351,8 @@ async function demoApplications(db: PGlite) {
     ['Asger Holm', 'Aarhus Katedralskole', '2. g', true, 'Løse opgave 4-5'], ['Freja Lund', 'Odense Katedralskole', '1. g', true, 'Løse opgave 3'],
     ['Malthe Berg', 'Nørre Gymnasium', '3. g', false, 'Løse opgave 3'], ['Ida Krogh', 'Viborg Katedralskole', '9. klasse', false, 'Løse opgave 1-2'],
     ['Viktor Dahl', 'Rysensteen Gymnasium', '2. g', false, 'Løse opgave 1-2'],
+    ['Sofie Bach', 'Aalborg Katedralskole', '1. g', false, 'Løse opgave 3'], ['Noah Riis', 'Herlufsholm', '2. g', false, 'Løse opgave 4-5'],
+    ['Emma Vinther', 'Roskilde Katedralskole', '9. klasse', false, 'Løse opgave 1-2'], ['Oscar Kjær', 'Ribe Katedralskole', '3. g', false, 'Løse opgave 4-5'],
   ];
   for (const [i, [name, school, grade, sent, goal]] of rows.entries()) {
     const first = name.split(' ')[0].toLowerCase();
@@ -367,8 +375,15 @@ async function demoTider(db: PGlite) {
       '2026-12-30': { tider: [{ fra: h(8), til: h(11) }] }, '2027-01-01': { hele: true } },
     ida: { '2026-12-21': { tider: [{ fra: h(8), til: h(16) }] }, '2026-12-24': { hele: true }, '2026-12-25': { hele: true },
       '2026-12-31': { tider: [{ fra: h(15), til: h(22) }] }, '2027-01-01': { hele: true } },
+    sofie: { '2026-12-20': { hele: true }, '2026-12-21': { tider: [{ fra: h(17), til: h(22), note: 'Juleafslutning' }] },
+      '2026-12-26': { hele: true }, '2027-01-02': { tider: [{ fra: h(8), til: h(13) }] } },
+    noah: { '2026-12-21': { tider: [{ fra: h(12), til: h(22) }] }, '2026-12-22': { tider: [{ fra: h(8), til: h(18), note: 'Arbejde' }] },
+      '2026-12-27': { tider: [{ fra: h(8), til: h(14) }] }, '2027-01-01': { hele: true } },
+    emma: { '2026-12-20': { tider: [{ fra: h(8), til: h(18) }] }, '2026-12-26': { tider: [{ fra: h(16), til: h(22) }] }, '2027-01-02': { hele: true } },
+    oscar: { '2026-12-22': { hele: true }, '2026-12-27': { tider: [{ fra: h(10), til: h(16), note: 'Fodbold' }] } },
   };
   for (const [navn, dage] of Object.entries(svar)) {
+    await db.query(`insert into auth.users (email) values ($1) on conflict (email) do nothing`, [`${navn}@example.dk`]);
     await db.query(`insert into tider (user_id, dage, updated_at) select id, $2::jsonb, now() - interval '3 hours'
                     from auth.users where email = $1 on conflict do nothing`, [`${navn}@example.dk`, JSON.stringify(dage)]);
   }

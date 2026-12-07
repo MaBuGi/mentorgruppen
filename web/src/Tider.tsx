@@ -123,7 +123,7 @@ export default function Tider({ api, name, alene }: { api: Api; name: string; al
       <Card className="space-y-3 border-l-4 border-l-tc">
         <p>
           Hej {name.split(' ')[0]}. Du kommer i en gruppe på 3–5 elever, og I mødes online <b>tre gange á 1,5 time</b> mellem
-          21. december og 2. januar. For at finde tider, der passer alle i gruppen, skal vi vide, hvornår du <b>ikke</b> kan.
+          20. december og 2. januar. For at finde tider, der passer alle i gruppen, skal vi vide, hvornår du <b>ikke</b> kan.
         </p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">
           <li><b>Træk</b> hen over en dags tidslinje for at markere, at du skal noget (fx julefrokost, arbejde, rejse).</li>

@@ -54,7 +54,7 @@ assert.equal(mine.bemaerkning, 'Jeg kan bedst om aftenen');
 assert.ok(mine.updated_at);
 ok('gem og hent: hele dage, tidsrum med note, tomme dage fjernes');
 
-await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2026-12-20': { hele: true } })], /ikke i juleferien/);
+await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2026-12-19': { hele: true } })], /ikke i juleferien/);
 await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2027-01-03': { hele: true } })], /ikke i juleferien/);
 await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2026-12-22': { tider: [{ fra: 700, til: 600 }] } })], /Ugyldigt tidsrum/);
 await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2026-12-22': { tider: [{ fra: 601, til: 700 }] } })], /Ugyldigt tidsrum/);
@@ -70,5 +70,28 @@ assert.equal(alle[0].updated_at, null);
 assert.equal(alle[1].name, 'Eva Jensen');
 assert.deepEqual(alle[1].dage['2026-12-24'], { hele: true });
 ok('admin_tider: alle ansøgere, også dem der ikke har svaret');
+
+// Grupper
+const [anna, eva] = [alle[0].id, alle[1].id];
+await fails('eva', `select admin_grupper()`, [], /Kun for mentorer/);
+await fails('eva', `select * from grupper`, [], /permission denied/);
+assert.deepEqual(await one('admin', `select admin_grupper() as r`), []);
+const g1 = Number(await one('admin', `select admin_gruppe_ny('Gruppe 1') as r`));
+const g2 = Number(await one('admin', `select admin_gruppe_ny('  ') as r`));
+await as('admin', `select admin_gruppe_flyt($1, $2)`, [anna, g1]);
+await as('admin', `select admin_gruppe_flyt($1, $2)`, [eva, g1]);
+await as('admin', `select admin_gruppe_flyt($1, $2)`, [eva, g2]); // flyt
+await as('admin', `select admin_gruppe_gem($1, 'Pascal', $2::jsonb, ' hej ')`, [g1, JSON.stringify({ 1: '2026-12-21T19:00' })]);
+await fails('admin', `select admin_gruppe_gem($1, 'x', $2::jsonb, null)`, [g1, JSON.stringify({ 4: '2026-12-21T19:00' })], /Ugyldig mødetid/);
+await fails('admin', `select admin_gruppe_gem($1, 'x', $2::jsonb, null)`, [g1, JSON.stringify({ 1: '21/12 kl 19' })], /Ugyldig mødetid/);
+let gr = await one('admin', `select admin_grupper() as r`);
+assert.deepEqual(gr.map((g) => [g.navn, g.medlemmer.map(Number), g.moeder, g.note]),
+  [['Pascal', [anna], { 1: '2026-12-21T19:00' }, 'hej'], ['Gruppe', [eva], {}, null]]);
+await as('admin', `select admin_gruppe_flyt($1, null)`, [anna]);
+await as('admin', `select admin_gruppe_slet($1)`, [g2]);
+gr = await one('admin', `select admin_grupper() as r`);
+assert.deepEqual(gr.map((g) => [g.navn, g.medlemmer]), [['Pascal', []]]);
+assert.equal((await db.query(`select count(*)::int as r from gruppe_medlemmer`)).rows[0].r, 0);
+ok('grupper: opret, flyt, mødetider, slet (medlemmerne bliver uden gruppe)');
 
 console.log(`\n${passed} tests bestået`);
