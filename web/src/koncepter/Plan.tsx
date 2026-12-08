@@ -98,6 +98,8 @@ export default function Plan({ name, sub, maal, problems, solved }: {
       <div className="grid gap-4 md:grid-cols-2">
         {FELTER.map((f) => {
           const ikon = KONCEPTER.find((k) => k.felt === f.id)!.ikon;
+          // Regneteknik sammenlignes ikke med Georg Mohr-opgaver: kun farven, ingen "Som opg. …".
+          const gm = f.id !== 'regneteknik';
           const sum = NIV.reduce((s, n) => ({ loest: s.loest + felt[f.id][n].loest, total: s.total + felt[f.id][n].total }), tom());
           return (
             <div key={f.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" style={{ ['--f' as string]: feltFarve(f.id) }}>
@@ -112,9 +114,9 @@ export default function Plan({ name, sub, maal, problems, solved }: {
                 {NIV.map((n) => {
                   const t = felt[f.id][n];
                   return (
-                    <div key={n} className={'grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-3 text-sm ' + (iPlan(n) ? '' : 'opacity-55')}>
+                    <div key={n} className={'grid items-center gap-3 text-sm ' + (gm ? 'grid-cols-[6.5rem_1fr_3.5rem] ' : 'grid-cols-[0.5rem_1fr_3.5rem] ') + (iPlan(n) ? '' : 'opacity-55')}>
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: NIVEAU[n].farve }}>
-                        <span className="h-2 w-2 rounded-full" style={{ background: NIVEAU[n].farve }} />{NIVEAU[n].navn}
+                        <span className="h-2 w-2 rounded-full" style={{ background: NIVEAU[n].farve }} />{gm && NIVEAU[n].navn}
                       </span>
                       <Bjaelke t={t} farve={NIVEAU[n].farve} />
                       <span className="text-right text-xs tabular-nums text-slate-600">{t.total ? `${t.loest} / ${t.total}` : '–'}</span>

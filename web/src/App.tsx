@@ -146,13 +146,15 @@ export default function App() {
   }
   if (ask) sessionStorage.removeItem(ASK_PASSWORD_KEY);
   if (!name) return <Shell><NameSetup api={api} email={user.email} onDone={(n) => setName(n)} /></Shell>;
-  return <Indlogget api={api} name={name} email={user.email} onPassword={() => setPwOpen(true)} staff={staff} weeks={weeks} tab={tab} hash={hash} pending={pending} setPending={setPending} />;
+  return <Indlogget api={api} name={name} email={user.email} onPassword={() => setPwOpen(true)} staff={staff} alpha={alpha} weeks={weeks} tab={tab} hash={hash} pending={pending} setPending={setPending} />;
 }
 
-function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pending, setPending }: {
-  api: Api; name: string; email: string; onPassword: () => void; staff: Staff | null; weeks: Week[]; tab: Tab; hash: string; pending: number; setPending: (n: number) => void;
+function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, hash, pending, setPending }: {
+  api: Api; name: string; email: string; onPassword: () => void; staff: Staff | null; alpha: boolean; weeks: Week[]; tab: Tab; hash: string; pending: number; setPending: (n: number) => void;
 }) {
   const admin = staff !== null;
+  // Alpha-testere må åbne hele træet (og Tegnebrættet) før 20/12, ligesom mentorerne – men intet admin.
+  const helTrae = admin || alpha;
   const kd = useKData(api);
   const kIds = new Set(kd.problems.map((p) => p.id));
   const nye = kd.subs.filter((s) => s.reviewed_at && !s.seen_at);
@@ -160,11 +162,11 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
   const go = (t: Tab) => { location.hash = t; };
 
   const sti = tab === 'koncept' ? parseFokus(hash) : null;
-  if (sti) return <Fokus api={api} data={kd} sti={sti} staff={admin} />;
+  if (sti) return <Fokus api={api} data={kd} sti={sti} staff={helTrae} />;
   if (tab === 'test') return <Test api={api} data={kd} sti={parseTest(hash)} />; // Regneteknik-testen (fuld skærm)
 
   // Tegnebrættet hører til geometrien: elever ser det først, når de andre felter end Regneteknik åbner (20/12).
-  const tegn = admin || Date.now() >= new Date(AABNER.dato).getTime();
+  const tegn = helTrae || Date.now() >= new Date(AABNER.dato).getTime();
   const shown: Tab = (tab === 'admin' && !admin) || (tab === 'tegn' && !tegn) || tab === 'koncept' ? 'trae' : tab;
   return (
     <Shell
@@ -185,7 +187,7 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
       menu={<Menu name={name} onPassword={onPassword} onSignOut={() => api.signOut()} />}
       mock={api.mock}
     >
-      {shown === 'trae' && <Trae data={kd} staff={admin} />}
+      {shown === 'trae' && <Trae data={kd} staff={helTrae} />}
       {shown === 'tegn' && <Tegnebraet />}
       {shown === 'min' && (hash.startsWith('#min/tider') ? <Tider api={api} name={name} /> : <MinSide api={api} data={kd} name={name} />)}
       {shown === 'ansog' && <Ansog api={api} loggedIn email={email} />}
