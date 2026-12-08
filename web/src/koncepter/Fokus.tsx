@@ -148,7 +148,7 @@ function Segmenter({ probs, data, aktiv, farve, onPick, laer, aktivLaer, onLaer 
         const l = laer?.find((x) => x.efter === i + 1);
         return (
           <Fragment key={p.id}>
-          <button onClick={() => onPick(i + 1)} title={`Opgave ${i + 1} · ${niv.navn}${st?.solved ? ' · løst' : ''}`}
+          <button onClick={() => onPick(i + 1)} title={`Opgave ${i + 1}${GM_NIV(p) ? ` · ${niv.navn}` : ''}${st?.solved ? ' · løst' : ''}`}
             className={'relative h-3 flex-1 overflow-hidden rounded-full bg-slate-200 transition hover:brightness-125 ' + (aktiv === p.id ? 'ring-2 ring-offset-2 ring-offset-night' : '')}
             style={{ ['--tw-ring-color' as string]: farve }}>
             <span className="fyld absolute inset-y-0 left-0 rounded-full" style={{ width: `${fyld}%`, background: farve }} />
@@ -488,8 +488,12 @@ function Tom({ k }: { k: Koncept }) {
   );
 }
 
-export function NiveauMaerke({ niveau }: { niveau: R2Problem['niveau'] }) {
+// Regneteknik sammenlignes ikke med Georg Mohr-opgaver: kun farven viser sværhedsgraden, ingen "Som opg. …".
+const GM_NIV = (p: R2Problem) => koncept(p.concept ?? '')?.felt !== 'regneteknik';
+
+export function NiveauMaerke({ niveau, tekst = true }: { niveau: R2Problem['niveau']; tekst?: boolean }) {
   const n = NIVEAU[niveau ?? '1-2'];
+  if (!tekst) return <span className="h-2.5 w-2.5 rounded-full" style={{ background: n.farve }} aria-hidden="true" />;
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
       style={{ color: n.farve, background: `color-mix(in srgb, ${n.farve} 15%, transparent)` }} title="Sværhedsgrad som i Georg Mohr 2. runde">
@@ -632,7 +636,7 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <span className="text-lg font-bold" style={{ color: farve }}>Opgave {n}</span>
-              <NiveauMaerke niveau={p.niveau} />
+              <NiveauMaerke niveau={p.niveau} tekst={GM_NIV(p)} />
             </div>
             {loest ? <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">✓ Løst</span>
               : subs.length > 0 && <StatusBadge status={status} />}
