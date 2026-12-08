@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Api, KStatus, R2Problem, R2Submission } from '../api';
-import { KONCEPTER } from './data';
+import { KONCEPTER, laast } from './data';
 
 // Alt, træet og fokus-tilstanden skal bruge: koncept-opgaverne, elevens status og indsendelser.
 export type KData = {
@@ -51,6 +51,6 @@ export function fremdrift(d: KData, concept: string): Fremdrift {
 }
 
 // Det første koncept med opgaver, som ikke er klaret endnu (forslaget øverst på forsiden).
-export function naeste(d: KData) {
-  return KONCEPTER.find((c) => { const f = fremdrift(d, c.id); return f.total > 0 && f.loest < f.total; });
+export function naeste(d: KData, staff = false) {
+  return KONCEPTER.find((c) => { const f = fremdrift(d, c.id); return !laast(c, staff) && f.total > 0 && f.loest < f.total; });
 }

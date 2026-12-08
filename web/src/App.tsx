@@ -10,6 +10,8 @@ import Emblem, { MentorTitle } from './Emblem';
 import { ThemeToggle } from './theme';
 import Trae from './koncepter/Trae';
 import Fokus, { parseFokus, vagt } from './koncepter/Fokus';
+import Test from './koncepter/Test';
+import { parseTest } from './koncepter/test';
 import { useKData } from './koncepter/state';
 import { IkonAdmin, IkonMig, IkonTegn, IkonTrae } from './koncepter/icons';
 import Tegnebraet from './geo/Tegnebraet';
@@ -22,14 +24,14 @@ import Indstillinger, { Menu } from './Indstillinger';
 // Opgaver-fanen (1. runde, ugeopgaverne) er lukket nu, hvor 1. runde er overstået; administratorerne kan stadig se
 // ugeopgaverne og elevernes fremskridt under Admin → Ugeopgaver. Gamle links til #opgaver åbner Runde 2.
 // Strategier-fanen (indlejrede YouTube-videoer) er fjernet: YouTube viste reklamer. Ingen YouTube på siden.
-type Tab = 'trae' | 'koncept' | 'tegn' | 'min' | 'ansog' | 'indstillinger' | 'admin';
+type Tab = 'trae' | 'koncept' | 'test' | 'tegn' | 'min' | 'ansog' | 'indstillinger' | 'admin';
 // #admin/r2/123 (link i notifikationsmailen) åbner Admin → Runde 2 med løsning 123.
 const tabFromHash = (): Tab => {
   const h = location.hash.replace('#', '').split('/')[0];
   // #ansog er den offentlige ansøgning til Runde 2-træningen; den virker også uden login.
   // Runde 2-fanen og Min træningsplan er skjult for eleverne (mentorerne ser planerne under Admin → Træningsplaner);
   // gamle links (#runde2, #opgaver, #plan) åbner træet.
-  return h === 'admin' || h === 'min' || h === 'ansog' || h === 'indstillinger' || h === 'koncept' || h === 'tegn' ? h : 'trae';
+  return h === 'admin' || h === 'min' || h === 'ansog' || h === 'indstillinger' || h === 'koncept' || h === 'test' || h === 'tegn' ? h : 'trae';
 };
 
 // Løsninger uden feedback i de emner, man retter (assistenter med valgte emner ser kun deres egne i tallet).
@@ -157,7 +159,8 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
   const go = (t: Tab) => { location.hash = t; };
 
   const sti = tab === 'koncept' ? parseFokus(hash) : null;
-  if (sti) return <Fokus api={api} data={kd} sti={sti} />;
+  if (sti) return <Fokus api={api} data={kd} sti={sti} staff={admin} />;
+  if (tab === 'test') return <Test api={api} data={kd} sti={parseTest(hash)} />; // Regneteknik-testen (fuld skærm)
 
   const shown: Tab = (tab === 'admin' && !admin) || tab === 'koncept' ? 'trae' : tab;
   return (
@@ -179,7 +182,7 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
       menu={<Menu name={name} onPassword={onPassword} onSignOut={() => api.signOut()} />}
       mock={api.mock}
     >
-      {shown === 'trae' && <Trae data={kd} />}
+      {shown === 'trae' && <Trae data={kd} staff={admin} />}
       {shown === 'tegn' && <Tegnebraet />}
       {shown === 'min' && (hash.startsWith('#min/tider') ? <Tider api={api} name={name} /> : <MinSide api={api} data={kd} name={name} />)}
       {shown === 'ansog' && <Ansog api={api} loggedIn email={email} />}

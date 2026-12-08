@@ -680,6 +680,16 @@ alter table public.r2_problems add column if not exists klip int not null defaul
 alter table public.r2_problems drop constraint if exists r2_problems_topic_nr_key;
 create unique index if not exists r2_problems_place on public.r2_problems (coalesce(concept, ''), topic, nr);
 alter table public.r2_keys add column if not exists tal text;                   -- talsvaret, fx '3/4' (kun for administratorer)
+-- Svar som udtryk eller løsningsmængde (træets Regneteknik): eleven skriver fx a^13 eller "x = −3 eller x = 2".
+-- Browseren regner svaret ud i de faste testpunkter (web/src/koncepter/punkter.json) og sender tallene; facit er
+-- regnet ud i de samme punkter af tools/build_koncepter.py og ligger her i vaerdier (kun for administratorer).
+--   udtryk:     vaerdier = [v1, …, v5] (udtrykket i de 5 punkter)
+--   loesninger: vaerdier = [[x1], [x2]] eller [[x1, y1], …] (rækkefølgen er ligegyldig), [] = ingen, "alle" = alle tal
+-- r2_problems.form: 'udfoldet' | 'faktoriseret' | 'reduceret:<n>' for udtryk (tjekkes i browseren), de ubekendte
+-- ('x' eller 'x,y') for loesninger.
+alter table public.r2_problems add column if not exists svartype text not null default 'tal' check (svartype in ('tal', 'udtryk', 'loesninger'));
+alter table public.r2_problems add column if not exists form text;
+alter table public.r2_keys add column if not exists vaerdier jsonb;
 alter table public.r2_keys add column if not exists loesning text;              -- løsning (HTML), vises når den er låst op
 create index if not exists r2_submissions_user_idx on public.r2_submissions (user_id, problem_id);
 create index if not exists r2_submissions_pending_idx on public.r2_submissions (created_at) where reviewed_at is null;
@@ -1331,7 +1341,7 @@ create table if not exists public.r2_attempts (
   id         bigint generated always as identity primary key,
   user_id    uuid not null references auth.users(id) on delete cascade,
   problem_id text not null references public.r2_problems(id) on delete cascade,
-  svar       text not null check (char_length(svar) <= 40),
+  svar       text not null check (char_length(svar) <= 120),
   rigtig     boolean not null,
   at         timestamptz not null default now()
 );
@@ -1343,6 +1353,8 @@ create table if not exists public.r2_opened (
   primary key (user_id, problem_id)
 );
 alter table public.r2_attempts enable row level security;
+alter table public.r2_attempts drop constraint if exists r2_attempts_svar_check;
+alter table public.r2_attempts add constraint r2_attempts_svar_check check (char_length(svar) <= 120);
 alter table public.r2_opened enable row level security;
 revoke all on public.r2_attempts, public.r2_opened from anon, authenticated;
 grant select on public.r2_attempts, public.r2_opened to authenticated;
@@ -1428,30 +1440,90 @@ begin
 end;
 $$;
 
-create or replace function public.r2_check(p_problem text, p_svar text) returns json
+-- Sammenligner to tal med en relativ tolerance (svar regnet ud i browseren som kommatal).
+create or replace function public.r2_naer(a numeric, b numeric) returns boolean language sql immutable as $$
+  select abs(a - b) <= 1e-6 * greatest(1, abs(b))
+$$;
+
+-- Er elevens værdier (p) lig facit (f)? Se kommentaren ved r2_keys.vaerdier.
+create or replace function public.r2_vaerdier_ens(p_type text, p jsonb, f jsonb) returns boolean
+language plpgsql immutable as $$
+declare
+  i int;
+  j int;
+  k int;
+  brugt boolean[];
+  fundet boolean;
+begin
+  if p is null or f is null then return false; end if;
+  if p_type = 'udtryk' then
+    if jsonb_typeof(p) <> 'array' or jsonb_array_length(p) <> jsonb_array_length(f) then return false; end if;
+    for i in 0 .. jsonb_array_length(f) - 1 loop
+      if jsonb_typeof(p -> i) <> 'number' or not public.r2_naer((p ->> i)::numeric, (f ->> i)::numeric) then return false; end if;
+    end loop;
+    return true;
+  end if;
+  -- loesninger: "alle", eller samme mængde af talsæt (hvert talsæt bruges én gang).
+  if jsonb_typeof(f) = 'string' or jsonb_typeof(p) = 'string' then
+    return jsonb_typeof(f) = 'string' and jsonb_typeof(p) = 'string' and f = p;
+  end if;
+  if jsonb_typeof(p) <> 'array' or jsonb_array_length(p) <> jsonb_array_length(f) then return false; end if;
+  brugt := array_fill(false, array[greatest(jsonb_array_length(p), 1)]);
+  for i in 0 .. jsonb_array_length(f) - 1 loop
+    fundet := false;
+    for j in 0 .. jsonb_array_length(p) - 1 loop
+      continue when brugt[j + 1];
+      continue when jsonb_typeof(p -> j) <> 'array' or jsonb_array_length(p -> j) <> jsonb_array_length(f -> i);
+      fundet := true;
+      for k in 0 .. jsonb_array_length(f -> i) - 1 loop
+        if jsonb_typeof(p -> j -> k) <> 'number' or not public.r2_naer((p -> j ->> k)::numeric, (f -> i ->> k)::numeric) then
+          fundet := false;
+          exit;
+        end if;
+      end loop;
+      if fundet then brugt[j + 1] := true; exit; end if;
+    end loop;
+    if not fundet then return false; end if;
+  end loop;
+  return true;
+end;
+$$;
+
+drop function if exists public.r2_check(text, text);
+create or replace function public.r2_check(p_problem text, p_svar text, p_vaerdier jsonb default null) returns json
 language plpgsql volatile security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
   facit text;
+  fv jsonb;
+  typ text;
   n numeric;
   ok boolean;
 begin
   if uid is null then
     raise exception 'Du er ikke logget ind.';
   end if;
-  if not exists (select 1 from public.r2_problems where id = p_problem and opens_at <= now() and numeric) then
+  select svartype into typ from public.r2_problems where id = p_problem and opens_at <= now() and numeric;
+  if not found then
     raise exception 'Ukendt opgave.';
-  end if;
-  n := public.r2_num(p_svar);
-  if n is null then
-    raise exception 'Skriv et tal, fx 12, 2,5, 3/4 eller 2^10.';
   end if;
   if (select count(*) from public.r2_attempts where user_id = uid and problem_id = p_problem) >= 200 then
     raise exception 'Du har prøvet rigtig mange gange. Spørg en mentor, eller indsend din løsning.';
   end if;
-  select tal into facit from public.r2_keys where problem_id = p_problem;
-  ok := facit is not null and public.r2_num(facit) = n;
-  insert into public.r2_attempts (user_id, problem_id, svar, rigtig) values (uid, p_problem, left(trim(p_svar), 40), ok);
+  select tal, vaerdier into facit, fv from public.r2_keys where problem_id = p_problem;
+  if typ = 'tal' then
+    n := public.r2_num(p_svar);
+    if n is null then
+      raise exception 'Skriv et tal, fx 12, 2,5, 3/4 eller 2^10.';
+    end if;
+    ok := facit is not null and public.r2_num(facit) = n;
+  else
+    if p_vaerdier is null then
+      raise exception 'Svaret kunne ikke regnes ud. Genindlæs siden, og prøv igen.';
+    end if;
+    ok := public.r2_vaerdier_ens(typ, p_vaerdier, fv);
+  end if;
+  insert into public.r2_attempts (user_id, problem_id, svar, rigtig) values (uid, p_problem, left(trim(p_svar), 120), ok);
   insert into public.r2_opened (user_id, problem_id) values (uid, p_problem) on conflict do nothing;
   return json_build_object('rigtig', ok, 'unlocked', public.r2_unlocked(uid, p_problem));
 end;
@@ -1496,9 +1568,9 @@ language sql stable security definer set search_path = public as $$
   where p.concept is not null and p.opens_at <= now() and auth.uid() is not null
 $$;
 
-revoke all on function public.r2_open(text), public.r2_check(text, text), public.r2_loesning(text), public.koncept_status()
+revoke all on function public.r2_open(text), public.r2_check(text, text, jsonb), public.r2_loesning(text), public.koncept_status()
   from public, anon;
-grant execute on function public.r2_open(text), public.r2_check(text, text), public.r2_loesning(text), public.koncept_status()
+grant execute on function public.r2_open(text), public.r2_check(text, text, jsonb), public.r2_loesning(text), public.koncept_status()
   to authenticated;
 
 -- Løsningsvideoen følger samme regel som den skrevne løsning (erstatter definitionen ovenfor).

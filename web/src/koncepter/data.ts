@@ -2,6 +2,7 @@
 // avanceret (øverst); hvert koncept bygger på det forrige. Opgaverne til et koncept ligger i databasen
 // (r2_problems.concept = id, se tools/build_koncepter.py). Et koncept uden opgaver vises som "kommer snart".
 import type { Niveau } from '../api';
+import { ANDENGRAD, BROEKER, KVADRAT, LIGNINGER, POTENSER, SYSTEMER } from './regneteknik';
 
 export type Felt = 'regneteknik' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
 // Et trin i et video-forløb: en video (fil i bucket 'r2_media' under koncept/<id>/) eller en opgave at tænke over
@@ -12,9 +13,15 @@ export type Trin = { fil: string; titel: string } | { opgave: string }
 // En Runde 2-opgaves video eller et forløb af videoer og opgaver (koncept-videoer i 'r2_media').
 // Aldrig YouTube: indlejrede YouTube-videoer viser reklamer. Kun egne videoer fra 'r2_media'.
 export type Video = { r2: string } | { forloeb: Trin[] };
-// En del af et oplæg, vist mellem to opgaver (efter opgave `efter`): klippene koncept/<id>/<fil>_01.mp4 … i trin.
-export type Laer = { efter: number; titel: string; fil: string; klip: number };
+// En del af et oplæg, vist mellem to opgaver (efter opgave `efter`; 0 = før den første opgave): enten klippene
+// koncept/<id>/<fil>_01.mp4 … i trin, eller en forklaringsside (HTML med \\( \\), som Regneteknik fra
+// "Grundlæggende regneteknik", se regneteknik/).
+export type Laer = { efter: number; titel: string } & ({ fil: string; klip: number } | { html: string });
 export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video; laer?: Laer[] };
+
+// Indtil mentorforløbet starter, er kun Regneteknik åben for eleverne (mentorer kan altid åbne alt).
+export const AABNER = { dato: '2026-12-20T00:00:00+01:00', tekst: 'Åbner til mentorforløbets start 20. december' };
+export const laast = (k: Koncept, staff = false) => !staff && k.felt !== 'regneteknik' && Date.now() < new Date(AABNER.dato).getTime();
 
 export const FELTER: { id: Felt; navn: string; tegn: string }[] = [
   { id: 'regneteknik', navn: 'Regneteknik', tegn: '√' },
@@ -28,17 +35,17 @@ export const feltNavn = (f: Felt) => FELTER.find((x) => x.id === f)!.navn;
 export const feltFarve = (f: Felt) => `var(--f-${f})`;
 
 const k = (felt: Felt, id: string, navn: string, kort: string, ikon: string, video?: Video): Koncept => ({ id, felt, navn, kort, ikon, video });
+const r = (id: string, navn: string, kort: string, ikon: string, laer: Laer[]): Koncept => ({ id, felt: 'regneteknik', navn, kort, ikon, laer });
 
 export const KONCEPTER: Koncept[] = [
-  k('regneteknik', 'broeker', 'Brøker', 'Fællesnævner, forkortning og brøker, der går ud med hinanden.', 'broeker'),
-  k('regneteknik', 'potenser', 'Potenser', 'Regneregler for potenser og store tal skrevet smart.', 'potenser'),
-  k('regneteknik', 'kvadratroedder', 'Kvadratrødder', 'Regn med rødder, og få dem væk fra nævneren.', 'kvadratrod'),
-  k('regneteknik', 'procent', 'Procent', 'Rentes rente, stigninger og fald.', 'procent'),
-  k('regneteknik', 'regn-smart', 'Regn smart', 'Undgå lange udregninger med et godt trick.', 'regnsmart'),
+  // Regneteknik: "Grundlæggende regneteknik" (Ryelund, Friis og Friis, TalentCamp 2014), forklaringerne i regneteknik/.
+  r('broeker', 'Brøker', 'Regnereglerne for brøker, og forkortning med primtalsfaktorisering.', 'broeker', BROEKER),
+  r('potenser', 'Potenser', 'Potensregnereglerne, negative eksponenter og rødder som potenser.', 'potenser', POTENSER),
+  r('ligninger', 'Ligninger', 'Gør det samme på begge sider, og isolér den ubekendte.', 'ligninger', LIGNINGER),
+  r('andengradsligninger', 'Andengradsligninger', 'Grundform, nulreglen, løsningsformlen og skjulte andengradsligninger.', 'andengrad', ANDENGRAD),
+  r('kvadratsaetninger', 'Kvadratsætninger', '\\((a+b)^2\\), \\((a-b)^2\\), \\((a+b)(a-b)\\) og kvadratkomplementering.', 'kvadratsaetninger', KVADRAT),
+  r('ligningssystemer', 'Ligningssystemer', 'Kvadratiske ligningssystemer løst med substitutionsmetoden.', 'ligningssystemer', SYSTEMER),
 
-  k('algebra', 'ligninger', 'Ligninger', 'Isolér den ubekendte, trin for trin.', 'ligninger'),
-  k('algebra', 'ligningssystemer', 'Ligningssystemer', 'To ligninger, to ubekendte: substitution og lige store koefficienter.', 'ligningssystemer'),
-  k('algebra', 'andengradsligninger', 'Andengradsligninger', 'Diskriminant, faktorisering og kvadratkomplettering.', 'andengrad'),
   k('algebra', 'foelger', 'Følger', 'Mønstre, differenser og rekursive formler.', 'foelger'),
   k('algebra', 'teleskopsummer', 'Teleskopsummer', 'Summer, hvor næsten alt går ud.', 'teleskop'),
   k('algebra', 'uligheder', 'Uligheder', 'Kvadrater er ikke-negative, og AM–GM.', 'uligheder'),
@@ -49,7 +56,6 @@ export const KONCEPTER: Koncept[] = [
   k('talteori', 'paritet', 'Paritet', 'Lige og ulige: det simpleste invariant.', 'paritet'),
   k('talteori', 'primtal', 'Primtalsfaktorisering', 'Hvert tal er et produkt af primtal på én måde.', 'primtal'),
   k('talteori', 'sfd', 'SFD og MFM', 'Største fælles divisor og Euklids algoritme.', 'sfd'),
-  k('talteori', 'kvadratsaetninger', 'Kvadratsætninger', 'Faktorisér med \\(a^2-b^2=(a-b)(a+b)\\).', 'kvadratsaetninger'),
   k('talteori', 'sidste-ciffer', 'Sidste ciffer', 'Sidste ciffer i store potenser går i ring.', 'sidsteciffer'),
   k('talteori', 'modulaer', 'Modulær aritmetik', 'Regn kun med resterne.', 'modulaer'),
   k('talteori', 'diofantiske', 'Diofantiske ligninger', 'Ligninger, hvor løsningerne skal være heltal.', 'diofantisk'),

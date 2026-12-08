@@ -58,6 +58,30 @@ await fails('eva', `select r2_check('r2/k-broeker/2', '1')`, [], /Ukendt opgave/
 await fails('eva', `select r2_check('stub/r2-later', '1')`, [], /Ukendt opgave/);
 await fails(null, `select r2_check('r2/k-broeker/1', '1')`, [], /permission denied/);
 ok('rigtige og forkerte svar; ikke-tal, bevisopgaver, lukkede opgaver og anonyme afvises');
+
+// Udtryk og løsningsmængder: browseren sender værdierne i testpunkterne (web/src/koncepter/udtryk.ts).
+const U = await import('../web/src/koncepter/udtryk.ts');
+const kU = async (u, pid, type, form, svar) =>
+  one(u, `select r2_check($1, $2, $3::jsonb) as r`, [pid, svar, JSON.stringify(U.forbered(type, form, svar).vaerdier)]);
+assert.equal((await kU('mia', 'r2/k-potenser/1', 'udtryk', null, 'a^13')).rigtig, true);
+assert.equal((await kU('mia', 'r2/k-potenser/1', 'udtryk', null, 'a^(26/2)')).rigtig, true);
+assert.equal((await kU('mia', 'r2/k-potenser/1', 'udtryk', null, 'a^12')).rigtig, false);
+assert.equal((await kU('mia', 'r2/k-potenser/1', 'udtryk', null, 'b^13')).rigtig, false);
+await fails('mia', `select r2_check('r2/k-potenser/1', 'a^13')`, [], /kunne ikke regnes ud/);
+assert.equal((await kU('mia', 'r2/k-andengradsligninger/1', 'loesninger', 'x', 'x = 2 eller x = -3')).rigtig, true);
+assert.equal((await kU('mia', 'r2/k-andengradsligninger/1', 'loesninger', 'x', '-3; 2')).rigtig, true);
+assert.equal((await kU('mia', 'r2/k-andengradsligninger/1', 'loesninger', 'x', '2')).rigtig, false);
+assert.equal((await kU('mia', 'r2/k-andengradsligninger/1', 'loesninger', 'x', '2; 2')).rigtig, false);
+assert.equal((await kU('mia', 'r2/k-andengradsligninger/1', 'loesninger', 'x', 'ingen')).rigtig, false);
+assert.equal((await kU('mia', 'r2/k-andengradsligninger/1', 'loesninger', 'x', 'alle')).rigtig, false);
+assert.equal((await kU('mia', 'r2/k-ligningssystemer/1', 'loesninger', 'x,y', '(2, 1); (1, 2)')).rigtig, true);
+assert.equal((await kU('mia', 'r2/k-ligningssystemer/1', 'loesninger', 'x,y', 'x=1, y=2')).rigtig, false);
+assert.equal((await kU('mia', 'r2/k-ligningssystemer/1', 'loesninger', 'x,y', '(1, 2); (1, 2)')).rigtig, false);
+assert.equal((await db.query(`select r2_vaerdier_ens('loesninger', '[]', '[]') as r`)).rows[0].r, true);
+assert.equal((await db.query(`select r2_vaerdier_ens('loesninger', '"alle"', '"alle"') as r`)).rows[0].r, true);
+assert.equal((await db.query(`select r2_vaerdier_ens('loesninger', '[[1]]', '"alle"') as r`)).rows[0].r, false);
+assert.equal((await db.query(`select r2_vaerdier_ens('udtryk', '[1, "x"]', '[1, 2]') as r`)).rows[0].r, false);
+ok('udtryk og løsningsmængder: ækvivalente former, rækkefølge, for få/for mange løsninger, ingen/alle');
 await fails('eva', `select * from r2_keys`, [], /permission denied/);
 assert.equal((await as('eva', `select * from r2_attempts`)).length, 2);
 assert.equal((await as('otto', `select * from r2_attempts`)).length, 1);
@@ -127,7 +151,7 @@ ok('målet hentes fra egen ansøgning (e-mail uden forskel på store/små bogsta
 
 console.log('admin_koncepter');
 const ak = await one('admin', `select admin_koncepter() as r`);
-assert.equal(ak.problems.length, 2);
+assert.equal(ak.problems.filter((p) => p.id.startsWith('r2/k-broeker/')).length, 2);
 const by = Object.fromEntries(ak.users.map((u) => [u.email, u]));
 assert.ok(!by['mathiasbuhlgilje@gmail.com'], 'admins er ikke med (har ikke ansøgt)');
 assert.deepEqual(by['eva@example.dk'].solved, ['r2/k-broeker/1']);

@@ -1,15 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import MathHtml from '../MathHtml';
-import { FELTER, KONCEPTER, feltFarve, type Felt, type Koncept } from './data';
-import { KONCEPT_IKON } from './icons';
+import { AABNER, FELTER, KONCEPTER, feltFarve, laast, type Felt, type Koncept } from './data';
+import { KONCEPT_IKON, IkonLaas } from './icons';
 import { fremdrift, naeste, type Fremdrift, type KData } from './state';
 import { klik } from './lyd';
+import { TestKnude, TestKort } from './Test';
 
 // Forsiden: træet. Regneteknik er rødderne og stammen; den deler sig i fire grene (Kombinatorik, Geometri,
 // Talteori, Algebra), og koncepterne sidder op ad hver gren, fra grundlæggende til avanceret. Klik på et koncept
 // for at se et lille kort med "Start". På smalle skærme vises felterne i stedet under hinanden som en snoet sti.
 
 const W = 1200, H = 1400, HUB_Y = 930, REGNE_Y = 1150;
+const TEST_Y = 1035; // Regneteknik-testen på stammen
 const KOL: Record<Exclude<Felt, 'regneteknik'>, number> = { kombinatorik: 150, geometri: 450, talteori: 750, algebra: 1050 };
 type Pos = { x: number; y: number };
 
@@ -39,7 +41,7 @@ function useSmal() {
 
 const aaben = (c: Koncept) => { location.hash = `koncept/${c.id}`; };
 
-export default function Trae({ data }: { data: KData }) {
+export default function Trae({ data, staff }: { data: KData; staff: boolean }) {
   const smal = useSmal();
   // Fra Min træningsplan ("Til træet →"): fremhæv det felt, eleven kom fra.
   const [felt, setFelt] = useState<Felt | null>(() => {
@@ -52,7 +54,7 @@ export default function Trae({ data }: { data: KData }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [valgt, setValgt] = useState<string | null>(null);
-  const forslag = naeste(data);
+  const forslag = naeste(data, staff);
 
   const vaelgFelt = (f: Felt) => {
     const ny = felt === f ? null : f;
@@ -85,7 +87,7 @@ export default function Trae({ data }: { data: KData }) {
         ))}
       </div>
 
-      {smal ? <Sti data={data} valgt={valgt} setValgt={setValgt} /> : <Laerred data={data} felt={felt} valgt={valgt} setValgt={setValgt} />}
+      {smal ? <Sti data={data} staff={staff} valgt={valgt} setValgt={setValgt} /> : <Laerred data={data} staff={staff} felt={felt} valgt={valgt} setValgt={setValgt} />}
     </div>
   );
 }
@@ -119,7 +121,7 @@ export function Bar({ f, farve, className = '' }: { f: Fremdrift; farve: string;
 }
 
 // ------------------------------------------------------------------ Bred skærm: hele træet på ét lærred
-function Laerred({ data, felt, valgt, setValgt }: { data: KData; felt: Felt | null; valgt: string | null; setValgt: (id: string | null) => void }) {
+function Laerred({ data, staff, felt, valgt, setValgt }: { data: KData; staff: boolean; felt: Felt | null; valgt: string | null; setValgt: (id: string | null) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [s, setS] = useState(1);
   useLayoutEffect(() => {
@@ -177,16 +179,26 @@ function Laerred({ data, felt, valgt, setValgt }: { data: KData; felt: Felt | nu
           const delay = c.felt === 'regneteknik' ? 0.3 + KONCEPTER.indexOf(c) * 0.06 : 0.85 + (KONCEPTER.filter((x) => x.felt === c.felt).indexOf(c)) * 0.1;
           return (
             <div key={c.id} className="absolute" style={{ left: p.x - 60, top: p.y - 30, width: 120, opacity: dim(c.felt), transition: 'opacity .3s' }}>
-              <Knude k={c} f={fr[c.id]} valgt={valgt === c.id} delay={delay}
+              <Knude k={c} f={fr[c.id]} laas={laast(c, staff)} valgt={valgt === c.id} delay={delay}
                 onClick={(e) => { e.stopPropagation(); klik(); setValgt(valgt === c.id ? null : c.id); }} />
             </div>
           );
         })}
 
+        {/* Regneteknik-testen sidder på stammen, hvor rødderne bliver til grenene (se Test.tsx). */}
+        <div className="absolute" style={{ left: 600 - 60, top: TEST_Y - 40, width: 120, opacity: felt && felt !== 'regneteknik' ? 0.22 : 1, transition: 'opacity .3s' }}>
+          <TestKnude data={data} valgt={valgt === 'test'} onClick={(e) => { e.stopPropagation(); klik(); setValgt(valgt === 'test' ? null : 'test'); }} />
+        </div>
+        {valgt === 'test' && (
+          <div className="absolute z-20" style={{ left: 600 + 75, top: TEST_Y - 70, width: 280 }} onClick={(e) => e.stopPropagation()}>
+            <TestKort data={data} />
+          </div>
+        )}
+
         {v && (
           <div className="absolute z-20" style={{ left: Math.max(10, Math.min(W - 290, pos[v.id].x - 140)), top: pos[v.id].y > H - 320 ? pos[v.id].y - 300 : pos[v.id].y + 78, width: 280 }}
             onClick={(e) => e.stopPropagation()}>
-            <KortPop k={v} f={fr[v.id]} />
+            <KortPop k={v} f={fr[v.id]} laas={laast(v, staff)} />
           </div>
         )}
       </div>
@@ -206,8 +218,8 @@ function Hub({ id, navn, tegn, pos, opacity, delay }: { id: Felt; navn: string; 
 }
 
 // Et koncept: ikonet svæver over en piedestal i feltets farve, med en ring for fremdriften og navnet under.
-function Knude({ k, f, valgt, delay, onClick }: { k: Koncept; f: Fremdrift; valgt: boolean; delay: number; onClick: (e: React.MouseEvent) => void }) {
-  const tom = f.total === 0 && !k.video;
+function Knude({ k, f, laas, valgt, delay, onClick }: { k: Koncept; f: Fremdrift; laas: boolean; valgt: boolean; delay: number; onClick: (e: React.MouseEvent) => void }) {
+  const tom = laas || (f.total === 0 && !k.video);
   const klaret = !tom && f.loest === f.total;
   return (
     <button onClick={onClick} aria-expanded={valgt} title={k.navn}
@@ -217,6 +229,7 @@ function Knude({ k, f, valgt, delay, onClick }: { k: Koncept; f: Fremdrift; valg
         <div className="side" /><div className="top" />
         <Ring f={f} />
         <div className={'ikon-holder ' + (tom ? 'opacity-60 grayscale-[.6]' : '')}>{KONCEPT_IKON[k.ikon]}</div>
+        {laas && <span className="absolute -right-1 -top-9 flex h-6 w-6 items-center justify-center rounded-full bg-slate-200 text-slate-600 shadow" aria-label="Låst"><IkonLaas className="h-3.5 w-3.5" /></span>}
         {klaret && <span className="absolute -right-1 -top-9 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-black text-[#16161e] shadow">★</span>}
       </div>
       <span className={'relative z-10 mt-1 rounded-md bg-night/80 px-1.5 py-0.5 text-center text-[13px] font-semibold leading-tight ' + (tom ? 'text-slate-500' : 'text-fg')}>{k.navn}</span>
@@ -237,8 +250,17 @@ function Ring({ f }: { f: Fremdrift }) {
   );
 }
 
-function KortPop({ k, f }: { k: Koncept; f: Fremdrift }) {
+function KortPop({ k, f, laas }: { k: Koncept; f: Fremdrift; laas: boolean }) {
   const farve = feltFarve(k.felt);
+  if (laas) {
+    return (
+      <div className="pop rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-2xl">
+        <div className="text-lg font-bold">{k.navn}</div>
+        <MathHtml html={k.kort} inline className="mt-1 block text-sm text-slate-600" />
+        <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-slate-100 px-3 py-2.5 text-sm font-semibold text-slate-600"><IkonLaas className="h-4 w-4 shrink-0" /> {AABNER.tekst}</p>
+      </div>
+    );
+  }
   const tekst = f.total === 0 ? (k.video ? 'Se video' : 'Kig ind') : f.loest === 0 ? 'Start' : f.loest === f.total ? 'Gentag' : 'Fortsæt';
   return (
     <div className="pop rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-2xl" style={{ ['--f' as string]: farve }}>
@@ -255,7 +277,7 @@ function KortPop({ k, f }: { k: Koncept; f: Fremdrift }) {
 }
 
 // ------------------------------------------------------------------ Smal skærm: én snoet sti pr. felt
-function Sti({ data, valgt, setValgt }: { data: KData; valgt: string | null; setValgt: (id: string | null) => void }) {
+function Sti({ data, staff, valgt, setValgt }: { data: KData; staff: boolean; valgt: string | null; setValgt: (id: string | null) => void }) {
   const ryk = [0, 56, 84, 56, 0, -56, -84, -56];
   return (
     <div className="space-y-6">
@@ -271,13 +293,21 @@ function Sti({ data, valgt, setValgt }: { data: KData; valgt: string | null; set
               return (
                 <div key={c.id} className="flex w-full flex-col items-center">
                   <div style={{ transform: `translateX(${ryk[i % ryk.length]}px)`, width: 120 }}>
-                    <Knude k={c} f={fr} valgt={valgt === c.id} delay={i * 0.06} onClick={() => { klik(); setValgt(valgt === c.id ? null : c.id); }} />
+                    <Knude k={c} f={fr} laas={laast(c, staff)} valgt={valgt === c.id} delay={i * 0.06} onClick={() => { klik(); setValgt(valgt === c.id ? null : c.id); }} />
                   </div>
-                  {valgt === c.id && <div className="mt-3 w-full max-w-xs"><KortPop k={c} f={fr} /></div>}
+                  {valgt === c.id && <div className="mt-3 w-full max-w-xs"><KortPop k={c} f={fr} laas={laast(c, staff)} /></div>}
                 </div>
               );
             })}
           </div>
+          {f.id === 'regneteknik' && (
+            <div className="mt-6 flex flex-col items-center">
+              <div style={{ width: 120 }}>
+                <TestKnude data={data} valgt={valgt === 'test'} onClick={() => { klik(); setValgt(valgt === 'test' ? null : 'test'); }} />
+              </div>
+              {valgt === 'test' && <div className="mt-3 w-full max-w-xs"><TestKort data={data} /></div>}
+            </div>
+          )}
         </section>
       ))}
     </div>

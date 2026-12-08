@@ -40,6 +40,7 @@ export type R2Problem = {
   id: string; topic: Topic; nr: number; source: string; text: string; figure: string | null; opens_at: string;
   concept: string | null; numeric: boolean; niveau: Niveau | null; // concept sat = koncept-opgave (træet)
   klip: number; // antal klip i den animerede gennemgang (loesning_01.mp4 …), 0 = ingen
+  svartype: 'tal' | 'udtryk' | 'loesninger'; form: string | null; // se koncepter/udtryk.ts
 };
 // Elevens status for én koncept-opgave (koncept_status()).
 export type KStatus = {
@@ -162,7 +163,7 @@ export interface Api {
   mitMaal(): Promise<Niveau | null>; // målet fra ansøgningen (opg. 1–2, 3 eller 4–5), eller null
   kStatus(): Promise<KStatus[]>; // koncept-opgaverne: egen status
   kOpen(problem: string): Promise<void>; // første åbning (tidsgrænsen for løsningen)
-  kCheck(problem: string, svar: string): Promise<KCheck>; // talsvar
+  kCheck(problem: string, svar: string, vaerdier?: unknown): Promise<KCheck>; // talsvar, eller udtryk/løsninger regnet ud i testpunkterne
   kLoesning(problem: string): Promise<string | null>; // løsningen (HTML), fejler før den er låst op
   adminR2(): Promise<AdminR2>;
   adminR2Storage(): Promise<StorageUse>;
@@ -502,8 +503,8 @@ export function supabaseApi(url: string, key: string): Api {
       const { error } = await sb.rpc('r2_open', { p_problem: problem });
       fail(error);
     },
-    async kCheck(problem, svar) {
-      const { data, error } = await sb.rpc('r2_check', { p_problem: problem, p_svar: svar });
+    async kCheck(problem, svar, vaerdier) {
+      const { data, error } = await sb.rpc('r2_check', { p_problem: problem, p_svar: svar, p_vaerdier: vaerdier ?? null });
       fail(error);
       return data as KCheck;
     },

@@ -212,7 +212,7 @@ export async function mockApi(): Promise<Api> {
     adminKoncepter: () => one(`select admin_koncepter() as r`),
     kStatus: () => one(`select koncept_status() as r`),
     async kOpen(problem) { await q(`select r2_open($1)`, [problem]); },
-    kCheck: (problem, svar) => one(`select r2_check($1, $2) as r`, [problem, svar]),
+    kCheck: (problem, svar, vaerdier) => one(`select r2_check($1, $2, $3::jsonb) as r`, [problem, svar, vaerdier === undefined ? null : JSON.stringify(vaerdier)]),
     kLoesning: (problem) => one(`select r2_loesning($1) as r`, [problem]),
     adminR2: () => one(`select admin_r2() as r`),
     adminR2Storage: () => one(`select admin_r2_storage() as r`),

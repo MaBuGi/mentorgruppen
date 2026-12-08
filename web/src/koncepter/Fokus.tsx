@@ -3,7 +3,8 @@ import type { Api, R2Problem, R2Submission } from '../api';
 import MathHtml from '../MathHtml';
 import { Spinner } from '../App';
 import { R2Video, StatusBadge, SubmissionView, UploadForm, statusOf } from '../Runde2';
-import { NIVEAU, feltFarve, feltNavn, koncept, type Koncept, type Laer, type Trin } from './data';
+import { AABNER, NIVEAU, feltFarve, feltNavn, koncept, laast, type Koncept, type Laer, type Trin } from './data';
+import { SvarFejl, forbered } from './udtryk';
 import { IkonHint, IkonKamera, IkonKryds, IkonLaas, IkonLaasOp, IkonLydFra, IkonLydTil, IkonPlay, KONCEPT_IKON } from './icons';
 import { fremdrift, type KData } from './state';
 import { fanfare, forkert, klik, rigtig, saetLyd, sendt, useLyd } from './lyd';
@@ -21,13 +22,13 @@ export type FokusSti = { id: string; stage: 'start' | 'video' | 'opg' | 'laer'; 
 export function parseFokus(hash: string): FokusSti | null {
   const m = /^#?koncept\/([a-z0-9-]+)(?:\/(video|opg|laer)(?:\/(\d+))?)?$/.exec(hash);
   if (!m || !koncept(m[1])) return null;
-  return { id: m[1], stage: (m[2] as FokusSti['stage']) ?? 'start', n: Math.max(1, Number(m[3] ?? 1)) };
+  return { id: m[1], stage: (m[2] as FokusSti['stage']) ?? 'start', n: Math.max(m[2] === 'laer' ? 0 : 1, Number(m[3] ?? 1)) };
 }
 
 // App spørger vagten, før hashen skifter væk fra en uløst opgave. true = blokeret (vagten viser "Er du sikker?").
 export const vagt: { fn: ((to: string) => boolean) | null } = { fn: null };
 
-export default function Fokus({ api, data, sti }: { api: Api; data: KData; sti: FokusSti }) {
+export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData; sti: FokusSti; staff: boolean }) {
   const k = koncept(sti.id)!;
   const farve = feltFarve(k.felt);
   const probs = useMemo(() => data.problems.filter((p) => p.concept === k.id), [data.problems, k.id]);
@@ -72,6 +73,18 @@ export default function Fokus({ api, data, sti }: { api: Api; data: KData; sti: 
   useEffect(() => { if (fest === 'lille') { const t = setTimeout(() => setFest(null), 2200); return () => clearTimeout(t); } }, [fest]);
 
   const foersteUloeste = Math.max(1, probs.findIndex((x) => !loest(x)) + 1);
+  // Starter konceptet med en forklaring (efter: 0), og er intet løst endnu, begynder man dér.
+  const tilStart = () => gaa(!f.loest && k.laer?.some((l) => l.efter === 0) ? `koncept/${k.id}/laer/0` : `koncept/${k.id}/opg/${foersteUloeste}`);
+  if (laast(k, staff)) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center" style={{ ['--f' as string]: farve }}>
+        <div className="h-32 w-32 opacity-50 grayscale">{KONCEPT_IKON[k.ikon]}</div>
+        <h1 className="text-2xl font-bold">{k.navn}</h1>
+        <p className="flex items-center gap-2 font-semibold text-slate-600"><IkonLaas className="h-5 w-5" /> {AABNER.tekst}</p>
+        <a href="#trae" className="mt-2 rounded-xl px-5 py-2.5 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50">← Tilbage til træet</a>
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-screen flex-col" style={{ ['--f' as string]: farve }}>
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-night/95 backdrop-blur">
@@ -87,7 +100,8 @@ export default function Fokus({ api, data, sti }: { api: Api; data: KData; sti: 
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
         {sti.stage === 'start' && <Start k={k} f={f} harOpg={probs.length > 0}
-          onVideo={() => gaa(`koncept/${k.id}/video`)} onOpg={() => gaa(`koncept/${k.id}/opg/${foersteUloeste}`)} />}
+          onVideo={() => gaa(`koncept/${k.id}/video`)} onOpg={() => gaa(`koncept/${k.id}/opg/${foersteUloeste}`)}
+          onLaer={k.laer?.some((l) => 'html' in l) ? tilStart : undefined} />}
         {sti.stage === 'video' && <VideoTrin api={api} k={k} harOpg={probs.length > 0} onOpg={() => gaa(`koncept/${k.id}/opg/${foersteUloeste}`)} />}
         {sti.stage === 'opg' && !data.loaded && <div className="py-20 text-center text-slate-500">Henter …</div>}
         {sti.stage === 'opg' && data.loaded && !p && <Tom k={k} />}
@@ -115,9 +129,18 @@ function Segmenter({ probs, data, aktiv, farve, onPick, laer, aktivLaer, onLaer 
   laer?: Laer[]; aktivLaer?: number; onLaer: (n: number) => void;
 }) {
   if (!probs.length) return <div className="flex-1" />;
+  const prik = (l: Laer) => (
+    <button onClick={() => onLaer(l.efter)} title={l.titel} aria-label={`${'html' in l ? 'Forklaring' : 'Oplæg'}: ${l.titel}`}
+      className={'grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 transition hover:scale-125 ' + (aktivLaer === l.efter ? 'scale-125' : '')}
+      style={{ borderColor: farve, background: aktivLaer === l.efter ? farve : 'transparent' }}>
+      <span className="text-[7px] leading-none" style={{ color: aktivLaer === l.efter ? 'var(--color-night)' : farve }}>{'html' in l ? '¶' : '▶'}</span>
+    </button>
+  );
+  const nul = laer?.find((x) => x.efter === 0);
   return (
     <div className="flex flex-1 items-center gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={probs.length}
       aria-valuenow={probs.filter((p) => data.status[p.id]?.solved).length}>
+      {nul && prik(nul)}
       {probs.map((p, i) => {
         const st = data.status[p.id];
         const niv = NIVEAU[p.niveau ?? '1-2'];
@@ -131,13 +154,7 @@ function Segmenter({ probs, data, aktiv, farve, onPick, laer, aktivLaer, onLaer 
             <span className="fyld absolute inset-y-0 left-0 rounded-full" style={{ width: `${fyld}%`, background: farve }} />
             <span className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: niv.farve, opacity: st?.solved ? 0 : 0.9 }} />
           </button>
-          {l && (
-            <button onClick={() => onLaer(l.efter)} title={l.titel} aria-label={`Oplæg: ${l.titel}`}
-              className={'grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 transition hover:scale-125 ' + (aktivLaer === l.efter ? 'scale-125' : '')}
-              style={{ borderColor: farve, background: aktivLaer === l.efter ? farve : 'transparent' }}>
-              <span className="text-[7px] leading-none" style={{ color: aktivLaer === l.efter ? 'var(--color-night)' : farve }}>▶</span>
-            </button>
-          )}
+          {l && prik(l)}
           </Fragment>
         );
       })}
@@ -168,7 +185,9 @@ function Knap({ children, onClick, disabled, primær, farve, className = '' }: {
   );
 }
 
-function Start({ k, f, harOpg, onVideo, onOpg }: { k: Koncept; f: ReturnType<typeof fremdrift>; harOpg: boolean; onVideo: () => void; onOpg: () => void }) {
+function Start({ k, f, harOpg, onVideo, onOpg, onLaer }: {
+  k: Koncept; f: ReturnType<typeof fremdrift>; harOpg: boolean; onVideo: () => void; onOpg: () => void; onLaer?: () => void;
+}) {
   const farve = feltFarve(k.felt);
   return (
     <div className="flex flex-col items-center pt-4 text-center">
@@ -178,9 +197,15 @@ function Start({ k, f, harOpg, onVideo, onOpg }: { k: Koncept; f: ReturnType<typ
       <MathHtml html={k.kort} inline className="mt-2 block max-w-md text-slate-600" />
       {harOpg && <Bar f={f} farve={farve} className="mt-5 w-56" />}
       <div className="mt-8 grid w-full max-w-md gap-4">
-        <Knap primær farve={farve} onClick={() => { klik(); onVideo(); }} disabled={!k.video}>
-          <IkonPlay className="h-5 w-5" /> {k.video ? 'Se video' : 'Video kommer snart'}
-        </Knap>
+        {onLaer ? (
+          <Knap primær farve={farve} onClick={() => { klik(); onLaer(); }}>
+            {f.loest ? 'Fortsæt →' : 'Start: forklaring og opgaver →'}
+          </Knap>
+        ) : (
+          <Knap primær farve={farve} onClick={() => { klik(); onVideo(); }} disabled={!k.video}>
+            <IkonPlay className="h-5 w-5" /> {k.video ? 'Se video' : 'Video kommer snart'}
+          </Knap>
+        )}
         <Knap farve={farve} onClick={() => { klik(); onOpg(); }} disabled={!harOpg}>
           {harOpg ? (f.loest ? 'Fortsæt med opgaverne →' : 'Gå direkte til opgaver →') : 'Opgaverne kommer snart'}
         </Knap>
@@ -425,6 +450,19 @@ function LaerTrin({ api, k, l, farve, sidst, onVidere }: { api: Api; k: Koncept;
     addEventListener('keydown', tast);
     return () => removeEventListener('keydown', tast);
   }, []);
+  if ('html' in l) {
+    styr.current = onVidere;
+    return (
+      <div className="pop-ind">
+        <div className="text-xs font-bold uppercase tracking-widest" style={{ color: farve }}>Forklaring</div>
+        <h1 className="mb-4 text-2xl font-bold">{l.titel}</h1>
+        <MathHtml html={l.html} className="forklaring space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-[17px] leading-relaxed shadow-sm" />
+        <div className="mt-5 flex justify-end">
+          <Knap primær farve={farve} onClick={onVidere}>{sidst ? 'Tilbage til træet' : 'Til opgaverne'} →</Knap>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="pop-ind">
       <div className="text-xs font-bold uppercase tracking-widest" style={{ color: farve }}>Oplæg</div>
@@ -458,6 +496,29 @@ export function NiveauMaerke({ niveau }: { niveau: R2Problem['niveau'] }) {
       <span className="h-2 w-2 rounded-full" style={{ background: n.farve }} />{n.navn}
     </span>
   );
+}
+
+// Pladsholderen i svarfeltet efter svartypen.
+const PLADS: Record<R2Problem['svartype'], (form: string | null) => string> = {
+  tal: () => 'Dit svar, fx 12, 2,5 eller 3/4',
+  udtryk: () => 'Dit svar, fx a^13, 2ab eller (a+b)^2',
+  loesninger: (form) => ((form ?? 'x').includes(',') ? 'Alle løsninger, fx (1, 2); (3, −4) eller "ingen"' : 'Alle løsninger, fx x = −3 eller x = 2, eller "ingen"'),
+};
+
+// Sådan har siden læst elevens svar (vises under feltet, så man kan se, om parenteserne sidder rigtigt).
+function Forhaand({ type, form, svar }: { type: 'udtryk' | 'loesninger'; form: string | null; svar: string }) {
+  const [vist, setVist] = useState(svar);
+  useEffect(() => { const t = setTimeout(() => setVist(svar), 250); return () => clearTimeout(t); }, [svar]);
+  if (!vist.trim()) {
+    return <p className="mt-2 text-xs text-slate-500">{type === 'udtryk'
+      ? 'Skriv ^ for potens, / for brøk og √ eller sqrt for kvadratrod. Gangetegn mellem bogstaver må udelades.'
+      : (form ?? 'x').includes(',')
+        ? 'Skriv hvert talsæt som (x, y), adskilt af ;. Skriv "ingen" eller "uendeligt mange", hvis det er svaret.'
+        : 'Skriv alle løsningerne adskilt af ; eller "eller". Skriv "ingen", hvis der ingen er, og "alle", hvis alle tal er løsninger.'}</p>;
+  }
+  let t: string;
+  try { t = forbered(type, type === 'loesninger' ? form : null, vist).tex; } catch { return null; }
+  return <div className="mt-2 text-sm text-slate-600">Du har skrevet: <MathHtml html={`\\(${t}\\)`} inline /></div>;
 }
 
 function Opgave({ api, data, p, n, antal, subs, onNav }: {
@@ -515,9 +576,18 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
   async function tjek(e: React.FormEvent) {
     e.preventDefault();
     if (!svar.trim() || busy) return;
+    // Udtryk og løsninger regnes ud her (formen tjekkes også); en fejl i det skrevne tæller ikke som et forsøg.
+    let vaerdier: unknown;
+    if (p.svartype !== 'tal') {
+      try { vaerdier = forbered(p.svartype, p.form, svar).vaerdier; } catch (err) {
+        if (!(err instanceof SvarFejl)) throw err;
+        setSvarMsg({ ok: false, tekst: err.message });
+        return;
+      }
+    }
     setBusy(true); setFejl(null);
     try {
-      const r = await api.kCheck(p.id, svar);
+      const r = await api.kCheck(p.id, svar, vaerdier);
       if (r.rigtig) {
         setSvarMsg({ ok: true, tekst: 'Rigtigt! Flot klaret.' });
         await data.reload(); // Fokus spiller lyden og fejrer, når fremdriften stiger
@@ -581,8 +651,9 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
               ) : (
                 <>
                   <div key={ryst} className={'flex gap-2 ' + (ryst ? 'ryst' : '')}>
-                    <input value={svar} onChange={(e) => { setSvar(e.target.value); setSvarMsg(null); }} inputMode="decimal" autoComplete="off" autoFocus={matchMedia('(pointer: fine)').matches}
-                      placeholder="Dit svar, fx 12, 2,5 eller 3/4" aria-label="Dit svar" maxLength={40}
+                    <input value={svar} onChange={(e) => { setSvar(e.target.value); setSvarMsg(null); }} inputMode={p.svartype === 'tal' ? 'decimal' : 'text'}
+                      autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus={matchMedia('(pointer: fine)').matches}
+                      placeholder={PLADS[p.svartype](p.form)} aria-label="Dit svar" maxLength={p.svartype === 'tal' ? 40 : 120}
                       className={'min-w-0 flex-1 rounded-xl border-2 bg-white px-4 py-3 text-lg outline-none transition focus:ring-4 '
                         + (svarMsg && !svarMsg.ok ? 'border-rose-400 focus:ring-rose-400/20' : 'border-slate-300 focus:border-[var(--f)] focus:ring-[color-mix(in_srgb,var(--f)_25%,transparent)]')} />
                     <button disabled={!svar.trim() || busy} className="rounded-xl px-6 text-lg font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5 disabled:opacity-40"
@@ -591,6 +662,7 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
                     </button>
                   </div>
                   {svarMsg && !svarMsg.ok && <p className="mt-2 text-sm font-medium text-rose-700">{svarMsg.tekst}</p>}
+                  {p.svartype !== 'tal' && <Forhaand type={p.svartype} form={p.form} svar={svar} />}
                 </>
               )}
             </form>
