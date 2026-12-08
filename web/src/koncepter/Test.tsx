@@ -1,8 +1,10 @@
 // Regneteknik-testen (se test.ts). Knuden sidder på træets stamme, der hvor Regneteknik-rødderne bliver til grenene:
 // testen er porten fra regneteknikken til de fire felter.
-// #test                  oversigten: de ti sæt med dit resultat
-// #test/<sæt>            testen: ét emne ad gangen, svarene gemmes i browseren, intet rettes før afleveringen
-// #test/<sæt>/resultat   resultatet: point i alt og pr. emne (= pr. koncept i Regneteknik), dine svar, prøv igen
+// #test                     forsiden: hvad testen er, og Start (eleven vælger ikke sæt); er den afleveret: resultatet
+// #test/rtest-test          testen: ét emne ad gangen, svarene gemmes i browseren, intet rettes før afleveringen
+// #test/<sæt>/resultat      resultatet: point i alt og pr. emne (= pr. koncept i Regneteknik), dine svar, prøv igen
+// #test/oevesaet            øvesættene, som åbner, når testen er afleveret uden at være bestået
+// #test/rtest-oeve-<n>[/…]  et øvesæt (som testen)
 import { useEffect, useMemo, useState } from 'react';
 import type { Api, R2Problem } from '../api';
 import MathHtml from '../MathHtml';
@@ -12,23 +14,27 @@ import { SvarFejl, forbered } from './udtryk';
 import { fanfare, forkert, klik, rigtig } from './lyd';
 import type { KData } from './state';
 import {
-  BESTAAET, EMNER, MAKS, PR_EMNE, SAET, bedste, emneScore, fmtTid, gemKladde, gemResultat, hentKladde, opgaver, point,
-  resultat, saet, scoreAf, type Resultat, type TestSti, type Udfald,
+  BESTAAET, EMNER, MAKS, OEVESAET, PR_EMNE, TEST, emneScore, fmtTid, gemKladde, gemResultat, hentKladde, opgaver, point,
+  oevesaetAabne, resultat, saet, scoreAf, testScore, type Resultat, type TestSti, type Udfald,
 } from './test';
 
 const FARVE = feltFarve('regneteknik');
 const knapStil = (farve = FARVE) => ({ background: farve, boxShadow: `0 5px 0 color-mix(in srgb, ${farve} 55%, #000)` });
 
 export default function Test({ api, data, sti }: { api: Api; data: KData; sti: TestSti }) {
-  useEffect(() => { scrollTo(0, 0); }, [sti.id, sti.resultat]);
+  useEffect(() => { scrollTo(0, 0); }, [sti.id, sti.resultat, sti.oevesaet]);
   const s = sti.id ? saet(sti.id) : undefined;
   const res = s ? resultat(data, s.id) : null;
+  const testRes = resultat(data, TEST.id);
+  const aabne = oevesaetAabne(data);
   return (
     <div className="flex min-h-screen flex-col" style={{ ['--f' as string]: FARVE, ['--c' as string]: FARVE }}>
-      {!s ? <Oversigt data={data} />
+      {!data.loaded ? <div className="py-24 text-center text-slate-500">Henter …</div>
+        : sti.oevesaet ? (aabne ? <Oevesaet data={data} /> : <Omdiriger to="test" />)
+        : !s ? (testRes && !hentKladde(TEST.id) ? <Omdiriger to={`test/${TEST.id}/resultat`} /> : <Forside />)
+        : s.id !== TEST.id && !aabne ? <Omdiriger to="test" />
         : res && !sti.resultat && !hentKladde(s.id) ? <Omdiriger to={`test/${s.id}/resultat`} />
         : sti.resultat && res ? <ResultatSide api={api} data={data} id={s.id} res={res} />
-        : !data.loaded ? <div className="py-24 text-center text-slate-500">Henter …</div>
         : <Tag api={api} data={data} id={s.id} />}
     </div>
   );
@@ -80,15 +86,15 @@ export function Skjold({ score, className = '' }: { score: number | null; classN
 
 // Knuden på stammen. Klik viser et lille kort med "Tag testen" (som koncepterne).
 export function TestKnude({ data, valgt, onClick }: { data: KData; valgt: boolean; onClick: (e: React.MouseEvent) => void }) {
-  const b = bedste(data);
+  const sc = testScore(data);
   return (
     <button onClick={onClick} aria-expanded={valgt} title="Regneteknik-test"
       className={'knude pop-ind group flex w-full flex-col items-center outline-none ' + (valgt ? 'valgt' : '')}
       style={{ ['--f' as string]: FARVE, animationDelay: '.7s' }}>
       <div className={'relative h-[74px] w-[70px] transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105 ' + (valgt ? '-translate-y-1 scale-105' : '')}
         style={{ filter: `drop-shadow(0 4px 3px rgb(0 0 0 / .35))${valgt ? ` drop-shadow(0 0 14px color-mix(in srgb, ${FARVE} 60%, transparent))` : ''}` }}>
-        <Skjold score={b?.score ?? null} className="h-full w-full" />
-        {b && b.score >= BESTAAET && <span className="absolute -right-2 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-black text-[#16161e] shadow">★</span>}
+        <Skjold score={sc} className="h-full w-full" />
+        {sc !== null && sc >= BESTAAET && <span className="absolute -right-2 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-xs font-black text-[#16161e] shadow">★</span>}
       </div>
       <span className="relative z-10 mt-1 rounded-md bg-night/80 px-1.5 py-0.5 text-center text-[13px] font-semibold leading-tight text-fg">Regneteknik-test</span>
     </button>
@@ -96,21 +102,43 @@ export function TestKnude({ data, valgt, onClick }: { data: KData; valgt: boolea
 }
 
 export function TestKort({ data }: { data: KData }) {
-  const b = bedste(data);
+  const sc = testScore(data);
+  const igang = !!hentKladde(TEST.id);
   return (
     <div className="pop rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-2xl">
       <div className="text-lg font-bold">Regneteknik-test</div>
-      <p className="mt-1 text-sm text-slate-600">30 opgaver fra TalentCamps gamle prøver: fem i hvert af de seks emner i Regneteknik.</p>
-      {b ? <p className="mt-2 text-sm font-semibold">Bedste resultat: {b.score} af {MAKS} point{b.score >= BESTAAET ? ' · bestået ★' : ` (${BESTAAET} for at bestå)`} · {b.antal} sæt taget</p>
-        : <p className="mt-2 text-xs font-semibold text-slate-500">Tag den, når du har trænet rødderne, eller før, for at se, hvor du står.</p>}
-      <a href="#test" onClick={() => klik()} className="mt-4 block w-full rounded-xl px-4 py-2.5 font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
-        style={knapStil()}>{b ? 'Tag et nyt sæt' : 'Tag testen'}</a>
+      <p className="mt-1 text-sm text-slate-600">30 opgaver: fem i hvert af de seks emner i Regneteknik. Du tager den én gang.</p>
+      {sc !== null ? <p className="mt-2 text-sm font-semibold">Dit resultat: {sc} af {MAKS} point{sc >= BESTAAET ? ' · bestået ★' : ` (${BESTAAET} for at bestå)`}</p>
+        : <p className="mt-2 text-xs font-semibold text-slate-500">Tag den, når du har trænet rødderne.</p>}
+      <a href={sc !== null && !igang ? `#test/${TEST.id}/resultat` : '#test'} onClick={() => klik()}
+        className="mt-4 block w-full rounded-xl px-4 py-2.5 font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
+        style={knapStil()}>{sc !== null && !igang ? 'Se resultatet' : igang ? 'Fortsæt testen' : 'Tag testen'}</a>
+      {sc !== null && sc < BESTAAET && (
+        <a href="#test/oevesaet" onClick={() => klik()} className="mt-2 block w-full rounded-xl px-4 py-2 text-sm font-bold ring-1 ring-slate-300 hover:bg-slate-50">Øvesæt →</a>
+      )}
     </div>
   );
 }
 
-// ------------------------------------------------------------------ Oversigten
-function Oversigt({ data }: { data: KData }) {
+// ------------------------------------------------------------------ Forsiden (før testen)
+function Emner() {
+  return (
+    <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+      {EMNER.map((e) => {
+        const k = koncept(e.koncept);
+        return (
+          <span key={e.koncept} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 text-sm font-semibold">
+            <span className="h-6 w-6">{k && KONCEPT_IKON[k.ikon]}</span>{e.navn}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function Forside() {
+  const k = hentKladde(TEST.id);
+  const besvaret = k ? k.svar.filter((x) => x.trim()).length : 0;
   return (
     <>
       <Top titel="Tilbage til træet" />
@@ -120,25 +148,38 @@ function Oversigt({ data }: { data: KData }) {
           <div className="mt-3 text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>Regneteknik</div>
           <h1 className="mt-1 text-3xl font-bold">Regneteknik-test</h1>
           <p className="mt-2 max-w-lg text-slate-600">
-            Prøverne fra TalentCamp. Hvert sæt har 30 opgaver: fem i hvert emne, fra den letteste til den sværeste.
-            Opgave 1–4 giver 1 point, opgave 5 giver 2, i alt {MAKS}. Du har bestået med {BESTAAET} point. Du får ingen svar
-            undervejs: alt rettes, når du afleverer.
+            30 opgaver: fem i hvert emne, fra den letteste til den sværeste. Opgave 1–4 giver 1 point, opgave 5 giver 2,
+            i alt {MAKS}. Du har bestået med {BESTAAET} point. Du får ingen svar undervejs: alt rettes, når du afleverer.
           </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-            {EMNER.map((e) => {
-              const k = koncept(e.koncept);
-              return (
-                <span key={e.koncept} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 text-sm font-semibold">
-                  <span className="h-6 w-6">{k && KONCEPT_IKON[k.ikon]}</span>{e.navn}
-                </span>
-              );
-            })}
-          </div>
+          <Emner />
           <p className="mt-3 text-sm text-slate-500">Brug ca. en time. Lommeregner er ikke tilladt; papir og blyant er.</p>
+          <p className="mt-1 text-sm font-semibold text-slate-600">Du kan kun tage testen én gang. Består du ikke, åbner ni øvesæt, du kan øve dig på.</p>
+          <a href={`#test/${TEST.id}`} onClick={() => klik()} className="mt-6 rounded-2xl px-8 py-3 text-lg font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
+            style={knapStil()}>{k ? `Fortsæt testen (${besvaret} af 30 besvaret)` : 'Start testen'}</a>
+        </div>
+      </main>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ Øvesættene (åbner, når testen ikke er bestået)
+function Oevesaet({ data }: { data: KData }) {
+  return (
+    <>
+      <Top tilbage={`test/${TEST.id}/resultat`} titel="Tilbage til dit testresultat" />
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
+        <div className="flex flex-col items-center text-center">
+          <div className="text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>Regneteknik</div>
+          <h1 className="mt-1 text-3xl font-bold">Øvesæt</h1>
+          <p className="mt-2 max-w-lg text-slate-600">
+            Ni sæt bygget som testen: 30 opgaver, fem i hvert emne, {MAKS} point. De står fra det letteste til det sværeste.
+            Tag dem i rækkefølge, og træn de emner, der driller, i træet ind imellem.
+          </p>
+          <Emner />
         </div>
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          {SAET.map((s, i) => {
+          {OEVESAET.map((s, i) => {
             const r = resultat(data, s.id);
             const k = hentKladde(s.id);
             const sc = r ? scoreAf(r.udfald) : null;
@@ -151,7 +192,7 @@ function Oversigt({ data }: { data: KData }) {
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold">{s.navn}</span>
                   <span className="block text-sm text-slate-500">
-                    {sc !== null ? `${sc} af ${MAKS} point${sc >= BESTAAET ? ' · bestået ★' : ''}` : k ? `I gang: ${besvaret} af 30 besvaret` : 'Ikke taget endnu'}
+                    {sc !== null ? `${sc} af ${MAKS} point${sc >= BESTAAET ? ' · ★' : ''}` : k ? `I gang: ${besvaret} af 30 besvaret` : 'Ikke taget endnu'}
                   </span>
                   {r && <span className="mt-1.5 flex gap-0.5">{EMNER.map((_, e) => { const x = emneScore(r.udfald, e); return <span key={e} className="h-1.5 flex-1 rounded-full" style={{ background: x.s === x.m ? FARVE : x.s ? `color-mix(in srgb, ${FARVE} 45%, var(--color-slate-200))` : 'var(--color-slate-200)' }} />; })}</span>}
                 </span>
@@ -205,6 +246,8 @@ function SvarFelt({ p, svar, onSvar, autoFocus }: { p: R2Problem; svar: string; 
 
 function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
   const s = saet(id)!;
+  const erTest = id === TEST.id;
+  const tilbage = erTest ? 'test' : 'test/oevesaet';
   const ps = useMemo(() => opgaver(data, id), [data, id]);
   const [kladde, setKladde] = useState(() => hentKladde(id) ?? { svar: Array(30).fill(''), start: Date.now() });
   const [emne, setEmne] = useState(() => { const i = kladde.svar.findIndex((x) => !x.trim()); return i < 0 ? EMNER.length - 1 : Math.floor(i / PR_EMNE); });
@@ -218,7 +261,7 @@ function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
   useEffect(() => { scrollTo({ top: 0, behavior: 'smooth' }); }, [emne]);
 
   if (ps.length !== EMNER.length * PR_EMNE) {
-    return <><Top tilbage="test" /><p className="py-24 text-center text-slate-500">Sættet er ikke lagt ind endnu.</p></>;
+    return <><Top tilbage={tilbage} /><p className="py-24 text-center text-slate-500">Sættet er ikke lagt ind endnu.</p></>;
   }
   const saetSvar = (i: number, v: string) => setKladde((k) => ({ ...k, svar: k.svar.map((x, j) => (j === i ? v : x)) }));
   const besvaret = kladde.svar.filter((x) => x.trim()).length;
@@ -256,7 +299,7 @@ function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
   const k = koncept(EMNER[emne].koncept);
   return (
     <>
-      <Top tilbage="test" titel="Gem og luk (dine svar bliver gemt)">
+      <Top tilbage={erTest ? 'trae' : tilbage} titel="Gem og luk (dine svar bliver gemt)">
         {/* Fremdriften: 30 streger i seks grupper; et besvaret felt er fyldt. Klik på en gruppe for at gå til emnet. */}
         <div className="flex flex-1 items-center gap-2" role="progressbar" aria-valuemin={0} aria-valuemax={30} aria-valuenow={besvaret}>
           {EMNER.map((e, g) => (
@@ -279,7 +322,7 @@ function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
         <div className="mb-6 flex items-center gap-4">
           <div className="h-16 w-16 shrink-0">{k && KONCEPT_IKON[k.ikon]}</div>
           <div>
-            <div className="text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>{s.navn} · emne {emne + 1} af {EMNER.length}</div>
+            <div className="text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>{erTest ? 'Regneteknik-test' : s.navn} · emne {emne + 1} af {EMNER.length}</div>
             <h1 className="text-2xl font-bold">{EMNER[emne].navn}</h1>
           </div>
         </div>
@@ -322,10 +365,10 @@ function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4" onClick={() => setSpoerg(false)}>
           <div role="dialog" aria-modal="true" className="pop w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-7 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <Skjold score={null} className="mx-auto h-20 w-20" />
-            <h2 className="mt-3 text-xl font-bold">Aflever {s.navn}?</h2>
+            <h2 className="mt-3 text-xl font-bold">Aflever {erTest ? 'testen' : s.navn}?</h2>
             <p className="mt-2 text-sm text-slate-600">
               {besvaret < 30 ? `Du har besvaret ${besvaret} af 30 opgaver. De blanke giver 0 point.` : 'Du har besvaret alle 30 opgaver.'}
-              {' '}Når du har afleveret, kan du ikke ændre dine svar, men du kan prøve de forkerte igen bagefter.
+              {' '}Når du har afleveret, kan du ikke ændre dine svar{erTest ? ' eller tage testen igen' : ''}, men du kan prøve de forkerte igen bagefter.
             </p>
             <div className="mt-6 grid gap-3">
               <button onClick={aflever} className="rounded-2xl px-6 py-3 text-lg font-bold text-on-f" style={knapStil()}>Ja, aflever</button>
@@ -350,27 +393,30 @@ function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
 // ------------------------------------------------------------------ Resultatet
 function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: string; res: Resultat & { svar?: string[] } }) {
   const s = saet(id)!;
+  const erTest = id === TEST.id;
   const ps = opgaver(data, id);
   const sc = scoreAf(res.udfald);
+  const bestaaet = sc >= BESTAAET;
   const [aaben, setAaben] = useState<number | null>(null);
   const svageste = EMNER.map((e, i) => ({ e, i, ...emneScore(res.udfald, i) })).filter((x) => x.s < x.m).sort((a, b) => a.s / a.m - b.s / b.m);
   return (
     <>
-      <Top tilbage="test" titel="Til oversigten" />
+      <Top tilbage={erTest ? 'trae' : 'test/oevesaet'} titel={erTest ? 'Tilbage til træet' : 'Til øvesættene'} />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
         <div className="flex flex-col items-center text-center">
           <Skjold score={sc} className="pop-ind h-36 w-36" />
-          <div className="mt-3 text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>Regneteknik-test · {s.navn}</div>
+          <div className="mt-3 text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>{erTest ? 'Regneteknik-test' : `Regneteknik · ${s.navn}`}</div>
           <h1 className="mt-1 text-3xl font-bold">{sc} af {MAKS} point</h1>
           <span className={'mt-2 rounded-full px-3 py-1 text-sm font-bold ' + (sc >= BESTAAET ? 'text-[#16161e]' : 'bg-slate-100 text-slate-600')}
             style={sc >= BESTAAET ? { background: 'var(--color-amber-400)' } : undefined}>
-            {sc >= BESTAAET ? '★ Bestået' : `Ikke bestået endnu: ${BESTAAET} point skal til`}
+            {!erTest ? (bestaaet ? '★ Det havde bestået testen' : `${BESTAAET} point skal til i testen`)
+              : bestaaet ? '★ Bestået' : `Ikke bestået: ${BESTAAET} point skal til`}
           </span>
           <p className="mt-1 text-slate-600">
             {sc === MAKS ? 'Fuldt hus! Regneteknikken sidder lige i skabet.'
               : sc >= BESTAAET ? 'Flot! Regneteknikken sidder. Kig på dem, der drillede.'
-              : sc >= MAKS / 2 ? 'Godt på vej. Træn de emner, der trækker ned, og tag et nyt sæt.'
-              : 'Det er derfor, vi træner. Start med emnerne nedenfor, og tag et nyt sæt bagefter.'}
+              : sc >= MAKS / 2 ? `Godt på vej. Træn de emner, der trækker ned, og øv dig på ${erTest ? 'øvesættene' : 'det næste øvesæt'}.`
+              : `Det er derfor, vi træner. Start med emnerne nedenfor, og øv dig på ${erTest ? 'øvesættene' : 'det næste øvesæt'} bagefter.`}
             {res.sek > 0 && <> Du brugte {fmtTid(res.sek)}.</>}
           </p>
         </div>
@@ -417,7 +463,7 @@ function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: strin
         {svageste.length > 0 && (
           <div className="mt-8 rounded-2xl border-2 p-5" style={{ borderColor: FARVE }}>
             <div className="text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>Næste skridt</div>
-            <p className="mt-1 font-semibold">Træn {svageste.slice(0, 2).map((x) => x.e.navn).join(' og ')} i træet, og tag så et nyt sæt.</p>
+            <p className="mt-1 font-semibold">Træn {svageste.slice(0, 2).map((x) => x.e.navn).join(' og ')} i træet{bestaaet ? '.' : ', og øv dig så på et øvesæt.'}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {svageste.slice(0, 3).map((x) => (
                 <a key={x.e.koncept} href={`#koncept/${x.e.koncept}`} className="rounded-xl px-4 py-2 text-sm font-bold ring-1 ring-slate-300 hover:bg-slate-50">{x.e.navn} →</a>
@@ -426,7 +472,7 @@ function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: strin
           </div>
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <a href="#test" className="rounded-xl px-5 py-2.5 font-bold text-on-f" style={knapStil()}>Tag et nyt sæt</a>
+          {!bestaaet || !erTest ? <a href="#test/oevesaet" className="rounded-xl px-5 py-2.5 font-bold text-on-f" style={knapStil()}>{erTest ? 'Til øvesættene' : 'Tag et nyt øvesæt'}</a> : null}
           <a href="#trae" className="rounded-xl px-5 py-2.5 font-semibold ring-1 ring-slate-300 hover:bg-slate-50">Til træet</a>
         </div>
       </main>
