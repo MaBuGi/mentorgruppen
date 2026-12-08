@@ -85,7 +85,7 @@ function AlphaKort({ api }: { api: Api }) {
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h3 className="font-semibold text-tc">Alpha-testere</h3>
         <span className="text-xs text-slate-500">
-          ser hele siden nu (træet, Indstillinger), men intet admin. Alle andre ser kun ansøgningen. De logger ind
+          kan åbne hele træet og Tegnebrættet nu (før 20/12), men intet admin. Alle andre elever har kun Regneteknik. De logger ind
           via <code>#login</code> med præcis denne e-mail.
         </span>
       </div>
