@@ -69,6 +69,7 @@ export async function mockApi(): Promise<Api> {
     await db.exec(`update applications set goal = (array['Løse opgave 1-2', 'Løse opgave 3', 'Løse opgave 4-5'])[1 + id % 3] where goal is null and email like '%@example.dk'`);
     await demoAssistant(db);
     if (!(await db.query(`select 1 from tider limit 1`)).rows.length) await demoTider(db);
+    if (!(await db.query(`select 1 from grupper limit 1`)).rows.length) await demoGruppe(db);
     localStorage.setItem(R2_KEY, r2Hash);
   }
 
@@ -242,6 +243,7 @@ export async function mockApi(): Promise<Api> {
     adminApply: () => one(`select admin_applications() as r`),
     mineTider: () => one(`select mine_tider() as r`),
     gemTider: (dage, b) => one(`select gem_tider($1::jsonb, $2) as r`, [JSON.stringify(dage), b]),
+    minGruppe: () => one(`select min_gruppe() as r`),
     adminTider: () => one(`select admin_tider() as r`),
     adminGrupper: async () => ((await one<Gruppe[]>(`select admin_grupper() as r`)) ?? [])
       .map((g) => ({ ...g, id: Number(g.id), medlemmer: g.medlemmer.map(Number) })),
@@ -364,6 +366,14 @@ async function demoApplications(db: PGlite) {
 }
 
 // Fire af demo-ansøgerne har markeret tider i juleferien (Viktor har ikke svaret endnu).
+// En demogruppe (Asger, Freja, Malthe) med to af de tre mødetider valgt, så Mine tider kan vise "Din gruppe".
+async function demoGruppe(db: PGlite) {
+  const id = (await db.query<{ id: number }>(`insert into grupper (navn, moeder) values ('Gruppe 1', $1::jsonb) returning id`,
+    [JSON.stringify({ 1: '2026-12-21T19:00', 2: '2026-12-27T10:00' })])).rows[0].id;
+  await db.query(`insert into gruppe_medlemmer (application_id, gruppe_id)
+    select a.id, $1 from applications a where split_part(a.email, '@', 1) in ('asger', 'freja', 'malthe')`, [id]);
+}
+
 async function demoTider(db: PGlite) {
   const h = (t: number) => t * 60;
   const svar: Record<string, object> = {

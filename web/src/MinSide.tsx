@@ -2,6 +2,7 @@
 // feedback, og til sidst dem, der allerede har fået feedback. Et klik åbner opgaven i fokus-tilstand.
 import { useState } from 'react';
 import type { Api, R2Problem, R2Submission } from './api';
+import DinGruppe from './DinGruppe';
 import MathHtml from './MathHtml';
 import UserText from './UserText';
 import { StatusBadge, Thumbs, statusOf } from './Runde2';
@@ -32,6 +33,7 @@ export default function MinSide({ api, data, name }: { api: Api; data: KData; na
         <h1 className="text-2xl font-bold">Min side</h1>
         <p className="mt-1 text-slate-600">Hej {name.split(' ')[0]}. Her er de løsninger, du har sendt ind, og mentorernes feedback.</p>
       </div>
+      <DinGruppe api={api} />
       <a href="#min/tider" className="flex items-center gap-4 rounded-2xl border border-tc bg-white p-4 shadow-sm hover:bg-slate-50">
         <span className="text-3xl" aria-hidden>📅</span>
         <span className="min-w-0 flex-1">

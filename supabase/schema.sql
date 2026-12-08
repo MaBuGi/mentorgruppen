@@ -2087,3 +2087,37 @@ revoke all on function public.admin_grupper(), public.admin_gruppe_ny(text), pub
   public.admin_gruppe_slet(bigint), public.admin_gruppe_flyt(bigint, bigint) from public, anon;
 grant execute on function public.admin_grupper(), public.admin_gruppe_ny(text), public.admin_gruppe_gem(bigint, text, jsonb, text),
   public.admin_gruppe_slet(bigint), public.admin_gruppe_flyt(bigint, bigint) to authenticated;
+
+-- Min side: elevens egen gruppe (navn, mødetider og de andre i gruppen med fornavn + efternavnets forbogstav).
+-- {"ansoegt": false} for dem, der ikke har ansøgt; "gruppe": null, hvis eleven ikke er i en gruppe endnu.
+-- Mentorernes note vises ikke.
+create or replace function public.min_gruppe() returns json
+language plpgsql stable security definer set search_path = public as $$
+declare
+  g public.grupper;
+begin
+  if auth.uid() is null then
+    raise exception 'Log ind først.';
+  end if;
+  select gr.* into g
+    from public.applications a
+    join public.gruppe_medlemmer m on m.application_id = a.id
+    join public.grupper gr on gr.id = m.gruppe_id
+   where lower(a.email) = lower(auth.jwt() ->> 'email');
+  if not found then
+    return json_build_object('ansoegt', public.har_ansoegt(auth.jwt() ->> 'email'), 'gruppe', null);
+  end if;
+  return json_build_object('ansoegt', true, 'gruppe', json_build_object('navn', g.navn, 'moeder', g.moeder,
+    'medlemmer', coalesce((
+      select json_agg(json_build_object(
+               'navn', case when btrim(a.name) ~ '\s'
+                            then split_part(btrim(a.name), ' ', 1) || ' ' || left(substring(btrim(a.name) from '(\S+)$'), 1) || '.'
+                            else btrim(a.name) end,
+               'mig', lower(a.email) = lower(auth.jwt() ->> 'email'))
+             order by a.name)
+        from public.gruppe_medlemmer m join public.applications a on a.id = m.application_id
+       where m.gruppe_id = g.id), '[]'::json)));
+end;
+$$;
+revoke all on function public.min_gruppe() from public, anon;
+grant execute on function public.min_gruppe() to authenticated;

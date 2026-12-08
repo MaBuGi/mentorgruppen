@@ -108,6 +108,9 @@ export type AdminTider = { id: number; name: string; email: string; grade: strin
   bemaerkning: string | null; updated_at: string | null }[];
 
 // Grupper (Admin → Grupper). medlemmer = ansøgningernes id; moeder = {"1": "2026-12-21T19:00", …}.
+// Min side: elevens egen gruppe (gruppe null: ikke i en gruppe endnu). De andre vises som "Fornavn E.".
+export type MinGruppe = { ansoegt: boolean;
+  gruppe: { navn: string; moeder: Partial<Record<'1' | '2' | '3', string>>; medlemmer: { navn: string; mig: boolean }[] } | null };
 export type Gruppe = { id: number; navn: string; moeder: Partial<Record<'1' | '2' | '3', string>>; note: string | null; medlemmer: number[] };
 
 export interface Api {
@@ -176,6 +179,7 @@ export interface Api {
   adminApplicationDelete(id: number): Promise<void>;
   mineTider(): Promise<MineTider>;
   gemTider(dage: Dage, bemaerkning: string): Promise<string>; // returnerer updated_at
+  minGruppe(): Promise<MinGruppe>;
   adminTider(): Promise<AdminTider>;
   adminGrupper(): Promise<Gruppe[]>;
   adminGruppeNy(navn: string): Promise<number>;
@@ -454,6 +458,11 @@ export function supabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('gem_tider', { p_dage: dage, p_bemaerkning: bemaerkning });
       fail(error);
       return data as string;
+    },
+    async minGruppe() {
+      const { data, error } = await sb.rpc('min_gruppe');
+      fail(error);
+      return data as MinGruppe;
     },
     async adminTider() {
       const { data, error } = await sb.rpc('admin_tider');

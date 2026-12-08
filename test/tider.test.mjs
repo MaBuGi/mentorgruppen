@@ -87,11 +87,19 @@ await fails('admin', `select admin_gruppe_gem($1, 'x', $2::jsonb, null)`, [g1, J
 let gr = await one('admin', `select admin_grupper() as r`);
 assert.deepEqual(gr.map((g) => [g.navn, g.medlemmer.map(Number), g.moeder, g.note]),
   [['Pascal', [anna], { 1: '2026-12-21T19:00' }, 'hej'], ['Gruppe', [eva], {}, null]]);
+await as('admin', `select admin_gruppe_flyt($1, $2)`, [eva, g1]);
+assert.deepEqual(await one('eva', `select min_gruppe() as r`), { ansoegt: true, gruppe: { navn: 'Pascal', moeder: { 1: '2026-12-21T19:00' },
+  medlemmer: [{ navn: 'Anna H.', mig: false }, { navn: 'Eva J.', mig: true }] } }); // ingen note, ingen e-mails
+assert.deepEqual(await one('ole', `select min_gruppe() as r`), { ansoegt: false, gruppe: null });
+await fails(null, `select min_gruppe()`, [], /permission denied|Log ind/);
+await as('admin', `select admin_gruppe_flyt($1, $2)`, [eva, g2]);
+ok('min_gruppe: egen gruppe med mødetider og de andres fornavn; gruppe null uden gruppe');
 await as('admin', `select admin_gruppe_flyt($1, null)`, [anna]);
 await as('admin', `select admin_gruppe_slet($1)`, [g2]);
 gr = await one('admin', `select admin_grupper() as r`);
 assert.deepEqual(gr.map((g) => [g.navn, g.medlemmer]), [['Pascal', []]]);
 assert.equal((await db.query(`select count(*)::int as r from gruppe_medlemmer`)).rows[0].r, 0);
+assert.deepEqual(await one('eva', `select min_gruppe() as r`), { ansoegt: true, gruppe: null });
 ok('grupper: opret, flyt, mødetider, slet (medlemmerne bliver uden gruppe)');
 
 console.log(`\n${passed} tests bestået`);

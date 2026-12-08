@@ -3,6 +3,7 @@
 // Alt gemmes af sig selv (gem_tider); mentorerne ser svarene under Admin → Tider.
 import { useEffect, useRef, useState } from 'react';
 import type { Api, Dage, DagTider, Tidsrum } from './api';
+import DinGruppe from './DinGruppe';
 import { Card, Spinner } from './App';
 import { TIDER } from './config';
 
@@ -119,6 +120,9 @@ export default function Tider({ api, name, alene }: { api: Api; name: string; al
         {!alene && <a href="#min" className="text-sm text-slate-500 hover:underline">← Min side</a>}
         <h1 className="mt-1 text-2xl font-bold">Mine tider i juleferien</h1>
       </div>
+
+      {/* Mens kun ansøgningen er åben (ONLY_APPLY), er denne side elevens Min side. */}
+      {alene && <DinGruppe api={api} />}
 
       <Card className="space-y-3 border-l-4 border-l-tc">
         <p>
