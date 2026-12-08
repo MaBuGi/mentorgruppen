@@ -10,7 +10,7 @@ export const TIDER = {
   til: '2027-01-02',
   start: 8 * 60,
   slut: 22 * 60,
-  frist: 'torsdag 10. december kl. 20',
+  frist: 'søndag 13. december kl. 20',
 };
 
 // Gruppernes tre møder (Admin → Grupper): de dage, mødet kan ligge på, og den dag, vi helst vil have det.
