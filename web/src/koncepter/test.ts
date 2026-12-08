@@ -1,4 +1,4 @@
-// Regneteknik-testen: gamle prøver fra TalentCamp (TalentWeek, Kolding, Hjørring …). Hvert sæt har 30 opgaver i seks
+// Regneteknik-testen: 9 gamle prøver fra TalentCamp (Testset 1–9). Hvert sæt har 30 opgaver i seks
 // emner, de samme seks som Regneteknik i træet og i samme rækkefølge: Brøker, Potenser, Ligninger, Andengradsligninger,
 // Ligningssystemer, Kvadratsætninger. Opgave 1–4 i et emne giver 1 point, opgave 5 giver 2 (i alt 36).
 // Opgaverne ligger i r2_problems med concept = sættets id (content/koncepter/rtest-*.txt), så svarene rettes af
@@ -6,18 +6,7 @@
 import type { KData } from './state';
 
 export type Saet = { id: string; navn: string };
-export const SAET: Saet[] = [
-  { id: 'rtest-oevelse-1', navn: 'Øvelsessæt 1' },
-  { id: 'rtest-oevelse-2', navn: 'Øvelsessæt 2' },
-  { id: 'rtest-talentweek-2014', navn: 'TalentWeek 2014' },
-  { id: 'rtest-helsinge-2015', navn: 'Helsinge 2015' },
-  { id: 'rtest-kolding-2015', navn: 'Kolding 2015' },
-  { id: 'rtest-hjoerring-2016', navn: 'Hjørring 2016' },
-  { id: 'rtest-kolding-2016', navn: 'Kolding 2016' },
-  { id: 'rtest-talentweek-2018', navn: 'TalentWeek 2018' },
-  { id: 'rtest-odense-2018', navn: 'Odense 2018' },
-  { id: 'rtest-rungsted-2018', navn: 'Rungsted 2018' },
-];
+export const SAET: Saet[] = Array.from({ length: 9 }, (_, i) => ({ id: `rtest-${i + 1}`, navn: `Testset ${i + 1}` }));
 export const saet = (id: string) => SAET.find((s) => s.id === id);
 
 // Emnerne i testen = koncepterne i Regneteknik (id'erne i data.ts), i testens rækkefølge.

@@ -15,6 +15,7 @@ import { parseTest } from './koncepter/test';
 import { useKData } from './koncepter/state';
 import { IkonAdmin, IkonMig, IkonTegn, IkonTrae } from './koncepter/icons';
 import Tegnebraet from './geo/Tegnebraet';
+import { AABNER } from './koncepter/data';
 import MinSide from './MinSide';
 import Tider from './Tider';
 import Indstillinger, { Menu } from './Indstillinger';
@@ -162,12 +163,14 @@ function Indlogget({ api, name, email, onPassword, staff, weeks, tab, hash, pend
   if (sti) return <Fokus api={api} data={kd} sti={sti} staff={admin} />;
   if (tab === 'test') return <Test api={api} data={kd} sti={parseTest(hash)} />; // Regneteknik-testen (fuld skærm)
 
-  const shown: Tab = (tab === 'admin' && !admin) || tab === 'koncept' ? 'trae' : tab;
+  // Tegnebrættet hører til geometrien: elever ser det først, når de andre felter end Regneteknik åbner (20/12).
+  const tegn = admin || Date.now() >= new Date(AABNER.dato).getTime();
+  const shown: Tab = (tab === 'admin' && !admin) || (tab === 'tegn' && !tegn) || tab === 'koncept' ? 'trae' : tab;
   return (
     <Shell
       nav={[
         { id: 'trae', label: 'Træet', icon: <IkonTrae /> },
-        { id: 'tegn', label: 'Tegnebræt', icon: <IkonTegn /> },
+        ...(tegn ? [{ id: 'tegn', label: 'Tegnebræt', icon: <IkonTegn /> }] : []),
         { id: 'min', label: 'Min side', icon: <IkonMig />, badge: unseenK },
         ...(admin ? [{ id: 'admin', label: 'Admin', icon: <IkonAdmin />, badge: pending }] : []),
       ]}

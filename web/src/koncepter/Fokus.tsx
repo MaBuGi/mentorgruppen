@@ -669,12 +669,12 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
           )}
 
           <div className="mt-5 flex flex-wrap gap-2">
-            <button onClick={() => setUpload(!upload)} aria-expanded={upload}
+            {k.felt !== 'regneteknik' && <button onClick={() => setUpload(!upload)} aria-expanded={upload}
               className={'flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ' + (p.numeric ? 'ring-1 ring-slate-300 hover:bg-slate-50' : 'text-on-f hover:brightness-110')}
               style={p.numeric ? undefined : { background: farve }}>
               <IkonKamera className="h-4 w-4" />
               {upload ? 'Luk' : pending ? 'Venter på feedback' : subs.length ? 'Dine løsninger' : 'Indsend løsning'}
-            </button>
+            </button>}
             {st?.has_hint && hint === 'nej' && (
               <button onClick={() => setHint('spoerg')} className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-amber-900 ring-1 ring-amber-200 hover:bg-amber-50">
                 <IkonHint className="h-4 w-4" /> Hint
