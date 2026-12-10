@@ -11,7 +11,7 @@ import { ThemeToggle } from './theme';
 import Trae from './koncepter/Trae';
 import Fokus, { parseFokus, vagt } from './koncepter/Fokus';
 import Test from './koncepter/Test';
-import { parseTest } from './koncepter/test';
+import { BESTAAET, parseTest, testScore } from './koncepter/test';
 import { useKData } from './koncepter/state';
 import { IkonAdmin, IkonMig, IkonTegn, IkonTrae } from './koncepter/icons';
 import Tegnebraet from './geo/Tegnebraet';
@@ -153,9 +153,11 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
   api: Api; name: string; email: string; onPassword: () => void; staff: Staff | null; alpha: boolean; weeks: Week[]; tab: Tab; hash: string; pending: number; setPending: (n: number) => void;
 }) {
   const admin = staff !== null;
-  // Alpha-testere må åbne hele træet (og Tegnebrættet) før 20/12, ligesom mentorerne – men intet admin.
-  const helTrae = admin || alpha;
   const kd = useKData(api);
+  // Hele træet (og Tegnebrættet) før 20/12: mentorer, Alpha-testere og alle, der har bestået Regneteknik-testen
+  // (uanset hvornår). Ingen admin-adgang.
+  const ts = testScore(kd);
+  const helTrae = admin || alpha || (ts !== null && ts >= BESTAAET);
   const kIds = new Set(kd.problems.map((p) => p.id));
   const nye = kd.subs.filter((s) => s.reviewed_at && !s.seen_at);
   const unseenK = nye.filter((s) => kIds.has(s.problem_id)).length;

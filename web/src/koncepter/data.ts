@@ -20,7 +20,7 @@ export type Laer = { efter: number; titel: string } & ({ fil: string; klip: numb
 export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video; laer?: Laer[] };
 
 // Indtil mentorforløbet starter, er kun Regneteknik åben for eleverne (mentorer kan altid åbne alt).
-export const AABNER = { dato: '2026-12-20T00:00:00+01:00', tekst: 'Åbner til mentorforløbets start 20. december' };
+export const AABNER = { dato: '2026-12-20T00:00:00+01:00', tekst: 'Åbner 20. december – eller så snart du består Regneteknik-testen' };
 export const laast = (k: Koncept, staff = false) => !staff && k.felt !== 'regneteknik' && Date.now() < new Date(AABNER.dato).getTime();
 
 export const FELTER: { id: Felt; navn: string; tegn: string }[] = [

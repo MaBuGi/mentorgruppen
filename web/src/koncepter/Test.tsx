@@ -109,7 +109,7 @@ export function TestKort({ data }: { data: KData }) {
       <div className="text-lg font-bold">Regneteknik-test</div>
       <p className="mt-1 text-sm text-slate-600">30 opgaver: fem i hvert af de seks emner i Regneteknik. Du tager den én gang.</p>
       {sc !== null ? <p className="mt-2 text-sm font-semibold">Dit resultat: {sc} af {MAKS} point{sc >= BESTAAET ? ' · bestået ★' : ` (${BESTAAET} for at bestå)`}</p>
-        : <p className="mt-2 text-xs font-semibold text-slate-500">Tag den, når du har trænet rødderne.</p>}
+        : <p className="mt-2 text-xs font-semibold text-slate-500">Tag den, når du har trænet rødderne. Består du, åbner hele træet.</p>}
       <a href={sc !== null && !igang ? `#test/${TEST.id}/resultat` : '#test'} onClick={() => klik()}
         className="mt-4 block w-full rounded-xl px-4 py-2.5 font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
         style={knapStil()}>{sc !== null && !igang ? 'Se resultatet' : igang ? 'Fortsæt testen' : 'Tag testen'}</a>
@@ -153,7 +153,7 @@ function Forside() {
           </p>
           <Emner />
           <p className="mt-3 text-sm text-slate-500">Brug ca. en time. Lommeregner er ikke tilladt; papir og blyant er.</p>
-          <p className="mt-1 text-sm font-semibold text-slate-600">Du kan kun tage testen én gang. Når du har afleveret, åbner ni øvesæt, du kan øve dig på.</p>
+          <p className="mt-1 text-sm font-semibold text-slate-600">Består du, får du adgang til hele træet med det samme. Du kan kun tage testen én gang; bagefter åbner ni øvesæt.</p>
           <a href={`#test/${TEST.id}`} onClick={() => klik()} className="mt-6 rounded-2xl px-8 py-3 text-lg font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
             style={knapStil()}>{k ? `Fortsæt testen (${besvaret} af 30 besvaret)` : 'Start testen'}</a>
         </div>
@@ -414,7 +414,7 @@ function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: strin
           </span>
           <p className="mt-1 text-slate-600">
             {sc === MAKS ? 'Fuldt hus! Regneteknikken sidder lige i skabet.'
-              : sc >= BESTAAET ? 'Flot! Regneteknikken sidder. Kig på dem, der drillede, og hold dig skarp med øvesættene.'
+              : sc >= BESTAAET ? (erTest ? 'Flot! Du har nu adgang til hele træet: Kombinatorik, Geometri, Talteori og Algebra.' : 'Flot! Regneteknikken sidder. Kig på dem, der drillede.')
               : sc >= MAKS / 2 ? `Godt på vej. Træn de emner, der trækker ned, og øv dig på ${erTest ? 'øvesættene' : 'det næste øvesæt'}.`
               : `Det er derfor, vi træner. Start med emnerne nedenfor, og øv dig på ${erTest ? 'øvesættene' : 'det næste øvesæt'} bagefter.`}
             {res.sek > 0 && <> Du brugte {fmtTid(res.sek)}.</>}
