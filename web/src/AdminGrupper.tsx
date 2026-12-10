@@ -2,7 +2,7 @@
 // (Min side → Mine tider). Alle starter i "Ikke i en gruppe endnu", også dem, der ansøger efter fristen.
 // Flyt en elev: træk kortet hen på en gruppe, eller tryk på kortet og så "Flyt hertil". Når en elev er valgt, viser hver
 // gruppe, hvor mange af de tre møder der stadig har en tid, hvor alle kan, hvis eleven kommer med.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminTider as Tider, Api, Gruppe } from './api';
 import { Card, Spinner } from './App';
 import { MOEDER, MOEDE_MINUTTER, TIDER } from './config';
@@ -22,6 +22,7 @@ function kanIkke(medl: Elev[], dag: string, fra: number): Elev[] {
 }
 
 // De bedste starttider for et møde: færrest, der ikke kan; så den foretrukne dag; så kl. 10–20 og hele timer.
+// Findes der tider, hvor alle kan, foreslås kun dem.
 function forslag(medl: Elev[], m: Moede, antal = 3): Forslag[] {
   const alle: (Forslag & { straf: number })[] = [];
   const helst = new Date(m.helst).getTime();
@@ -35,7 +36,9 @@ function forslag(medl: Elev[], m: Moede, antal = 3): Forslag[] {
   }
   alle.sort((a, b) => a.straf - b.straf);
   const ud: Forslag[] = [];
+  const alleKan = alle[0]?.kanIkke.length === 0;
   for (const f of alle) {
+    if (alleKan && f.kanIkke.length) break;
     if (ud.some((u) => u.dag === f.dag && Math.abs(u.fra - f.fra) < 180)) continue;
     ud.push(f);
     if (ud.length === antal) break;
@@ -60,7 +63,8 @@ export default function AdminGrupper({ api }: { api: Api }) {
   useEffect(() => {
     void hent();
     const t = setInterval(hent, 60_000);
-    return () => clearInterval(t);
+    addEventListener('focus', hent);
+    return () => { clearInterval(t); removeEventListener('focus', hent); };
   }, [hent]);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setValgt(null); };
@@ -81,6 +85,37 @@ export default function AdminGrupper({ api }: { api: Api }) {
   };
 
   const byId = useMemo(() => new Map((elever ?? []).map((e) => [e.id, e])), [elever]);
+
+  // Når en elev har markeret nye tider, så en valgt mødetid ikke længere passer alle, flyttes mødet automatisk til den
+  // bedste tid, hvor alle kan (hvis der er en). Kører, hver gang tiderne hentes (hvert minut, mens siden er åben).
+  const retter = useRef(false);
+  const [flyttet, setFlyttet] = useState<Record<string, string>>({}); // `${gruppe}:${møde}` -> hvorfor
+  useEffect(() => {
+    if (!elever || !grupper || retter.current) return;
+    const nye: Gruppe[] = [];
+    const hvorfor: Record<string, string> = {};
+    for (const g of grupper) {
+      const medl = g.medlemmer.map((m) => byId.get(m)).filter((e): e is Elev => !!e);
+      let moeder = g.moeder;
+      for (const m of MOEDER) {
+        const p = parse(g.moeder[m.nr]);
+        if (!p) continue;
+        const ki = kanIkke(medl, p.dag, p.fra);
+        if (!ki.length) continue;
+        const bedst = forslag(medl, m, 1)[0];
+        if (!bedst || bedst.kanIkke.length) continue; // ingen tid, hvor alle kan: behold den valgte
+        moeder = { ...moeder, [m.nr]: iso(bedst.dag, bedst.fra) };
+        hvorfor[`${g.id}:${m.nr}`] = `Flyttet fra ${tilTekst(p.dag, p.fra)}, fordi ${ki.map(fornavn).join(', ')} ikke kan`;
+      }
+      if (moeder !== g.moeder) nye.push({ ...g, moeder });
+    }
+    if (!nye.length) return;
+    retter.current = true;
+    setFlyttet((f) => ({ ...f, ...hvorfor }));
+    Promise.all(nye.map((g) => api.adminGruppeGem(g)))
+      .then(hent).catch((e) => setFejl((e as Error).message))
+      .finally(() => { retter.current = false; });
+  }, [elever, grupper, byId, api, hent]);
   if (fejl && !elever) return <Card className="text-sm text-red-700">{fejl}</Card>;
   if (!elever || !grupper) return <Spinner />;
 
@@ -120,7 +155,8 @@ export default function AdminGrupper({ api }: { api: Api }) {
         <p className="text-sm text-slate-500">
           Træk en elev hen på en gruppe, eller tryk på eleven og så <b>Flyt hertil</b>. Møderne varer {String(MOEDE_MINUTTER / 60).replace('.', ',')} time
           {' '}og ligger {MOEDER.map((m) => `${Number(m.dage[0].slice(8))}.–${Number(m.dage[m.dage.length - 1].slice(8))}/${Number(m.dage[0].slice(5, 7))}`).join(', ')}.
-          {' '}Elever, der ikke har svaret, regnes som ledige.
+          {' '}Elever, der ikke har svaret, regnes som ledige. Forslagene opdateres, når nogen markerer nye tider, og
+          {' '}en valgt mødetid, som en elev ikke længere kan, flyttes automatisk til en tid, hvor alle kan (hvis der er en).
         </p>
         {fejl && <p className="text-sm text-red-700">{fejl}</p>}
       </Card>
@@ -138,7 +174,7 @@ export default function AdminGrupper({ api }: { api: Api }) {
         {grupper.map((g) => (
           <GruppeKort key={g.id} g={g} medl={medlemmer(g)} valgt={valgt} valgtElev={valgtElev && iGruppe.get(valgtElev.id) !== g.id ? valgtElev : null}
             onVaelg={(id) => setValgt(valgt === id ? null : id)} onFlyt={(a) => flyt(a, g.id)} onUd={(a) => flyt(a, null)} onGem={gem}
-            onSlet={() => void run(() => api.adminGruppeSlet(g.id))} />
+            onSlet={() => void run(() => api.adminGruppeSlet(g.id))} flyttet={flyttet} />
         ))}
       </div>
       {grupper.length === 0 && <p className="text-center text-sm text-slate-500">Ingen grupper endnu. Tryk <b>+ Ny gruppe</b>.</p>}
@@ -182,9 +218,9 @@ function ElevKort({ e, valgt, onVaelg, onFjern }: { e: Elev; valgt: boolean; onV
   );
 }
 
-function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, onSlet }: {
+function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, onSlet, flyttet }: {
   g: Gruppe; medl: Elev[]; valgt: number | null; valgtElev: Elev | null; onVaelg: (id: number) => void; onFlyt: (app: number) => void; onUd: (app: number) => void;
-  onGem: (g: Gruppe) => void; onSlet: () => void;
+  onGem: (g: Gruppe) => void; onSlet: () => void; flyttet: Record<string, string>;
 }) {
   const [navn, setNavn] = useState(g.navn);
   useEffect(() => setNavn(g.navn), [g.navn]);
@@ -221,7 +257,7 @@ function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, o
       </div>
       {medl.length > 0 && (
         <div className="mt-4 space-y-2 border-t border-slate-200 pt-3">
-          {MOEDER.map((m) => <MoedeRaekke key={m.nr} m={m} medl={medl} valgt={g.moeder[m.nr]}
+          {MOEDER.map((m) => <MoedeRaekke key={m.nr} m={m} medl={medl} valgt={g.moeder[m.nr]} flyttet={flyttet[`${g.id}:${m.nr}`]}
             onValg={(v) => { const moeder = { ...g.moeder }; if (v) moeder[m.nr] = v; else delete moeder[m.nr]; onGem({ ...g, moeder }); }} />)}
         </div>
       )}
@@ -240,7 +276,7 @@ function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, o
   );
 }
 
-function MoedeRaekke({ m, medl, valgt, onValg }: { m: Moede; medl: Elev[]; valgt: string | undefined; onValg: (v: string | null) => void }) {
+function MoedeRaekke({ m, medl, valgt, flyttet, onValg }: { m: Moede; medl: Elev[]; valgt: string | undefined; flyttet?: string; onValg: (v: string | null) => void }) {
   const [selv, setSelv] = useState(false);
   const p = parse(valgt);
   const fs = forslag(medl, m);
@@ -254,6 +290,7 @@ function MoedeRaekke({ m, medl, valgt, onValg }: { m: Moede; medl: Elev[]; valgt
         <span className="font-semibold">{tilTekst(p.dag, p.fra)}</span>
         {ki.length ? <span className="text-rose-400">{navne(ki)} kan ikke</span> : <span className="text-emerald-500">alle kan ✓</span>}
         <button onClick={() => onValg(null)} className="ml-auto text-xs text-slate-500 hover:underline">Skift</button>
+        {flyttet && <span className="w-full pl-[4.75rem] text-xs text-amber-500">{flyttet}</span>}
       </div>
     );
   }
