@@ -1,5 +1,5 @@
 // Regneteknik-testen: én test (det sværeste af TalentCamps gamle sæt), som alle tager én gang uden at vælge sæt.
-// Består man ikke, åbner ni øvesæt (de andre gamle sæt, fra det letteste), som man kan øve sig på.
+// Når testen er afleveret (bestået eller ej), åbner ni øvesæt (de andre gamle sæt, fra det letteste).
 // Hvert sæt har 30 opgaver i seks emner, de samme seks som Regneteknik i træet og i samme rækkefølge: Brøker, Potenser,
 // Ligninger, Andengradsligninger, Ligningssystemer, Kvadratsætninger. Opgave 1–4 i et emne giver 1 point, opgave 5
 // giver 2 (i alt 36). Opgaverne ligger i r2_problems med concept = sættets id (content/koncepter/rtest-*.txt), så
@@ -77,8 +77,8 @@ export function testScore(d: KData): number | null {
   const r = resultat(d, TEST.id);
   return r ? scoreAf(r.udfald) : null;
 }
-// Øvesættene åbner, når testen er afleveret uden at være bestået.
-export const oevesaetAabne = (d: KData) => { const t = testScore(d); return t !== null && t < BESTAAET; };
+// Øvesættene åbner, når testen er afleveret, uanset om den er bestået.
+export const oevesaetAabne = (d: KData) => testScore(d) !== null;
 
 export const fmtTid = (sek: number) => `${Math.floor(sek / 60)}:${String(Math.floor(sek % 60)).padStart(2, '0')}`;
 

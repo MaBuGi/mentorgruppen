@@ -3,7 +3,7 @@
 // #test                     forsiden: hvad testen er, og Start (eleven vælger ikke sæt); er den afleveret: resultatet
 // #test/rtest-test          testen: ét emne ad gangen, svarene gemmes i browseren, intet rettes før afleveringen
 // #test/<sæt>/resultat      resultatet: point i alt og pr. emne (= pr. koncept i Regneteknik), dine svar, prøv igen
-// #test/oevesaet            øvesættene, som åbner, når testen er afleveret uden at være bestået
+// #test/oevesaet            øvesættene, som åbner, når testen er afleveret (bestået eller ej)
 // #test/rtest-oeve-<n>[/…]  et øvesæt (som testen)
 import { useEffect, useMemo, useState } from 'react';
 import type { Api, R2Problem } from '../api';
@@ -113,7 +113,7 @@ export function TestKort({ data }: { data: KData }) {
       <a href={sc !== null && !igang ? `#test/${TEST.id}/resultat` : '#test'} onClick={() => klik()}
         className="mt-4 block w-full rounded-xl px-4 py-2.5 font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
         style={knapStil()}>{sc !== null && !igang ? 'Se resultatet' : igang ? 'Fortsæt testen' : 'Tag testen'}</a>
-      {sc !== null && sc < BESTAAET && (
+      {sc !== null && (
         <a href="#test/oevesaet" onClick={() => klik()} className="mt-2 block w-full rounded-xl px-4 py-2 text-sm font-bold ring-1 ring-slate-300 hover:bg-slate-50">Øvesæt →</a>
       )}
     </div>
@@ -153,7 +153,7 @@ function Forside() {
           </p>
           <Emner />
           <p className="mt-3 text-sm text-slate-500">Brug ca. en time. Lommeregner er ikke tilladt; papir og blyant er.</p>
-          <p className="mt-1 text-sm font-semibold text-slate-600">Du kan kun tage testen én gang. Består du ikke, åbner ni øvesæt, du kan øve dig på.</p>
+          <p className="mt-1 text-sm font-semibold text-slate-600">Du kan kun tage testen én gang. Når du har afleveret, åbner ni øvesæt, du kan øve dig på.</p>
           <a href={`#test/${TEST.id}`} onClick={() => klik()} className="mt-6 rounded-2xl px-8 py-3 text-lg font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
             style={knapStil()}>{k ? `Fortsæt testen (${besvaret} af 30 besvaret)` : 'Start testen'}</a>
         </div>
@@ -162,7 +162,7 @@ function Forside() {
   );
 }
 
-// ------------------------------------------------------------------ Øvesættene (åbner, når testen ikke er bestået)
+// ------------------------------------------------------------------ Øvesættene (åbner, når testen er afleveret)
 function Oevesaet({ data }: { data: KData }) {
   return (
     <>
@@ -414,7 +414,7 @@ function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: strin
           </span>
           <p className="mt-1 text-slate-600">
             {sc === MAKS ? 'Fuldt hus! Regneteknikken sidder lige i skabet.'
-              : sc >= BESTAAET ? 'Flot! Regneteknikken sidder. Kig på dem, der drillede.'
+              : sc >= BESTAAET ? 'Flot! Regneteknikken sidder. Kig på dem, der drillede, og hold dig skarp med øvesættene.'
               : sc >= MAKS / 2 ? `Godt på vej. Træn de emner, der trækker ned, og øv dig på ${erTest ? 'øvesættene' : 'det næste øvesæt'}.`
               : `Det er derfor, vi træner. Start med emnerne nedenfor, og øv dig på ${erTest ? 'øvesættene' : 'det næste øvesæt'} bagefter.`}
             {res.sek > 0 && <> Du brugte {fmtTid(res.sek)}.</>}
@@ -463,7 +463,7 @@ function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: strin
         {svageste.length > 0 && (
           <div className="mt-8 rounded-2xl border-2 p-5" style={{ borderColor: FARVE }}>
             <div className="text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>Næste skridt</div>
-            <p className="mt-1 font-semibold">Træn {svageste.slice(0, 2).map((x) => x.e.navn).join(' og ')} i træet{bestaaet ? '.' : ', og øv dig så på et øvesæt.'}</p>
+            <p className="mt-1 font-semibold">Træn {svageste.slice(0, 2).map((x) => x.e.navn).join(' og ')} i træet, og øv dig så på et øvesæt.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {svageste.slice(0, 3).map((x) => (
                 <a key={x.e.koncept} href={`#koncept/${x.e.koncept}`} className="rounded-xl px-4 py-2 text-sm font-bold ring-1 ring-slate-300 hover:bg-slate-50">{x.e.navn} →</a>
@@ -472,7 +472,7 @@ function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: strin
           </div>
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          {!bestaaet || !erTest ? <a href="#test/oevesaet" className="rounded-xl px-5 py-2.5 font-bold text-on-f" style={knapStil()}>{erTest ? 'Til øvesættene' : 'Tag et nyt øvesæt'}</a> : null}
+          <a href="#test/oevesaet" className="rounded-xl px-5 py-2.5 font-bold text-on-f" style={knapStil()}>{erTest ? 'Til øvesættene' : 'Tag et nyt øvesæt'}</a>
           <a href="#trae" className="rounded-xl px-5 py-2.5 font-semibold ring-1 ring-slate-300 hover:bg-slate-50">Til træet</a>
         </div>
       </main>
