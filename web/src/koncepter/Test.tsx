@@ -1,7 +1,7 @@
 // Regneteknik-testen (se test.ts). Knuden sidder på træets stamme, der hvor Regneteknik-rødderne bliver til grenene:
 // testen er porten fra regneteknikken til de fire felter.
-// #test                     forsiden: hvad testen er, og Start (eleven vælger ikke sæt); er den afleveret: resultatet
-// #test/rtest-test          testen: ét emne ad gangen, svarene gemmes i browseren, intet rettes før afleveringen
+// #test                     forsiden for det forsøg, eleven skal tage nu (eleven vælger ikke sæt); ellers resultatet
+// #test/rtest-test[-2]      1./2. forsøg: ét emne ad gangen, svarene gemmes i browseren, intet rettes før afleveringen
 // #test/<sæt>/resultat      resultatet: point i alt og pr. emne (= pr. koncept i Regneteknik), dine svar, prøv igen
 // #test/oevesaet            øvesættene, som åbner, når testen er afleveret (bestået eller ej)
 // #test/rtest-oeve-<n>[/…]  et øvesæt (som testen)
@@ -14,7 +14,7 @@ import { SvarFejl, forbered } from './udtryk';
 import { fanfare, forkert, klik, rigtig } from './lyd';
 import type { KData } from './state';
 import {
-  BESTAAET, EMNER, MAKS, OEVESAET, PR_EMNE, TEST, emneScore, fmtTid, gemKladde, gemResultat, hentKladde, opgaver, point,
+  BESTAAET, EMNER, MAKS, OEVESAET, PR_EMNE, TEST, TEST2, aktivtForsoeg, emneScore, erForsoeg, senesteForsoeg, fmtTid, gemKladde, gemResultat, hentKladde, opgaver, point,
   oevesaetAabne, resultat, saet, scoreAf, testScore, type Resultat, type TestSti, type Udfald,
 } from './test';
 
@@ -25,18 +25,29 @@ export default function Test({ api, data, sti }: { api: Api; data: KData; sti: T
   useEffect(() => { scrollTo(0, 0); }, [sti.id, sti.resultat, sti.oevesaet]);
   const s = sti.id ? saet(sti.id) : undefined;
   const res = s ? resultat(data, s.id) : null;
-  const testRes = resultat(data, TEST.id);
+  const aktiv = aktivtForsoeg(data);
+  const seneste = senesteForsoeg(data);
   const aabne = oevesaetAabne(data);
+  // 2. forsøg må kun åbnes, når 1. forsøg er afleveret uden at være bestået (eller 2. forsøg allerede er i gang/taget).
+  const maaTage = (id: string) => id === TEST.id || aktiv?.id === TEST2.id || !!resultat(data, TEST2.id);
   return (
     <div className="flex min-h-screen flex-col" style={{ ['--f' as string]: FARVE, ['--c' as string]: FARVE }}>
       {!data.loaded ? <div className="py-24 text-center text-slate-500">Henter …</div>
         : sti.oevesaet ? (aabne ? <Oevesaet data={data} /> : <Omdiriger to="test" />)
-        : !s ? (testRes && !hentKladde(TEST.id) ? <Omdiriger to={`test/${TEST.id}/resultat`} /> : <Forside />)
-        : s.id !== TEST.id && !aabne ? <Omdiriger to="test" />
-        : res && !sti.resultat && !hentKladde(s.id) ? <Omdiriger to={`test/${s.id}/resultat`} />
-        : sti.resultat && res ? <ResultatSide api={api} data={data} id={s.id} res={res} />
-        : <Tag api={api} data={data} id={s.id} />}
+        : !s ? (aktiv ? <Forside data={data} f={aktiv} /> : <Omdiriger to={`test/${seneste!.id}/resultat`} />)
+        : (erForsoeg(s.id) ? !maaTage(s.id) : !aabne) ? <Omdiriger to="test" />
+        : <Saet api={api} data={data} sti={sti} id={s.id} res={res} />}
     </div>
+  );
+}
+
+function Saet({ api, data, sti, id, res }: { api: Api; data: KData; sti: TestSti; id: string; res: Resultat | null }) {
+  return (
+    <>
+      {res && !sti.resultat && !hentKladde(id) ? <Omdiriger to={`test/${id}/resultat`} />
+        : sti.resultat && res ? <ResultatSide api={api} data={data} id={id} res={res} />
+        : <Tag api={api} data={data} id={id} />}
+    </>
   );
 }
 
@@ -103,16 +114,21 @@ export function TestKnude({ data, valgt, onClick }: { data: KData; valgt: boolea
 
 export function TestKort({ data }: { data: KData }) {
   const sc = testScore(data);
-  const igang = !!hentKladde(TEST.id);
+  const aktiv = aktivtForsoeg(data);
+  const igang = !!aktiv && !!hentKladde(aktiv.id);
+  const seneste = senesteForsoeg(data);
   return (
     <div className="pop rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-2xl">
       <div className="text-lg font-bold">Regneteknik-test</div>
-      <p className="mt-1 text-sm text-slate-600">30 opgaver: fem i hvert af de seks emner i Regneteknik. Du tager den én gang.</p>
+      <p className="mt-1 text-sm text-slate-600">30 opgaver: fem i hvert af de seks emner i Regneteknik. Du har to forsøg.</p>
       {sc !== null ? <p className="mt-2 text-sm font-semibold">Dit resultat: {sc} af {MAKS} point{sc >= BESTAAET ? ' · bestået ★' : ` (${BESTAAET} for at bestå)`}</p>
         : <p className="mt-2 text-xs font-semibold text-slate-500">Tag den, når du har trænet rødderne. Består du, åbner hele træet.</p>}
-      <a href={sc !== null && !igang ? `#test/${TEST.id}/resultat` : '#test'} onClick={() => klik()}
+      <a href={aktiv ? '#test' : `#test/${seneste?.id}/resultat`} onClick={() => klik()}
         className="mt-4 block w-full rounded-xl px-4 py-2.5 font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
-        style={knapStil()}>{sc !== null && !igang ? 'Se resultatet' : igang ? 'Fortsæt testen' : 'Tag testen'}</a>
+        style={knapStil()}>{!aktiv ? 'Se resultatet' : igang ? 'Fortsæt testen' : aktiv.id === TEST2.id ? 'Tag 2. forsøg' : 'Tag testen'}</a>
+      {aktiv && seneste && (
+        <a href={`#test/${seneste.id}/resultat`} onClick={() => klik()} className="mt-2 block w-full rounded-xl px-4 py-2 text-sm font-bold ring-1 ring-slate-300 hover:bg-slate-50">Se dit resultat</a>
+      )}
       {sc !== null && (
         <a href="#test/oevesaet" onClick={() => klik()} className="mt-2 block w-full rounded-xl px-4 py-2 text-sm font-bold ring-1 ring-slate-300 hover:bg-slate-50">Øvesæt →</a>
       )}
@@ -136,8 +152,10 @@ function Emner() {
   );
 }
 
-function Forside() {
-  const k = hentKladde(TEST.id);
+function Forside({ data, f }: { data: KData; f: typeof TEST }) {
+  const k = hentKladde(f.id);
+  const andet = f.id === TEST2.id;
+  const foer = andet ? resultat(data, TEST.id) : null;
   const besvaret = k ? k.svar.filter((x) => x.trim()).length : 0;
   return (
     <>
@@ -146,16 +164,20 @@ function Forside() {
         <div className="flex flex-col items-center text-center">
           <Skjold score={null} className="svaev pop-ind h-28 w-28" />
           <div className="mt-3 text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>Regneteknik</div>
-          <h1 className="mt-1 text-3xl font-bold">Regneteknik-test</h1>
+          <h1 className="mt-1 text-3xl font-bold">Regneteknik-test{andet ? ': 2. forsøg' : ''}</h1>
+          {foer && <p className="mt-1 text-sm font-semibold text-slate-600">1. forsøg: {scoreAf(foer.udfald)} af {MAKS} point. Nu med nye opgaver.</p>}
           <p className="mt-2 max-w-lg text-slate-600">
             30 opgaver: fem i hvert emne, fra den letteste til den sværeste. Opgave 1–4 giver 1 point, opgave 5 giver 2,
             i alt {MAKS}. Du har bestået med {BESTAAET} point. Du får ingen svar undervejs: alt rettes, når du afleverer.
           </p>
           <Emner />
           <p className="mt-3 text-sm text-slate-500">Brug ca. en time. Lommeregner er ikke tilladt; papir og blyant er.</p>
-          <p className="mt-1 text-sm font-semibold text-slate-600">Består du, får du adgang til hele træet med det samme. Du kan kun tage testen én gang; bagefter åbner ni øvesæt.</p>
-          <a href={`#test/${TEST.id}`} onClick={() => klik()} className="mt-6 rounded-2xl px-8 py-3 text-lg font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
-            style={knapStil()}>{k ? `Fortsæt testen (${besvaret} af 30 besvaret)` : 'Start testen'}</a>
+          <p className="mt-1 text-sm font-semibold text-slate-600">{andet
+            ? 'Det er dit sidste forsøg: øv dig gerne på øvesættene først. Består du, åbner hele træet med det samme.'
+            : 'Består du, får du adgang til hele træet med det samme. Du har to forsøg; efter det første åbner otte øvesæt.'}</p>
+          <a href={`#test/${f.id}`} onClick={() => klik()} className="mt-6 rounded-2xl px-8 py-3 text-lg font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
+            style={knapStil()}>{k ? `Fortsæt testen (${besvaret} af 30 besvaret)` : andet ? 'Start 2. forsøg' : 'Start testen'}</a>
+          {andet && <a href="#test/oevesaet" className="mt-3 text-sm font-semibold underline">Til øvesættene</a>}
         </div>
       </main>
     </>
@@ -246,7 +268,8 @@ function SvarFelt({ p, svar, onSvar, autoFocus }: { p: R2Problem; svar: string; 
 
 function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
   const s = saet(id)!;
-  const erTest = id === TEST.id;
+  const erTest = erForsoeg(id);
+  const andet = id === TEST2.id;
   const tilbage = erTest ? 'test' : 'test/oevesaet';
   const ps = useMemo(() => opgaver(data, id), [data, id]);
   const [kladde, setKladde] = useState(() => hentKladde(id) ?? { svar: Array(30).fill(''), start: Date.now() });
@@ -322,7 +345,7 @@ function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
         <div className="mb-6 flex items-center gap-4">
           <div className="h-16 w-16 shrink-0">{k && KONCEPT_IKON[k.ikon]}</div>
           <div>
-            <div className="text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>{erTest ? 'Regneteknik-test' : s.navn} · emne {emne + 1} af {EMNER.length}</div>
+            <div className="text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>{erTest ? `Regneteknik-test${andet ? ' · 2. forsøg' : ''}` : s.navn} · emne {emne + 1} af {EMNER.length}</div>
             <h1 className="text-2xl font-bold">{EMNER[emne].navn}</h1>
           </div>
         </div>
@@ -368,7 +391,8 @@ function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
             <h2 className="mt-3 text-xl font-bold">Aflever {erTest ? 'testen' : s.navn}?</h2>
             <p className="mt-2 text-sm text-slate-600">
               {besvaret < 30 ? `Du har besvaret ${besvaret} af 30 opgaver. De blanke giver 0 point.` : 'Du har besvaret alle 30 opgaver.'}
-              {' '}Når du har afleveret, kan du ikke ændre dine svar{erTest ? ' eller tage testen igen' : ''}, men du kan prøve de forkerte igen bagefter.
+              {' '}Når du har afleveret, kan du ikke ændre dine svar, men du kan prøve de forkerte igen bagefter.
+              {erTest && (andet ? ' Det er dit sidste forsøg.' : ' Består du ikke, får du ét forsøg mere med nye opgaver.')}
             </p>
             <div className="mt-6 grid gap-3">
               <button onClick={aflever} className="rounded-2xl px-6 py-3 text-lg font-bold text-on-f" style={knapStil()}>Ja, aflever</button>
@@ -390,10 +414,14 @@ function Tag({ api, data, id }: { api: Api; data: KData; id: string }) {
   );
 }
 
+const sc0 = (r: Resultat) => scoreAf(r.udfald);
+
 // ------------------------------------------------------------------ Resultatet
 function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: string; res: Resultat & { svar?: string[] } }) {
   const s = saet(id)!;
-  const erTest = id === TEST.id;
+  const erTest = erForsoeg(id);
+  const andet = id === TEST2.id;
+  const nyt = erTest && !andet && sc0(res) < BESTAAET && !resultat(data, TEST2.id); // 1. forsøg ikke bestået: 2. forsøg venter
   const ps = opgaver(data, id);
   const sc = scoreAf(res.udfald);
   const bestaaet = sc >= BESTAAET;
@@ -405,13 +433,18 @@ function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: strin
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
         <div className="flex flex-col items-center text-center">
           <Skjold score={sc} className="pop-ind h-36 w-36" />
-          <div className="mt-3 text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>{erTest ? 'Regneteknik-test' : `Regneteknik · ${s.navn}`}</div>
+          <div className="mt-3 text-xs font-bold uppercase tracking-widest" style={{ color: FARVE }}>{erTest ? `Regneteknik-test${andet ? ' · 2. forsøg' : ''}` : `Regneteknik · ${s.navn}`}</div>
           <h1 className="mt-1 text-3xl font-bold">{sc} af {MAKS} point</h1>
           <span className={'mt-2 rounded-full px-3 py-1 text-sm font-bold ' + (sc >= BESTAAET ? 'text-[#16161e]' : 'bg-slate-100 text-slate-600')}
             style={sc >= BESTAAET ? { background: 'var(--color-amber-400)' } : undefined}>
             {!erTest ? (bestaaet ? '★ Det havde bestået testen' : `${BESTAAET} point skal til i testen`)
               : bestaaet ? '★ Bestået' : `Ikke bestået: ${BESTAAET} point skal til`}
           </span>
+          {erTest && !bestaaet && !(testScore(data)! >= BESTAAET) && (
+            <span className="mt-2 text-sm font-semibold text-slate-600">
+              {nyt ? 'Du har ét forsøg mere, med nye opgaver. Øv dig på øvesættene først.' : 'Du har brugt begge forsøg. Hele træet åbner 20. december.'}
+            </span>
+          )}
           <p className="mt-1 text-slate-600">
             {sc === MAKS ? 'Fuldt hus! Regneteknikken sidder lige i skabet.'
               : sc >= BESTAAET ? (erTest ? 'Flot! Du har nu adgang til hele træet: Kombinatorik, Geometri, Talteori og Algebra.' : 'Flot! Regneteknikken sidder. Kig på dem, der drillede.')
@@ -473,6 +506,9 @@ function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: strin
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <a href="#test/oevesaet" className="rounded-xl px-5 py-2.5 font-bold text-on-f" style={knapStil()}>{erTest ? 'Til øvesættene' : 'Tag et nyt øvesæt'}</a>
+          {(nyt || (!erTest && aktivtForsoeg(data)?.id === TEST2.id)) && (
+            <a href="#test" className="rounded-xl px-5 py-2.5 font-bold ring-2 hover:bg-slate-50" style={{ ['--tw-ring-color' as string]: FARVE }}>Tag 2. forsøg</a>
+          )}
           <a href="#trae" className="rounded-xl px-5 py-2.5 font-semibold ring-1 ring-slate-300 hover:bg-slate-50">Til træet</a>
         </div>
       </main>

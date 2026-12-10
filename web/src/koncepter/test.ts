@@ -1,5 +1,5 @@
-// Regneteknik-testen: én test (det sværeste af TalentCamps gamle sæt), som alle tager én gang uden at vælge sæt.
-// Når testen er afleveret (bestået eller ej), åbner ni øvesæt (de andre gamle sæt, fra det letteste).
+// Regneteknik-testen: det sværeste af TalentCamps gamle sæt; eleven vælger ikke sæt. Består man ikke, får man ét
+// forsøg mere med det næstsværeste sæt. Efter 1. forsøg (bestået eller ej) åbner otte øvesæt (resten, fra det letteste).
 // Hvert sæt har 30 opgaver i seks emner, de samme seks som Regneteknik i træet og i samme rækkefølge: Brøker, Potenser,
 // Ligninger, Andengradsligninger, Ligningssystemer, Kvadratsætninger. Opgave 1–4 i et emne giver 1 point, opgave 5
 // giver 2 (i alt 36). Opgaverne ligger i r2_problems med concept = sættets id (content/koncepter/rtest-*.txt), så
@@ -8,8 +8,11 @@ import type { KData } from './state';
 
 export type Saet = { id: string; navn: string };
 export const TEST: Saet = { id: 'rtest-test', navn: 'Testen' };
-export const OEVESAET: Saet[] = Array.from({ length: 9 }, (_, i) => ({ id: `rtest-oeve-${i + 1}`, navn: `Øvesæt ${i + 1}` }));
-export const SAET: Saet[] = [TEST, ...OEVESAET];
+export const TEST2: Saet = { id: 'rtest-test-2', navn: 'Testen, 2. forsøg' };
+export const FORSOEG = [TEST, TEST2];
+export const erForsoeg = (id: string) => FORSOEG.some((f) => f.id === id);
+export const OEVESAET: Saet[] = Array.from({ length: 8 }, (_, i) => ({ id: `rtest-oeve-${i + 1}`, navn: `Øvesæt ${i + 1}` }));
+export const SAET: Saet[] = [...FORSOEG, ...OEVESAET];
 export const saet = (id: string) => SAET.find((s) => s.id === id);
 
 // Emnerne i testen = koncepterne i Regneteknik (id'erne i data.ts), i testens rækkefølge.
@@ -72,13 +75,22 @@ export function resultat(d: KData, id: string): Resultat | null {
   };
 }
 
-// Testens resultat (vises på testens knude i træet), eller null, hvis den ikke er afleveret.
+// Det bedste af testforsøgene (vises på testens knude i træet), eller null, hvis intet forsøg er afleveret.
 export function testScore(d: KData): number | null {
-  const r = resultat(d, TEST.id);
-  return r ? scoreAf(r.udfald) : null;
+  const sc = FORSOEG.map((f) => resultat(d, f.id)).filter((r): r is Resultat => !!r).map((r) => scoreAf(r.udfald));
+  return sc.length ? Math.max(...sc) : null;
 }
-// Øvesættene åbner, når testen er afleveret, uanset om den er bestået.
-export const oevesaetAabne = (d: KData) => testScore(d) !== null;
+// Det forsøg, eleven skal tage nu: 1. forsøg; 2. forsøg, hvis 1. ikke er bestået; ellers null (bestået eller brugt op).
+export function aktivtForsoeg(d: KData): Saet | null {
+  const r1 = resultat(d, TEST.id);
+  if (!r1 || hentKladde(TEST.id)) return TEST;
+  if (scoreAf(r1.udfald) >= BESTAAET) return null;
+  return !resultat(d, TEST2.id) || hentKladde(TEST2.id) ? TEST2 : null;
+}
+// Det seneste afleverede forsøg (til "Se resultatet").
+export const senesteForsoeg = (d: KData): Saet | null => [...FORSOEG].reverse().find((f) => resultat(d, f.id)) ?? null;
+// Øvesættene åbner, når 1. forsøg er afleveret, uanset om det er bestået.
+export const oevesaetAabne = (d: KData) => resultat(d, TEST.id) !== null;
 
 export const fmtTid = (sek: number) => `${Math.floor(sek / 60)}:${String(Math.floor(sek % 60)).padStart(2, '0')}`;
 
