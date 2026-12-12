@@ -11,10 +11,11 @@ import AdminPlaner from './AdminPlaner';
 import AdminAnsog from './AdminAnsog';
 import AdminTider from './AdminTider';
 import AdminGrupper from './AdminGrupper';
+import AdminRtest from './AdminRtest';
 
 type Sort = 'point' | 'navn' | 'aktivitet';
-type Mode = 'gym' | 'planer' | 'runde2' | 'ansog' | 'tider' | 'grupper' | 'konkurrence' | 'hold';
-const MODES: [Mode, string][] = [['planer', 'Træningsplaner'], ['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['ansog', 'Ansøgninger'], ['tider', 'Tider'], ['grupper', 'Grupper'], ['konkurrence', 'Konkurrence (arkiv)'], ['hold', 'Hold']];
+type Mode = 'gym' | 'planer' | 'rtest' | 'runde2' | 'ansog' | 'tider' | 'grupper' | 'konkurrence' | 'hold';
+const MODES: [Mode, string][] = [['planer', 'Træningsplaner'], ['rtest', 'Regneteknik-test'], ['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['ansog', 'Ansøgninger'], ['tider', 'Tider'], ['grupper', 'Grupper'], ['konkurrence', 'Konkurrence (arkiv)'], ['hold', 'Hold']];
 
 // Assistenter starter på Runde 2 (det er dem, der retter), og kun admins ser "Hold" (admins og assistenter).
 export default function Admin({ api, weeks, staff, onPending }: { api: Api; weeks: Week[]; staff: Staff; onPending?: (n: number) => void }) {
@@ -36,6 +37,7 @@ export default function Admin({ api, weeks, staff, onPending }: { api: Api; week
         ))}
       </div>
       {mode === 'planer' && <AdminPlaner api={api} />}
+      {mode === 'rtest' && <AdminRtest api={api} />}
       {mode === 'gym' && <AdminGym api={api} weeks={weeks} />}
       {mode === 'runde2' && <AdminRunde2 api={api} staff={staff} onPending={onPending} />}
       {mode === 'ansog' && <AdminAnsog api={api} />}

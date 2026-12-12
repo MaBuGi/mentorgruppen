@@ -2100,7 +2100,8 @@ begin
 end;
 $$;
 
--- Gem navn, mødetider og note. Mødetiderne skal være 'YYYY-MM-DDTHH:MM' eller mangle.
+-- Gem navn, mødetider og note. Mødetiderne skal være 'YYYY-MM-DDTHH:MM' eller mangle. "trods1".."trods3" = de elever
+-- (ansøgningernes id), som mentoren har valgt mødet på trods af; kun nye konflikter får siden til at flytte mødet.
 create or replace function public.admin_gruppe_gem(p_id bigint, p_navn text, p_moeder jsonb, p_note text) returns void
 language plpgsql volatile security definer set search_path = public as $$
 declare
@@ -2114,7 +2115,11 @@ begin
     raise exception 'Ugyldige mødetider.';
   end if;
   for k, v in select * from jsonb_each(p_moeder) loop
-    if k not in ('1', '2', '3') or jsonb_typeof(v) <> 'string'
+    if k in ('trods1', 'trods2', 'trods3') then
+      if jsonb_typeof(v) <> 'array' or exists (select 1 from jsonb_array_elements(v) e where jsonb_typeof(e) <> 'number') then
+        raise exception 'Ugyldig mødetid: %', v;
+      end if;
+    elsif k not in ('1', '2', '3') or jsonb_typeof(v) <> 'string'
        or (v #>> '{}') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$' then
       raise exception 'Ugyldig mødetid: %', v;
     end if;
@@ -2179,7 +2184,7 @@ begin
   if not found then
     return json_build_object('ansoegt', public.har_ansoegt(auth.jwt() ->> 'email'), 'gruppe', null);
   end if;
-  return json_build_object('ansoegt', true, 'gruppe', json_build_object('navn', g.navn, 'moeder', g.moeder,
+  return json_build_object('ansoegt', true, 'gruppe', json_build_object('navn', g.navn, 'moeder', g.moeder - 'trods1' - 'trods2' - 'trods3',
     'medlemmer', coalesce((
       select json_agg(json_build_object(
                'navn', case when btrim(a.name) ~ '\s'
@@ -2193,3 +2198,54 @@ end;
 $$;
 revoke all on function public.min_gruppe() from public, anon;
 grant execute on function public.min_gruppe() to authenticated;
+
+-- Admin → Regneteknik: de afleverede sæt i Regneteknik-testen (rtest-test, rtest-test-2 og øvesættene rtest-oeve-*).
+-- Et sæt er afleveret, når alle dets opgaver er åbnet (de blanke åbnes ved afleveringen); "afleveret" = det tidspunkt.
+-- opg = [udfald, svar] pr. opgave i rækkefølge: det første svar senest ved afleveringen ('rigtig'/'forkert'), ellers
+-- 'blank'. Senere forsøg (Prøv igen i gennemsynet) tæller ikke. mangler = ansøgere, der ikke har afleveret testen.
+create or replace function public.admin_rtest() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  return json_build_object(
+    'forsoeg', coalesce((
+      with saet as (
+        select p.concept, count(*) as n from public.r2_problems p where p.concept like 'rtest-%' group by p.concept
+      ), afl as (
+        select o.user_id, p.concept, max(o.at) as at
+          from public.r2_opened o
+          join public.r2_problems p on p.id = o.problem_id
+          join saet s on s.concept = p.concept
+         group by o.user_id, p.concept, s.n
+        having count(*) = s.n
+      )
+      select json_agg(json_build_object(
+               'email', u.email, 'navn', pr.display_name, 'saet', a.concept, 'afleveret', a.at,
+               'opg', (select json_agg(json_build_array(coalesce(f.u, 'blank'), f.svar) order by p.nr)
+                         from public.r2_problems p
+                         left join lateral (
+                           select case when x.rigtig then 'rigtig' else 'forkert' end as u, x.svar
+                             from public.r2_attempts x
+                            where x.user_id = a.user_id and x.problem_id = p.id and x.at <= a.at
+                            order by x.at, x.id limit 1) f on true
+                        where p.concept = a.concept))
+             order by a.at)
+        from afl a
+        join auth.users u on u.id = a.user_id
+        left join public.profiles pr on pr.user_id = a.user_id), '[]'::json),
+    'mangler', coalesce((
+      select json_agg(json_build_object('navn', ap.name, 'email', ap.email) order by ap.name)
+        from public.applications ap
+       where not exists (
+         select 1 from auth.users u
+           join public.r2_opened o on o.user_id = u.id
+           join public.r2_problems p on p.id = o.problem_id and p.concept = 'rtest-test'
+          where lower(u.email) = lower(ap.email)
+          group by u.id
+         having count(*) = (select count(*) from public.r2_problems q where q.concept = 'rtest-test'))), '[]'::json));
+end;
+$$;
+revoke all on function public.admin_rtest() from public, anon;
+grant execute on function public.admin_rtest() to authenticated;

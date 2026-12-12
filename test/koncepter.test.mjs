@@ -171,4 +171,24 @@ await fails('eva', `select admin_koncepter()`, [], /Kun for administratorer/);
 await fails('eva', `select maal_for('otto@example.dk')`, [], /permission denied/);
 ok('admin ser ansøgernes mål, løste, ventende og forsøg; ikke-ansøgere og elever kan ikke');
 
+console.log('admin_rtest');
+await db.exec(`insert into r2_problems (id, topic, nr, source, text, opens_at, concept, numeric) values
+  ('r2/k-rtest-test/1', 'algebra', 1, 'Testen', '<p>1</p>', now() - interval '1 day', 'rtest-test', true),
+  ('r2/k-rtest-test/2', 'algebra', 2, 'Testen', '<p>2</p>', now() - interval '1 day', 'rtest-test', true),
+  ('r2/k-rtest-test/3', 'algebra', 3, 'Testen', '<p>3</p>', now() - interval '1 day', 'rtest-test', true);
+  insert into r2_keys (problem_id, idea, tal) values ('r2/k-rtest-test/1', '-', '1'), ('r2/k-rtest-test/2', '-', '2'), ('r2/k-rtest-test/3', '-', '3');`);
+await one('eva', `select r2_check('r2/k-rtest-test/1', '1') as r`);
+await one('eva', `select r2_check('r2/k-rtest-test/2', '5') as r`);
+await as('eva', `select r2_open('r2/k-rtest-test/3')`); // blank: åbnes ved afleveringen
+await one('eva', `select r2_check('r2/k-rtest-test/2', '2') as r`); // Prøv igen bagefter: tæller ikke
+await as('otto', `select r2_open('r2/k-rtest-test/1')`); // ikke afleveret
+const rt = await one('admin', `select admin_rtest() as r`);
+assert.equal(rt.forsoeg.length, 1);
+assert.deepEqual([rt.forsoeg[0].email, rt.forsoeg[0].navn, rt.forsoeg[0].saet], ['eva@example.dk', 'Navn eva', 'rtest-test']);
+assert.deepEqual(rt.forsoeg[0].opg, [['rigtig', '1'], ['forkert', '5'], ['blank', null]]);
+assert.ok(!rt.mangler.some((m) => m.email === 'eva@example.dk'));
+assert.ok(rt.mangler.some((m) => m.email === 'otto@example.dk') && rt.mangler.some((m) => m.email === 'Ingen.Konto@Example.dk'));
+await fails('eva', `select admin_rtest()`, [], /Kun for mentorer/);
+ok('admin_rtest: afleverede sæt med første svar pr. opgave (senere forsøg tæller ikke); mangler = ansøgere uden testen');
+
 console.log(`\n${passed} tests bestået`);

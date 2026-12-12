@@ -70,6 +70,7 @@ export async function mockApi(): Promise<Api> {
     await demoAssistant(db);
     if (!(await db.query(`select 1 from tider limit 1`)).rows.length) await demoTider(db);
     if (!(await db.query(`select 1 from grupper limit 1`)).rows.length) await demoGruppe(db);
+    if (!(await db.query(`select 1 from r2_opened o join r2_problems p on p.id = o.problem_id where p.concept like 'rtest-%' limit 1`)).rows.length) await demoRtest(db);
     localStorage.setItem(R2_KEY, r2Hash);
   }
 
@@ -250,6 +251,7 @@ export async function mockApi(): Promise<Api> {
     adminGruppeNy: async (navn) => Number(await one(`select admin_gruppe_ny($1) as r`, [navn])),
     async adminGruppeGem(g) { await q(`select admin_gruppe_gem($1, $2, $3::jsonb, $4)`, [g.id, g.navn, JSON.stringify(g.moeder), g.note ?? '']); },
     async adminGruppeSlet(id) { await q(`select admin_gruppe_slet($1)`, [id]); },
+    adminRtest: () => one(`select admin_rtest() as r`),
     async adminGruppeFlyt(a, g) { await q(`select admin_gruppe_flyt($1, $2)`, [a, g]); },
     async adminApplySettings(st) {
       await q(`select admin_apply_settings($1, $2, $3, $4)`, [st.open, st.deadline, st.intro, st.auto_accept]);
@@ -372,6 +374,23 @@ async function demoGruppe(db: PGlite) {
     [JSON.stringify({ 1: '2026-12-21T19:00', 2: '2026-12-27T10:00' })])).rows[0].id;
   await db.query(`insert into gruppe_medlemmer (application_id, gruppe_id)
     select a.id, $1 from applications a where split_part(a.email, '@', 1) in ('asger', 'freja', 'malthe')`, [id]);
+}
+
+// Regneteknik-testen (Admin → Regneteknik-test): fire demoelever har afleveret, Ida også 2. forsøg og to øvesæt.
+async function demoRtest(db: PGlite) {
+  const saet: [string, string, number][] = [['asger', 'rtest-test', 0.9], ['freja', 'rtest-test', 0.7], ['malthe', 'rtest-test', 0.8],
+    ['ida', 'rtest-test', 0.5], ['ida', 'rtest-test-2', 0.75], ['ida', 'rtest-oeve-1', 0.6], ['ida', 'rtest-oeve-2', 0.6]];
+  for (const [navn, concept, p] of saet) {
+    await db.query(`insert into auth.users (email) values ($1) on conflict (email) do nothing`, [`${navn}@example.dk`]);
+    await db.query(`
+      with u as (select id from auth.users where email = $1), ps as (select id, nr from r2_problems where concept = $2),
+      svar as (insert into r2_attempts (user_id, problem_id, svar, rigtig)
+               select u.id, ps.id, case when r < $3 then 'rigtigt' else 'forkert' end, r < $3
+                 from u, ps, lateral (select ((ps.nr * 7919 + length($1) * 104729) % 100) / 100.0 as r) x
+                where (ps.nr * 31 + length($1)) % 9 <> 0 returning 1)
+      insert into r2_opened (user_id, problem_id) select u.id, ps.id from u, ps, (select count(*) from svar) c on conflict do nothing`,
+      [`${navn}@example.dk`, concept, p]);
+  }
 }
 
 async function demoTider(db: PGlite) {

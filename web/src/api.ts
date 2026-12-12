@@ -112,7 +112,14 @@ export type AdminTider = { id: number; name: string; email: string; grade: strin
 // Min side: elevens egen gruppe (gruppe null: ikke i en gruppe endnu). De andre vises som "Fornavn E.".
 export type MinGruppe = { ansoegt: boolean;
   gruppe: { navn: string; moeder: Partial<Record<'1' | '2' | '3', string>>; medlemmer: { navn: string; mig: boolean }[] } | null };
-export type Gruppe = { id: number; navn: string; moeder: Partial<Record<'1' | '2' | '3', string>>; note: string | null; medlemmer: number[] };
+// trods1..3 = de elever (ansøgningernes id), som mentoren har valgt mødet på trods af, at de ikke kan.
+export type Gruppe = { id: number; navn: string; moeder: Partial<Record<'1' | '2' | '3', string> & Record<'trods1' | 'trods2' | 'trods3', number[]>>;
+  note: string | null; medlemmer: number[] };
+// Admin → Regneteknik: afleverede sæt i Regneteknik-testen; opg = [udfald, svar] pr. opgave.
+export type AdminRtest = {
+  forsoeg: { email: string; navn: string | null; saet: string; afleveret: string; opg: ['rigtig' | 'forkert' | 'blank', string | null][] }[];
+  mangler: { navn: string; email: string }[];
+};
 
 export interface Api {
   mock: boolean;
@@ -187,6 +194,7 @@ export interface Api {
   adminGruppeGem(g: Gruppe): Promise<void>;
   adminGruppeSlet(id: number): Promise<void>;
   adminGruppeFlyt(application: number, gruppe: number | null): Promise<void>;
+  adminRtest(): Promise<AdminRtest>;
 }
 
 // Beder Apps Script om at sende mailkøen nu (ellers sker det ved næste tidsudløser, inden for et minut).
@@ -488,6 +496,11 @@ export function supabaseApi(url: string, key: string): Api {
     },
     async adminGruppeFlyt(application, gruppe) {
       fail((await sb.rpc('admin_gruppe_flyt', { p_application: application, p_gruppe: gruppe })).error);
+    },
+    async adminRtest() {
+      const { data, error } = await sb.rpc('admin_rtest');
+      fail(error);
+      return data as AdminRtest;
     },
     async mitMaal() {
       const { data, error } = await sb.rpc('mit_maal');
