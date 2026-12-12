@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Api, MinGruppe } from './api';
 import { Card } from './App';
-import { dagNavn, kl } from './Tider';
+import { downloadIcs, moedeTid, naeste, slutMs } from './moeder';
 
 export default function DinGruppe({ api }: { api: Api }) {
   const [gruppe, setGruppe] = useState<MinGruppe | undefined>(undefined); // undefined: henter (eller fejl)
@@ -36,11 +36,24 @@ function Kort({ gruppe }: { gruppe: MinGruppe['gruppe'] }) {
       </ul>
       {moeder.some(Boolean) ? (
         <div>
-          <p className="font-semibold">Jeres møder (1,5 time på Discord)</p>
-          <ul className="mt-1 space-y-0.5 text-sm">
-            {moeder.map((t, i) => (
-              <li key={i}><span className="text-slate-500">Møde {i + 1}:</span> {t ? moedeTid(t) : 'kommer snart'}</li>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">Jeres møder (1,5 time på Discord)</p>
+            <button onClick={() => downloadIcs('mentorgruppen-moeder.ics', moeder.filter((t): t is string => !!t)
+              .map((t) => ({ t, titel: `Mentorgruppen: ${gruppe.navn}`, tekst: 'Møde på Discord (1,5 time).' })))}
+              className="rounded-lg px-3 py-1 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50">Tilføj til kalender</button>
+          </div>
+          <ul className="mt-2 space-y-1 text-sm">
+            {moeder.map((t, i) => {
+              const slut = t && slutMs(t) < Date.now();
+              const er = t && t === naeste(moeder.filter((x): x is string => !!x));
+              return (
+                <li key={i} className={'flex flex-wrap items-center gap-x-2 ' + (slut ? 'text-slate-500 line-through' : '')}>
+                  <span className="w-16 text-slate-500">Møde {i + 1}:</span>
+                  <span className={er ? 'font-semibold' : ''}>{t ? moedeTid(t) : 'kommer snart'}</span>
+                  {er && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Næste</span>}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : (
@@ -48,12 +61,4 @@ function Kort({ gruppe }: { gruppe: MinGruppe['gruppe'] }) {
       )}
     </Card>
   );
-}
-
-// '2026-12-21T19:00' -> 'Mandag 21. dec kl. 19.00–20.30'
-function moedeTid(t: string) {
-  const [d, hm] = t.split('T');
-  const [h, m] = hm.split(':').map(Number);
-  const start = h * 60 + m;
-  return `${dagNavn(d)} kl. ${kl(start)}–${kl(start + 90)}`;
 }

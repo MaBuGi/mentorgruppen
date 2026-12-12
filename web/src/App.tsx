@@ -191,7 +191,7 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
     >
       {shown === 'trae' && <Trae data={kd} staff={helTrae} />}
       {shown === 'tegn' && <Tegnebraet />}
-      {shown === 'min' && (hash.startsWith('#min/tider') ? <Tider api={api} name={name} /> : <MinSide api={api} data={kd} name={name} />)}
+      {shown === 'min' && (hash.startsWith('#min/tider') ? <Tider api={api} name={name} /> : <MinSide api={api} data={kd} name={name} staff={admin} />)}
       {shown === 'ansog' && <Ansog api={api} loggedIn email={email} />}
       {shown === 'indstillinger' && <Indstillinger />}
       {shown === 'admin' && staff && <Admin api={api} weeks={weeks} staff={staff} onPending={setPending} />}

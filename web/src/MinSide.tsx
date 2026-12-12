@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Api, R2Problem, R2Submission } from './api';
 import DinGruppe from './DinGruppe';
+import Moedeplan from './Moedeplan';
 import MathHtml from './MathHtml';
 import UserText from './UserText';
 import { StatusBadge, Thumbs, statusOf } from './Runde2';
@@ -13,7 +14,8 @@ import type { KData } from './koncepter/state';
 
 type Raekke = { p: R2Problem; nr: number; subs: R2Submission[]; sidste: R2Submission; ny: boolean };
 
-export default function MinSide({ api, data, name }: { api: Api; data: KData; name: string }) {
+// staff: mentorer ser også Mødeplanen (alle gruppers mødetider).
+export default function MinSide({ api, data, name, staff }: { api: Api; data: KData; name: string; staff?: boolean }) {
   const raekker: Raekke[] = [];
   for (const p of data.problems) {
     const subs = data.subs.filter((s) => s.problem_id === p.id);
@@ -33,6 +35,7 @@ export default function MinSide({ api, data, name }: { api: Api; data: KData; na
         <h1 className="text-2xl font-bold">Min side</h1>
         <p className="mt-1 text-slate-600">Hej {name.split(' ')[0]}. Her er de løsninger, du har sendt ind, og mentorernes feedback.</p>
       </div>
+      {staff && <Moedeplan api={api} />}
       <DinGruppe api={api} />
       <a href="#min/tider" className="flex items-center gap-4 rounded-2xl border border-tc bg-white p-4 shadow-sm hover:bg-slate-50">
         <span className="text-3xl" aria-hidden>📅</span>
