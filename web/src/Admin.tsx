@@ -20,11 +20,13 @@ const MODES: [Mode, string][] = [['planer', 'Træningsplaner'], ['rtest', 'Regne
 // Assistenter starter på Runde 2 (det er dem, der retter), og kun admins ser "Hold" (admins og assistenter).
 export default function Admin({ api, weeks, staff, onPending }: { api: Api; weeks: Week[]; staff: Staff; onPending?: (n: number) => void }) {
   const modes = MODES.filter(([m]) => m !== 'hold' || staff.role === 'admin');
-  const [mode, setMode] = useState<Mode>(() => (location.hash.startsWith('#admin/r2') ? 'runde2' : null)
+  // #admin/r2 og #admin/grupper åbner den fane (links fra notifikationer og Mødeplanen).
+  const fraHash = (): Mode | null => (location.hash.startsWith('#admin/r2') ? 'runde2' : location.hash.startsWith('#admin/grupper') ? 'grupper' : null);
+  const [mode, setMode] = useState<Mode>(() => fraHash()
     ?? modes.find(([m]) => m === sessionStorageGet('admin-mode'))?.[0] ?? (staff.role === 'assistent' ? 'runde2' : 'gym'));
   const pick = (m: Mode) => { setMode(m); sessionStorageSet('admin-mode', m); };
   useEffect(() => {
-    const onHash = () => { if (location.hash.startsWith('#admin/r2')) setMode('runde2'); };
+    const onHash = () => { const m = fraHash(); if (m) setMode(m); };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);

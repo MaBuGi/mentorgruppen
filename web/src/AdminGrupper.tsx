@@ -5,16 +5,23 @@
 // Hvert møde kan sættes til et hvilket som helst tidspunkt: forslagene, "Alle tider" (et gitter over dagene og
 // starttiderne med antallet, der ikke kan) eller dag + klokkeslæt. Vælger man en tid, hvor nogen ikke kan, huskes de
 // i moeder.trodsN, og mødet flyttes kun automatisk, hvis en anden elev senere ikke kan.
+// Mentoren er med til alle møder: tider, der overlapper en anden gruppes møde, eller hvor mentoren selv er optaget
+// (Mine tider), får en gul advarsel og foreslås kun, hvis der ikke er andre tider, hvor alle elever kan.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AdminTider as Tider, Api, Gruppe } from './api';
+import type { AdminTider as Tider, Api, Dage, Gruppe } from './api';
 import { Card, Spinner } from './App';
 import { MOEDER, MOEDE_MINUTTER, TIDER } from './config';
 import { HELLIGDAGE, dagNavn, ferieDage, kl } from './Tider';
 import { MAAL, MAAL_FARVE, optaget } from './AdminTider';
+import { gruppeMoeder, harKonflikt, konflikt, konfliktTekst, type Konflikt, type MoedeRef } from './moeder';
 
 type Elev = Tider[number];
 type Moede = (typeof MOEDER)[number];
-type Forslag = { dag: string; fra: number; kanIkke: Elev[] };
+type Forslag = { dag: string; fra: number; kanIkke: Elev[]; mentor: Konflikt | null };
+// Mentorens konflikter for et bestemt møde i en bestemt gruppe (mødet selv tæller ikke med).
+type MentorK = (dag: string, fra: number) => Konflikt;
+type Mentor = { moeder: MoedeRef[]; mine: Dage | null };
+const mentorK = (mt: Mentor, g: number, nr: string): MentorK => (dag, fra) => konflikt(iso(dag, fra), mt.moeder, mt.mine, { g, nr });
 
 const svaret = (e: Elev) => !!e.updated_at;
 const fornavn = (e: Elev) => e.name.split(' ')[0];
@@ -24,24 +31,28 @@ function kanIkke(medl: Elev[], dag: string, fra: number): Elev[] {
   return medl.filter((e) => optaget(e.dage, dag).some((t) => t.fra < fra + MOEDE_MINUTTER && t.til > fra));
 }
 
-// De bedste starttider for et møde: færrest, der ikke kan; så den foretrukne dag; så kl. 10–20 og hele timer.
-// Findes der tider, hvor alle kan, foreslås kun dem.
-function forslag(medl: Elev[], m: Moede, antal = 3): Forslag[] {
+// De bedste starttider for et møde: færrest, der ikke kan; så tider, mentoren kan; så den foretrukne dag; så kl. 10–20
+// og hele timer. Findes der tider, hvor alle kan (også mentoren), foreslås kun dem; ellers kun dem, hvor alle elever kan.
+function forslag(medl: Elev[], m: Moede, antal = 3, mk?: MentorK): Forslag[] {
   const alle: (Forslag & { straf: number })[] = [];
   const helst = new Date(m.helst).getTime();
   for (const dag of m.dage) {
     const afstand = Math.abs(new Date(dag).getTime() - helst) / 864e5;
     for (let fra = TIDER.start; fra + MOEDE_MINUTTER <= TIDER.slut; fra += 30) {
       const ki = kanIkke(medl, dag, fra);
+      const mentor = mk ? mk(dag, fra) : null;
       const tid = fra < 600 ? (600 - fra) / 60 : fra > 1200 ? (fra - 1200) / 60 : 0;
-      alle.push({ dag, fra, kanIkke: ki, straf: ki.length * 100 + afstand * 4 + tid * 2 + (fra % 60 ? 0.5 : 0) + Math.abs(fra - 1080) / 600 });
+      alle.push({ dag, fra, kanIkke: ki, mentor, straf: ki.length * 100 + (mentor && harKonflikt(mentor) ? 50 : 0)
+        + afstand * 4 + tid * 2 + (fra % 60 ? 0.5 : 0) + Math.abs(fra - 1080) / 600 });
     }
   }
   alle.sort((a, b) => a.straf - b.straf);
   const ud: Forslag[] = [];
-  const alleKan = alle[0]?.kanIkke.length === 0;
+  const godt = (f: Forslag) => !f.mentor || !harKonflikt(f.mentor);
+  const alleKan = alle.some((f) => f.kanIkke.length === 0);
+  const ogMentor = alle.some((f) => f.kanIkke.length === 0 && godt(f));
   for (const f of alle) {
-    if (alleKan && f.kanIkke.length) break;
+    if ((alleKan && f.kanIkke.length) || (ogMentor && !godt(f))) continue;
     if (ud.some((u) => u.dag === f.dag && Math.abs(u.fra - f.fra) < 180)) continue;
     ud.push(f);
     if (ud.length === antal) break;
@@ -65,12 +76,13 @@ const iso = (dag: string, fra: number) => `${dag}T${String(Math.floor(fra / 60))
 export default function AdminGrupper({ api }: { api: Api }) {
   const [elever, setElever] = useState<Tider | null>(null);
   const [grupper, setGrupper] = useState<Gruppe[] | null>(null);
+  const [mine, setMine] = useState<Dage | null>(null); // mentorens egne tider (Mine tider)
   const [fejl, setFejl] = useState<string | null>(null);
   const [valgt, setValgt] = useState<number | null>(null); // ansøgningens id
   const [kopieret, setKopieret] = useState(false);
 
-  const hent = useCallback(() => Promise.all([api.adminTider(), api.adminGrupper()])
-    .then(([e, g]) => { setElever(e); setGrupper(g); })
+  const hent = useCallback(() => Promise.all([api.adminTider(), api.adminGrupper(), api.mineTider().then((m) => m.dage).catch(() => null)])
+    .then(([e, g, mt]) => { setElever(e); setGrupper(g); setMine(mt); })
     .catch((e) => setFejl((e as Error).message)), [api]);
   useEffect(() => {
     void hent();
@@ -106,6 +118,7 @@ export default function AdminGrupper({ api }: { api: Api }) {
     if (!elever || !grupper || retter.current) return;
     const nye: Gruppe[] = [];
     const hvorfor: Record<string, string> = {};
+    let alleM = gruppeMoeder(grupper); // opdateres, når et møde flyttes, så to grupper ikke flyttes oven i hinanden
     for (const g of grupper) {
       const medl = g.medlemmer.map((m) => byId.get(m)).filter((e): e is Elev => !!e);
       let ny = g;
@@ -115,9 +128,10 @@ export default function AdminGrupper({ api }: { api: Api }) {
         const trods = g.moeder[trodsNoegle(m.nr)] ?? [];
         const ki = kanIkke(medl, p.dag, p.fra).filter((e) => !trods.includes(e.id)); // kun nye konflikter
         if (!ki.length) continue;
-        const bedst = forslag(medl, m, 1)[0];
+        const bedst = forslag(medl, m, 1, mentorK({ moeder: alleM, mine }, g.id, m.nr))[0];
         if (!bedst || bedst.kanIkke.length) continue; // ingen tid, hvor alle kan: behold den valgte
         ny = medMoede(ny, m.nr, iso(bedst.dag, bedst.fra));
+        alleM = alleM.map((x) => (x.g === g.id && x.nr === m.nr ? { ...x, t: iso(bedst.dag, bedst.fra) } : x));
         hvorfor[`${g.id}:${m.nr}`] = `Flyttet fra ${tilTekst(p.dag, p.fra)}, fordi ${ki.map(fornavn).join(', ')} ikke kan`;
       }
       if (ny !== g) nye.push(ny);
@@ -128,7 +142,7 @@ export default function AdminGrupper({ api }: { api: Api }) {
     Promise.all(nye.map((g) => api.adminGruppeGem(g)))
       .then(hent).catch((e) => setFejl((e as Error).message))
       .finally(() => { retter.current = false; });
-  }, [elever, grupper, byId, api, hent]);
+  }, [elever, grupper, byId, api, hent, mine]);
   if (fejl && !elever) return <Card className="text-sm text-red-700">{fejl}</Card>;
   if (!elever || !grupper) return <Spinner />;
 
@@ -137,6 +151,8 @@ export default function AdminGrupper({ api }: { api: Api }) {
   const uden = elever.filter((e) => !iGruppe.has(e.id));
   const valgtElev = valgt !== null ? byId.get(valgt) ?? null : null;
   const medlemmer = (g: Gruppe) => g.medlemmer.map((m) => byId.get(m)).filter((e): e is Elev => !!e);
+  const mt: Mentor = { moeder: gruppeMoeder(grupper), mine };
+  const mentorKonflikter = mt.moeder.filter((m) => harKonflikt(konflikt(m.t, mt.moeder, mine, m))).length;
 
   const nyGruppe = () => run(() => api.adminGruppeNy(`Gruppe ${grupper.length + 1}`));
   const kopier = () => {
@@ -172,7 +188,14 @@ export default function AdminGrupper({ api }: { api: Api }) {
           {' '}en valgt mødetid, som en elev ikke længere kan, flyttes automatisk til en tid, hvor alle kan (hvis der er en).
           {' '}<b>Alle tider</b> viser hver dag og starttid med antallet, der ikke kan, og du kan vælge et hvilket som helst tidspunkt;
           {' '}vælger du en tid, hvor nogen ikke kan, bliver den stående.
+          {' '}<span className="text-amber-500">Gul</span> = du kan ikke selv: mødet overlapper en anden gruppes møde, eller du har
+          {' '}markeret dig optaget under <a href="#min/tider" className="underline">Mine tider</a>.
         </p>
+        {mentorKonflikter > 0 && (
+          <p className="text-sm font-semibold text-amber-500">
+            ⚠ Du kan ikke være med til {mentorKonflikter === 1 ? 'ét af de valgte møder' : `${mentorKonflikter} af de valgte møder`} (se de gule nedenfor).
+          </p>
+        )}
         {fejl && <p className="text-sm text-red-700">{fejl}</p>}
       </Card>
 
@@ -189,7 +212,7 @@ export default function AdminGrupper({ api }: { api: Api }) {
         {grupper.map((g) => (
           <GruppeKort key={g.id} g={g} medl={medlemmer(g)} valgt={valgt} valgtElev={valgtElev && iGruppe.get(valgtElev.id) !== g.id ? valgtElev : null}
             onVaelg={(id) => setValgt(valgt === id ? null : id)} onFlyt={(a) => flyt(a, g.id)} onUd={(a) => flyt(a, null)} onGem={gem}
-            onSlet={() => void run(() => api.adminGruppeSlet(g.id))} flyttet={flyttet} />
+            onSlet={() => void run(() => api.adminGruppeSlet(g.id))} flyttet={flyttet} mt={mt} />
         ))}
       </div>
       {grupper.length === 0 && <p className="text-center text-sm text-slate-500">Ingen grupper endnu. Tryk <b>+ Ny gruppe</b>.</p>}
@@ -233,9 +256,9 @@ function ElevKort({ e, valgt, onVaelg, onFjern }: { e: Elev; valgt: boolean; onV
   );
 }
 
-function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, onSlet, flyttet }: {
+function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, onSlet, flyttet, mt }: {
   g: Gruppe; medl: Elev[]; valgt: number | null; valgtElev: Elev | null; onVaelg: (id: number) => void; onFlyt: (app: number) => void; onUd: (app: number) => void;
-  onGem: (g: Gruppe) => void; onSlet: () => void; flyttet: Record<string, string>;
+  onGem: (g: Gruppe) => void; onSlet: () => void; flyttet: Record<string, string>; mt: Mentor;
 }) {
   const [navn, setNavn] = useState(g.navn);
   useEffect(() => setNavn(g.navn), [g.navn]);
@@ -273,7 +296,7 @@ function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, o
       {medl.length > 0 && (
         <div className="mt-4 space-y-2 border-t border-slate-200 pt-3">
           {MOEDER.map((m) => <MoedeRaekke key={m.nr} m={m} medl={medl} valgt={g.moeder[m.nr]} trods={g.moeder[trodsNoegle(m.nr)] ?? []}
-            flyttet={flyttet[`${g.id}:${m.nr}`]}
+            flyttet={flyttet[`${g.id}:${m.nr}`]} mk={mentorK(mt, g.id, m.nr)}
             onValg={(v) => {
               const p = parse(v ?? undefined);
               onGem(medMoede(g, m.nr, v, p ? kanIkke(medl, p.dag, p.fra).map((e) => e.id) : []));
@@ -295,8 +318,8 @@ function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, o
   );
 }
 
-function MoedeRaekke({ m, medl, valgt, trods, flyttet, onValg }: {
-  m: Moede; medl: Elev[]; valgt: string | undefined; trods: number[]; flyttet?: string; onValg: (v: string | null) => void;
+function MoedeRaekke({ m, medl, valgt, trods, flyttet, mk, onValg }: {
+  m: Moede; medl: Elev[]; valgt: string | undefined; trods: number[]; flyttet?: string; mk: MentorK; onValg: (v: string | null) => void;
 }) {
   const [aaben, setAaben] = useState(false);
   const p = parse(valgt);
@@ -310,6 +333,7 @@ function MoedeRaekke({ m, medl, valgt, trods, flyttet, onValg }: {
   if (p) {
     const ki = kanIkke(medl, p.dag, p.fra);
     const nye = ki.filter((e) => !trods.includes(e.id));
+    const mentor = mk(p.dag, p.fra);
     linje = (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className="w-16 shrink-0 font-semibold">{m.navn}</span>
@@ -321,18 +345,20 @@ function MoedeRaekke({ m, medl, valgt, trods, flyttet, onValg }: {
           {knap}
           <button onClick={() => onValg(null)} className="text-xs text-slate-500 hover:underline">Skift</button>
         </span>
+        {harKonflikt(mentor) && <span className="w-full pl-[4.75rem] text-xs font-semibold text-amber-500">⚠ Du kan ikke: {konfliktTekst(mentor)}</span>}
         {flyttet && <span className="w-full pl-[4.75rem] text-xs text-amber-500">{flyttet}</span>}
       </div>
     );
   } else {
-    const fs = forslag(medl, m);
+    const fs = forslag(medl, m, 3, mk);
     linje = (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
         <span className="w-16 shrink-0 font-semibold">{m.navn}</span>
         {fs.map((f) => (
           <button key={f.dag + f.fra} onClick={() => onValg(iso(f.dag, f.fra))}
-            title={f.kanIkke.length ? `${navne(f.kanIkke)} kan ikke` : 'Alle kan'}
-            className={'rounded-lg px-2 py-1 ring-1 hover:bg-slate-50 ' + (f.kanIkke.length ? 'ring-rose-400/60' : 'ring-emerald-500/60')}>
+            title={(f.kanIkke.length ? `${navne(f.kanIkke)} kan ikke` : 'Alle elever kan') + (f.mentor && harKonflikt(f.mentor) ? `\nDu kan ikke: ${konfliktTekst(f.mentor)}` : '')}
+            className={'rounded-lg px-2 py-1 ring-1 hover:bg-slate-50 ' + (f.kanIkke.length ? 'ring-rose-400/60' : f.mentor && harKonflikt(f.mentor) ? 'ring-amber-400' : 'ring-emerald-500/60')}>
+            {f.mentor && harKonflikt(f.mentor) && <span className="mr-1 text-amber-500">⚠</span>}
             {dagNavn(f.dag, true)} {kl(f.fra)}
             {f.kanIkke.length > 0 && <span className="ml-1 text-xs text-rose-400">−{navne(f.kanIkke)}</span>}
           </button>
@@ -344,7 +370,7 @@ function MoedeRaekke({ m, medl, valgt, trods, flyttet, onValg }: {
   return (
     <div>
       {linje}
-      {aaben && <AlleTider m={m} medl={medl} valgt={p} onValg={vaelg} />}
+      {aaben && <AlleTider m={m} medl={medl} valgt={p} onValg={vaelg} mk={mk} />}
     </div>
   );
 }
@@ -354,7 +380,9 @@ const farve = (n: number, i: number) => (n === 0 ? 'bg-emerald-500/70 text-white
 
 // Alle tider for et møde: hver dag × hver halve time (start), med antallet i gruppen, der ikke kan (tomt = alle kan).
 // Tryk på en celle for at vælge den. Nederst kan man vælge et vilkårligt tidspunkt (også på andre dage i ferien).
-function AlleTider({ m, medl, valgt, onValg }: { m: Moede; medl: Elev[]; valgt: { dag: string; fra: number } | null; onValg: (v: string) => void }) {
+function AlleTider({ m, medl, valgt, onValg, mk }: {
+  m: Moede; medl: Elev[]; valgt: { dag: string; fra: number } | null; onValg: (v: string) => void; mk: MentorK;
+}) {
   const [alleDage, setAlleDage] = useState(() => !!valgt && !m.dage.includes(valgt.dag));
   const dage = alleDage ? ferieDage() : m.dage;
   const starter: number[] = [];
@@ -363,6 +391,7 @@ function AlleTider({ m, medl, valgt, onValg }: { m: Moede; medl: Elev[]; valgt: 
   const [tid, setTid] = useState(valgt ? `${String(Math.floor(valgt.fra / 60)).padStart(2, '0')}:${String(valgt.fra % 60).padStart(2, '0')}` : '19:00');
   const fra = Number(tid.slice(0, 2)) * 60 + Number(tid.slice(3, 5));
   const ki = tid ? kanIkke(medl, dag, fra) : [];
+  const mkValgt = tid ? mk(dag, fra) : null;
   const navne = (es: Elev[]) => es.map(fornavn).join(', ');
 
   return (
@@ -383,10 +412,13 @@ function AlleTider({ m, medl, valgt, onValg }: { m: Moede; medl: Elev[]; valgt: 
                 {starter.map((f) => {
                   const k = kanIkke(medl, d, f);
                   const er = valgt?.dag === d && valgt.fra === f;
+                  const mkC = mk(d, f);
+                  const gul = harKonflikt(mkC);
                   return (
                     <td key={f} className="p-0">
                       <button onClick={() => onValg(iso(d, f))}
-                        title={`${tilTekst(d, f)}: ${k.length ? `${navne(k)} kan ikke` : 'alle kan'}`}
+                        title={`${tilTekst(d, f)}: ${k.length ? `${navne(k)} kan ikke` : 'alle elever kan'}${gul ? `\nDu kan ikke: ${konfliktTekst(mkC)}` : ''}`}
+                        style={gul ? { backgroundImage: 'repeating-linear-gradient(135deg, rgba(0,0,0,.55) 0 2px, transparent 2px 5px)' } : undefined}
                         className={'h-5 w-5 rounded-sm font-semibold tabular-nums hover:ring-2 hover:ring-tc ' + farve(k.length, medl.length)
                           + (er ? ' ring-2 ring-fg' : '')}>
                         {k.length || ''}
@@ -400,7 +432,7 @@ function AlleTider({ m, medl, valgt, onValg }: { m: Moede; medl: Elev[]; valgt: 
         </table>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-        <span>Tallet = antal, der ikke kan; hold musen over en celle for at se hvem. Kolonnerne er starttider.</span>
+        <span>Tallet = antal, der ikke kan; hold musen over en celle for at se hvem. Kolonnerne er starttider. <span className="text-amber-500">Skraveret</span> = du kan ikke selv (andet gruppemøde, eller du er optaget).</span>
         <label className="flex items-center gap-1"><input type="checkbox" checked={alleDage} onChange={(e) => setAlleDage(e.target.checked)} /> alle dage i ferien</label>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -412,6 +444,7 @@ function AlleTider({ m, medl, valgt, onValg }: { m: Moede; medl: Elev[]; valgt: 
         </select>
         <input type="time" step={300} value={tid} onChange={(e) => setTid(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1" />
         <span className={ki.length ? 'text-rose-400' : 'text-emerald-500'}>{ki.length ? `${navne(ki)} kan ikke` : 'alle kan'}</span>
+        {mkValgt && harKonflikt(mkValgt) && <span className="text-amber-500">⚠ du kan ikke: {konfliktTekst(mkValgt)}</span>}
         <button disabled={!tid} onClick={() => onValg(iso(dag, fra))} className="rounded-lg bg-tc px-3 py-1 font-semibold text-white disabled:opacity-60">Vælg</button>
       </div>
     </div>

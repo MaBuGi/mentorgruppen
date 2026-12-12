@@ -1,11 +1,16 @@
 // Min side → Mine tider (#min/tider): eleven markerer, hvornår hun/han IKKE kan træne i juleferien (dagene fra
 // teaseren). Hele dage eller tidsrum på en tidslinje kl. 8–22: træk hen over linjen, eller tryk "+ Tidsrum".
 // Alt gemmes af sig selv (gem_tider); mentorerne ser svarene under Admin → Tider.
+// De valgte mødetider står øverst (eleven: Din gruppe; mentoren: Mødeplanen) og som blå blokke over dagens tidslinje.
+// Markerer man sig optaget i et møde, advares der. For mentoren også, når to gruppers møder overlapper.
 import { useEffect, useRef, useState } from 'react';
 import type { Api, Dage, DagTider, Tidsrum } from './api';
 import DinGruppe from './DinGruppe';
+import Moedeplan from './Moedeplan';
 import { Card, Spinner } from './App';
-import { TIDER } from './config';
+import { MOEDE_MINUTTER, TIDER } from './config';
+import { optaget } from './AdminTider';
+import { gruppeMoeder, harKonflikt, konflikt, konfliktTekst, startMin, type MoedeRef } from './moeder';
 
 const TRIN = 15; // minutter; tidslinjen snapper til et kvarter
 const MIN_LAENGDE = 30; // et klik uden at trække giver en time
@@ -47,8 +52,25 @@ export function flet(tider: Tidsrum[]): Tidsrum[] {
 }
 
 type Status = 'henter' | 'gemt' | 'gemmer' | 'fejl' | 'ny';
+// Et valgt møde på tidslinjen; advarsel = hvorfor man ikke kan (tom: ingen problemer).
+type DagMoede = { t: string; titel: string; advarsel: string | null };
 
-export default function Tider({ api, name, alene }: { api: Api; name: string; alene?: boolean }) {
+// De valgte mødetider: mentoren ser alle gruppers, eleven sin egen gruppes.
+function useMoeder(api: Api, staff: boolean): MoedeRef[] {
+  const [moeder, setMoeder] = useState<MoedeRef[]>([]);
+  useEffect(() => {
+    if (staff) api.adminGrupper().then((gs) => setMoeder(gruppeMoeder(gs))).catch(() => {});
+    else {
+      api.minGruppe().then((m) => {
+        const g = m.gruppe;
+        setMoeder(g ? (['1', '2', '3'] as const).flatMap((nr) => (g.moeder[nr] ? [{ t: g.moeder[nr]!, g: 0, navn: g.navn, nr }] : [])) : []);
+      }).catch(() => {});
+    }
+  }, [api, staff]);
+  return moeder;
+}
+
+export default function Tider({ api, name, alene, staff = false }: { api: Api; name: string; alene?: boolean; staff?: boolean }) {
   const [dage, setDage] = useState<Dage | null>(null);
   const [bem, setBem] = useState('');
   const [maa, setMaa] = useState(true);
@@ -58,6 +80,7 @@ export default function Tider({ api, name, alene }: { api: Api; name: string; al
   const [faerdig, setFaerdig] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const senest = useRef<{ dage: Dage; bem: string } | null>(null);
+  const moeder = useMoeder(api, staff);
 
   useEffect(() => {
     api.mineTider().then((m) => {
@@ -113,6 +136,20 @@ export default function Tider({ api, name, alene }: { api: Api; name: string; al
     aendr(ny, bem);
   };
   const markeret = alle.filter((d) => dage[d]).length;
+  // Møderne pr. dag, med advarsel ud fra de tider, der står på skærmen lige nu.
+  const dagMoeder = (d: string): DagMoede[] => moeder.filter((m) => m.t.startsWith(d)).map((m) => {
+    let advarsel: string | null = null;
+    if (staff) {
+      const k = konflikt(m.t, moeder, dage, { g: m.g, nr: m.nr });
+      if (harKonflikt(k)) advarsel = `${m.navn}, ${Number(m.nr)}. møde: ${konfliktTekst(k)}`;
+    } else {
+      const fra = startMin(m.t);
+      if (optaget(dage, d).some((x) => x.fra < fra + MOEDE_MINUTTER && x.til > fra)) {
+        advarsel = `Du har markeret, at du er optaget under jeres ${Number(m.nr)}. møde. Mentorerne kan se det.`;
+      }
+    }
+    return { t: m.t, titel: staff ? `${m.navn} · ${Number(m.nr)}. møde` : `Jeres ${Number(m.nr)}. møde`, advarsel };
+  });
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -121,18 +158,24 @@ export default function Tider({ api, name, alene }: { api: Api; name: string; al
         <h1 className="mt-1 text-2xl font-bold">Mine tider i juleferien</h1>
       </div>
 
-      {/* Mens kun ansøgningen er åben (ONLY_APPLY), er denne side elevens Min side. */}
-      {alene && <DinGruppe api={api} />}
+      {/* De valgte mødetider: mentoren ser alle gruppers (med advarsler), eleven sin gruppe. */}
+      {staff ? <Moedeplan api={api} mine={dage} /> : <DinGruppe api={api} />}
 
       <Card className="space-y-3 border-l-4 border-l-tc">
-        <p>
+        {staff ? (
+          <p>
+            Hej {name.split(' ')[0]}. Marker, hvornår du <b>ikke</b> kan holde møde i juleferien. Mødeplanen ovenfor og
+            {' '}Admin → Grupper advarer, hvis et gruppemøde ligger, hvor du er optaget, eller oven i et andet gruppemøde.
+          </p>
+        ) : <p>
           Hej {name.split(' ')[0]}. Du kommer i en gruppe på 3–5 elever, og I mødes online <b>tre gange á 1,5 time</b> mellem
           20. december og 2. januar. For at finde tider, der passer alle i gruppen, skal vi vide, hvornår du <b>ikke</b> kan.
-        </p>
+        </p>}
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">
           <li><b>Træk</b> hen over en dags tidslinje for at markere, at du skal noget (fx julefrokost, arbejde, rejse).</li>
           <li>Tryk <b>Hele dagen</b>, hvis du ikke kan den dag.</li>
           <li>Alt, du ikke markerer, regner vi med, at du kan. Det gemmes af sig selv.</li>
+          {moeder.length > 0 && <li>De <b className="text-tc">blå</b> felter over tidslinjen er {staff ? 'gruppernes' : 'jeres'} valgte mødetider.</li>}
         </ul>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <span className="font-semibold text-amber-400">Senest {TIDER.frist}</span>
@@ -142,7 +185,7 @@ export default function Tider({ api, name, alene }: { api: Api; name: string; al
       </Card>
 
       <div className="space-y-3">
-        {alle.map((d) => <Dag key={d} dato={d} v={dage[d]} onChange={(v) => saetDag(d, v)} />)}
+        {alle.map((d) => <Dag key={d} dato={d} v={dage[d]} moeder={dagMoeder(d)} onChange={(v) => saetDag(d, v)} />)}
       </div>
 
       <Card className="space-y-3">
@@ -177,7 +220,7 @@ function GemStatus({ status, kl: t }: { status: Status; kl: string | null }) {
   return <span className="text-emerald-700">✓ Gemt {d.toLocaleString('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>;
 }
 
-function Dag({ dato, v, onChange }: { dato: string; v: DagTider | undefined; onChange: (v: DagTider | null) => void }) {
+function Dag({ dato, v, moeder, onChange }: { dato: string; v: DagTider | undefined; moeder: DagMoede[]; onChange: (v: DagTider | null) => void }) {
   const [valgt, setValgt] = useState<number | null>(null); // indeks i tider, der redigeres
   const tider = v?.tider ?? [];
   const hele = !!v?.hele;
@@ -198,7 +241,7 @@ function Dag({ dato, v, onChange }: { dato: string; v: DagTider | undefined; onC
   };
 
   return (
-    <div className={'rounded-2xl border bg-white p-4 shadow-sm ' + (hele ? 'border-rose-300' : 'border-slate-200')}>
+    <div className={'rounded-2xl border bg-white p-4 shadow-sm ' + (moeder.some((m) => m.advarsel) ? 'border-amber-400' : hele ? 'border-rose-300' : moeder.length ? 'border-tc' : 'border-slate-200')}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-36">
           <span className={'font-bold ' + (weekend ? '' : '')}>{dagNavn(dato)}</span>
@@ -216,7 +259,10 @@ function Dag({ dato, v, onChange }: { dato: string; v: DagTider | undefined; onC
           </button>
         </div>
       </div>
-      <Tidslinje tider={tider} hele={hele} valgt={valgt} onVaelg={setValgt} onNy={tilfoej} />
+      <Tidslinje tider={tider} hele={hele} valgt={valgt} onVaelg={setValgt} onNy={tilfoej} moeder={moeder} />
+      {moeder.filter((m) => m.advarsel).map((m) => (
+        <p key={m.t + m.titel} className="mt-2 text-sm font-semibold text-amber-500">⚠ {m.advarsel}</p>
+      ))}
       {!hele && valgt !== null && tider[valgt] && (
         <Rediger key={`${valgt}-${tider[valgt].fra}-${tider[valgt].til}`} t={tider[valgt]} onGem={(t) => ret(valgt, t)} onSlet={() => ret(valgt, null)} onLuk={() => setValgt(null)} />
       )}
@@ -224,8 +270,8 @@ function Dag({ dato, v, onChange }: { dato: string; v: DagTider | undefined; onC
   );
 }
 
-function Tidslinje({ tider, hele, valgt, onVaelg, onNy }: {
-  tider: Tidsrum[]; hele: boolean; valgt: number | null; onVaelg: (i: number | null) => void; onNy: (t: Tidsrum) => void;
+function Tidslinje({ tider, hele, valgt, onVaelg, onNy, moeder }: {
+  tider: Tidsrum[]; hele: boolean; valgt: number | null; onVaelg: (i: number | null) => void; onNy: (t: Tidsrum) => void; moeder: DagMoede[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [traek, setTraek] = useState<{ a: number; b: number } | null>(null);
@@ -258,8 +304,36 @@ function Tidslinje({ tider, hele, valgt, onVaelg, onNy }: {
     onNy({ fra, til });
   };
 
+  // Overlappende møder (kun mentoren) lægges i hver sin række.
+  const raekker: DagMoede[][] = [];
+  for (const m of [...moeder].sort((a, b) => a.t.localeCompare(b.t))) {
+    const r = raekker.find((rk) => rk.every((x) => Math.abs(startMin(x.t) - startMin(m.t)) >= MOEDE_MINUTTER));
+    if (r) r.push(m); else raekker.push([m]);
+  }
+
   return (
     <div className="mt-3 select-none">
+      {raekker.map((rk, i) => (
+        <div key={i} className="relative mb-1 h-6">
+          {rk.map((m) => {
+            const fra = startMin(m.t);
+            // Teksten står ved siden af blokken (til højre, eller til venstre for møder sidst på dagen).
+            const venstre = pct(fra + MOEDE_MINUTTER / 2) > 60;
+            return (
+              <div key={m.t + m.titel} title={`${m.titel}: kl. ${kl(fra)}–${kl(fra + MOEDE_MINUTTER)}${m.advarsel ? `\n⚠ ${m.advarsel}` : ''}`}>
+                <div className={'absolute inset-y-0 flex items-center justify-center rounded-md text-xs font-bold '
+                  + (m.advarsel ? 'bg-amber-400 text-[#16161e]' : 'bg-tc text-white')}
+                  style={{ left: `${pct(fra)}%`, width: `${pct(fra + MOEDE_MINUTTER) - pct(fra)}%` }}>{m.advarsel ? '⚠' : ''}</div>
+                <span className={'absolute inset-y-0 flex items-center whitespace-nowrap px-1.5 text-xs font-semibold '
+                  + (m.advarsel ? 'text-amber-500' : 'text-tc')}
+                  style={venstre ? { right: `${100 - pct(fra)}%` } : { left: `${pct(fra + MOEDE_MINUTTER)}%` }}>
+                  {kl(fra)}–{kl(fra + MOEDE_MINUTTER)} {m.titel}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ))}
       <div ref={ref} onPointerDown={ned} onPointerMove={flyt} onPointerUp={op} onPointerCancel={() => setTraek(null)}
         className={'relative h-11 touch-none overflow-hidden rounded-lg ring-1 ring-slate-200 ' + (hele ? 'cursor-default' : 'cursor-crosshair')}
         style={{ background: hele ? 'repeating-linear-gradient(135deg, var(--color-rose-200) 0 8px, var(--color-rose-100) 8px 16px)' : 'var(--color-emerald-50)' }}>
