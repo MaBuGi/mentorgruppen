@@ -290,3 +290,12 @@ markere vinkler og tegne linjer, cirkler og vinkler med musen. Elevens tegninger
   ændring: `python3 tools/geo/build_eksempler.py` (skriver `web/src/geo/eksempler.json`).
 - Til videoer: `mgeo.to_manim(mgeo.load('fig.py'))` giver samme figur som manim-objekter i sidens farver.
 - Test: `node --test test/geo.test.mjs`.
+
+## Google Kalender: gruppernes møder
+
+Edge Function `kalender` (`supabase/functions/kalender`, deployet uden JWT-tjek) giver alle valgte mødetider som JSON
+(eller iCalendar med `?format=ics`) ud fra `kalender_feed()` i schema.sql. Kun gruppenavn, mødenummer, tid og antal elever.
+Apps Script-projektet **Mentorgruppen kalender** (`tools/google_kalender.gs`, på mentorens Google-konto) henter feedet
+hvert 10. minut og opretter, flytter og sletter møderne i kontoens standardkalender (mærket med mødets id; andre
+begivenheder røres ikke). Opsætning: indsæt koden, kør `installTrigger` én gang og giv adgang. Andre mentorer kan gøre det
+samme på deres egen konto, eller abonnere på `…/functions/v1/kalender?format=ics` (Google opdaterer det langsomt).

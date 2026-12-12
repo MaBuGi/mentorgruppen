@@ -2251,3 +2251,20 @@ end;
 $$;
 revoke all on function public.admin_rtest() from public, anon;
 grant execute on function public.admin_rtest() to authenticated;
+
+-- ================================================================== Kalender (Google Kalender-synkronisering)
+-- Alle valgte mødetider til Edge Function "kalender" (kun service_role): id = 'mg-<gruppe>-<møde>', start/slut med
+-- dansk vintertid (+01:00), mødet varer 1,5 time. Ingen elevnavne (feedet er åbent).
+create or replace function public.kalender_feed() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object(
+           'id', 'mg-' || g.id || '-' || k, 'gruppe', g.navn, 'nr', k::int,
+           'start', (g.moeder ->> k) || ':00+01:00',
+           'slut', to_char((g.moeder ->> k)::timestamp + interval '90 minutes', 'YYYY-MM-DD"T"HH24:MI') || ':00+01:00',
+           'elever', (select count(*) from public.gruppe_medlemmer m where m.gruppe_id = g.id))
+         order by g.moeder ->> k, g.id), '[]'::json)
+    from public.grupper g cross join unnest(array['1', '2', '3']) k
+   where g.moeder ? k;
+$$;
+revoke all on function public.kalender_feed() from public, anon, authenticated;
+grant execute on function public.kalender_feed() to service_role;
