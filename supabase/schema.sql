@@ -2202,7 +2202,8 @@ grant execute on function public.min_gruppe() to authenticated;
 -- Admin → Regneteknik: de afleverede sæt i Regneteknik-testen (rtest-test, rtest-test-2 og øvesættene rtest-oeve-*).
 -- Et sæt er afleveret, når alle dets opgaver er åbnet (de blanke åbnes ved afleveringen); "afleveret" = det tidspunkt.
 -- opg = [udfald, svar] pr. opgave i rækkefølge: det første svar senest ved afleveringen ('rigtig'/'forkert'), ellers
--- 'blank'. Senere forsøg (Prøv igen i gennemsynet) tæller ikke. mangler = ansøgere, der ikke har afleveret testen.
+-- 'blank'. Senere forsøg (Prøv igen i gennemsynet) tæller ikke. Mentorer (admins) er ikke med.
+-- mangler = ansøgere, der ikke har afleveret testen.
 create or replace function public.admin_rtest() returns json
 language plpgsql stable security definer set search_path = public as $$
 begin
@@ -2234,7 +2235,8 @@ begin
              order by a.at)
         from afl a
         join auth.users u on u.id = a.user_id
-        left join public.profiles pr on pr.user_id = a.user_id), '[]'::json),
+        left join public.profiles pr on pr.user_id = a.user_id
+       where not exists (select 1 from public.admins ad where lower(ad.email) = lower(u.email))), '[]'::json),
     'mangler', coalesce((
       select json_agg(json_build_object('navn', ap.name, 'email', ap.email) order by ap.name)
         from public.applications ap

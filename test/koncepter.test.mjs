@@ -188,6 +188,8 @@ assert.deepEqual([rt.forsoeg[0].email, rt.forsoeg[0].navn, rt.forsoeg[0].saet], 
 assert.deepEqual(rt.forsoeg[0].opg, [['rigtig', '1'], ['forkert', '5'], ['blank', null]]);
 assert.ok(!rt.mangler.some((m) => m.email === 'eva@example.dk'));
 assert.ok(rt.mangler.some((m) => m.email === 'otto@example.dk') && rt.mangler.some((m) => m.email === 'Ingen.Konto@Example.dk'));
+for (const pid of ['1', '2', '3']) await as('admin', `select r2_open('r2/k-rtest-test/${pid}')`);
+assert.equal((await one('admin', `select admin_rtest() as r`)).forsoeg.length, 1, 'mentorer er ikke med');
 await fails('eva', `select admin_rtest()`, [], /Kun for mentorer/);
 ok('admin_rtest: afleverede sæt med første svar pr. opgave (senere forsøg tæller ikke); mangler = ansøgere uden testen');
 
