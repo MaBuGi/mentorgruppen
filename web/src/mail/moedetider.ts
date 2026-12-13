@@ -1,5 +1,5 @@
 // Mødetider-mailen til eleverne (Admin → Grupper → "Mødetider-mail"): elevens gruppe, de andre i gruppen, de tre
-// mødetider og hvordan man træner til Regneteknik-testen. Samme mørke stil som optagelsesmailen
+// mødetider, træningsdagen og hvordan man træner til Regneteknik-testen. Samme mørke stil som optagelsesmailen
 // (mail/optagelsesmail.html: Tokyo Night, bgcolor + linear-gradient på alle flader og .gmail-screen/.gmail-diff, så
 // Gmail-appen ikke vender farverne om). Mailen bygges her i browseren, vises som forhåndsvisning og lægges i udbakken
 // færdig; Apps Script sender den præcis som den er. Et møde uden tid skrives "ikke afgjort endnu".
@@ -12,6 +12,8 @@ const URL_ = 'https://mabugi.github.io/mentorgruppen/';
 const ASSET_URL = URL_.replace(/\/$/, '');
 const DISCORD = 'https://discord.gg/Syduw85Dy';
 export const IKKE_AFGJORT = 'ikke afgjort endnu';
+// Træningsdagen efter de tre møder (samme for alle grupper): står som 4. punkt under "Jeres møder".
+export const TRAENINGSDAG = 'Lørdag 9. januar kl. 9.00–16.00';
 
 export type MailData = {
   navn: string; // elevens fulde navn
@@ -64,11 +66,12 @@ export function moedeMail(d: MailData): { emne: string; html: string; tekst: str
   const foerste = d.moeder[0] ? tider[0].replace(/^./, (c) => c.toLowerCase()) : null;
   const sammen = d.andre.length ? ` sammen med ${liste(d.andre)}` : '';
 
-  const moedeRaekker = tider.map((t, i) => {
-    const mangler = !d.moeder[i];
+  const raekker: [string, string, boolean][] = [...tider.map((t, i): [string, string, boolean] => [`${i + 1}. møde`, t, !d.moeder[i]]),
+    ['Træningsdag', TRAENINGSDAG, false]];
+  const moedeRaekker = raekker.map(([navn, t, mangler]) => {
     return `
               <tr>
-                <td style="padding:7px 12px 7px 0;${FONT}font-size:15px;line-height:22px;color:#a9b1d6;white-space:nowrap;vertical-align:top;">${gm(`<span style="color:#a9b1d6;">${i + 1}. møde</span>`)}</td>
+                <td style="padding:7px 12px 7px 0;${FONT}font-size:15px;line-height:22px;color:#a9b1d6;white-space:nowrap;vertical-align:top;">${gm(`<span style="color:#a9b1d6;">${navn}</span>`)}</td>
                 <td style="padding:7px 0;${FONT}font-size:15px;line-height:22px;font-weight:700;color:${mangler ? '#e0af68' : '#ffffff'};">${gm(`<span style="color:${mangler ? '#e0af68' : '#ffffff'};">${esc(t)}</span>`)}</td>
               </tr>`;
   }).join('');
@@ -98,7 +101,7 @@ export function moedeMail(d: MailData): { emne: string; html: string; tekst: str
     <tr><td align="center" bgcolor="#16161e" style="${flade('#16161e')}padding:28px 28px 24px;border-radius:12px 12px 0 0;${FONT}">
       <img src="${ASSET_URL}/mail/emblem.png" width="80" height="80" alt="TalentCamp" style="display:block;border:0;width:80px;height:80px;">
       ${gm(`
-        <h1 style="margin:12px 0 0;font-size:30px;line-height:36px;font-weight:700;color:#ffffff;">Din gruppe er klar!</h1>
+        <h1 style="margin:12px 0 0;font-size:30px;line-height:36px;font-weight:700;color:#ffffff;">Skriv det i kalenderen!</h1>
         <p style="margin:4px 0 0;font-size:14px;line-height:20px;color:#a9b1d6;">Træn til 2. runde · Mentorgruppen</p>`)}
     </td></tr>
 
@@ -107,10 +110,10 @@ export function moedeMail(d: MailData): { emne: string; html: string; tekst: str
         <p style="margin:0 0 14px;color:#ffffff;">Hej ${esc(fornavn)}</p>
         <p style="margin:0;color:#ffffff;">Nu er grupperne på plads: du er i <b>${esc(d.gruppe)}</b>${esc(sammen)}${sammen.endsWith('.') ? '' : '.'}</p>`)}
     </td></tr>
-${boks('#7aa2f7', 'Jeres møder', `${esc(d.gruppe)}: tre møder á 1,5 time`, `
+${boks('#7aa2f7', 'Jeres møder', `${esc(d.gruppe)}: tre møder og en træningsdag`, `
             <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;">${moedeRaekker}
             </table>
-            <p style="margin:0;color:#ffffff;">Møderne foregår online på Mentorgruppens Discord-server. På <b>Min side</b> kan du altid se jeres mødetider og lægge dem i din kalender.${tider.includes(IKKE_AFGJORT) ? ' Når den sidste tid er afgjort, kan du se den dér.' : ''}</p>`, `
+            <p style="margin:0;color:#ffffff;">De tre møder á 1,5 time foregår online på Mentorgruppens Discord-server. På <b>Min side</b> kan du altid se jeres mødetider og lægge dem i din kalender.${tider.includes(IKKE_AFGJORT) ? ' Når den sidste tid er afgjort, kan du se den dér.' : ''}</p>`, `
         <tr><td style="padding:0 22px 22px;">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
             <td style="padding:0 10px 0 0;">${knap(`${URL_}#min`, 'Min side', '#7aa2f7')}</td>
@@ -147,8 +150,9 @@ ${boks('#9ece6a', 'Inden første møde', 'Træn til Regneteknik-testen', `
 
 Nu er grupperne på plads: du er i ${d.gruppe}${sammen}${sammen.endsWith(".") ? "" : "."}
 
-JERES MØDER (1,5 time hver, på Discord)
+JERES MØDER (de tre møder er 1,5 time hver, på Discord)
 ${tider.map((t, i) => `${i + 1}. møde: ${t}`).join('\n')}
+Træningsdag: ${TRAENINGSDAG}
 
 På Min side kan du altid se jeres mødetider og lægge dem i din kalender: ${URL_}#min
 Discord-server: ${DISCORD}

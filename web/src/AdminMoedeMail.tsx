@@ -88,7 +88,7 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
         <div className="min-w-0 flex-1">
           <h3 className="text-lg font-bold">Mødetider-mail</h3>
           <p className="text-sm text-slate-500">
-            Én mail til hver elev i en gruppe: gruppen, de andre i gruppen, de tre mødetider og hvordan man træner til
+            Én mail til hver elev i en gruppe: gruppen, de andre i gruppen, de tre mødetider, træningsdagen (lørdag 9. januar) og hvordan man træner til
             Regneteknik-testen. Et møde uden tid står som "{IKKE_AFGJORT}". Mailen bygges af tiderne, som de står lige nu.
           </p>
         </div>
