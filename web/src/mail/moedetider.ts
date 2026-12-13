@@ -3,6 +3,9 @@
 // (mail/optagelsesmail.html: Tokyo Night, bgcolor + linear-gradient på alle flader og .gmail-screen/.gmail-diff, så
 // Gmail-appen ikke vender farverne om). Mailen bygges her i browseren, vises som forhåndsvisning og lægges i udbakken
 // færdig; Apps Script sender den præcis som den er. Et møde uden tid skrives "ikke afgjort endnu".
+// VIGTIGT: .gmail-screen/.gmail-diff må aldrig ligge inden i hinanden. Gmail-appen (mørk tilstand) blander så farverne
+// to gange, og teksten forsvinder: sådan blev mødetiderne usynlige i den første udsendelse 13/12 2026. Derfor står
+// mødetiderne som almindelige afsnit i boksens ene .gmail-screen, ikke i en tabel med egne wrappere.
 import { MOEDE_MINUTTER } from '../config';
 import { BESTAAET, MAKS } from '../koncepter/test';
 
@@ -21,7 +24,9 @@ export type MailData = {
   gruppe: string;
   andre: string[]; // de andre i gruppen, "Fornavn E."
   moeder: (string | undefined)[]; // 'YYYY-MM-DDTHH:MM' pr. møde (1., 2., 3.)
+  rettelse?: boolean; // eleven har fået en tidligere udgave: emnet får "Rettelse:", og en linje forklarer hvorfor
 };
+export const RETTELSE = 'I den forrige mail kunne mødetiderne ikke ses på nogle telefoner. Her er de igen, nu også med træningsdagen.';
 
 const UGEDAG = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'];
 const MAANED = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
@@ -68,13 +73,10 @@ export function moedeMail(d: MailData): { emne: string; html: string; tekst: str
 
   const raekker: [string, string, boolean][] = [...tider.map((t, i): [string, string, boolean] => [`${i + 1}. møde`, t, !d.moeder[i]]),
     ['Træningsdag', TRAENINGSDAG, false]];
-  const moedeRaekker = raekker.map(([navn, t, mangler]) => {
-    return `
-              <tr>
-                <td style="padding:7px 12px 7px 0;${FONT}font-size:15px;line-height:22px;color:#a9b1d6;white-space:nowrap;vertical-align:top;">${gm(`<span style="color:#a9b1d6;">${navn}</span>`)}</td>
-                <td style="padding:7px 0;${FONT}font-size:15px;line-height:22px;font-weight:700;color:${mangler ? '#e0af68' : '#ffffff'};">${gm(`<span style="color:${mangler ? '#e0af68' : '#ffffff'};">${esc(t)}</span>`)}</td>
-              </tr>`;
-  }).join('');
+  // Ét afsnit pr. møde (ingen tabel og ingen ekstra .gmail-screen: se øverst).
+  const moedeRaekker = raekker.map(([navn, t, mangler]) => `
+            <p style="margin:0 0 10px;color:#ffffff;"><span style="color:#a9b1d6;">${navn}:</span> <b style="color:${mangler ? '#e0af68' : '#ffffff'};">${esc(t)}</b></p>`).join('');
+  const emne = (d.rettelse ? 'Rettelse: ' : '') + EMNE;
 
   const html = `<!DOCTYPE html>
 <html lang="da">
@@ -84,7 +86,7 @@ export function moedeMail(d: MailData): { emne: string; html: string; tekst: str
 <meta name="x-apple-disable-message-reformatting">
 <meta name="color-scheme" content="dark">
 <meta name="supported-color-schemes" content="dark">
-<title>${EMNE}</title>
+<title>${emne}</title>
 <style>
   :root { color-scheme: dark; supported-color-schemes: dark; }
   u + .body .gmail-screen { background: #000; mix-blend-mode: screen; }
@@ -107,13 +109,13 @@ export function moedeMail(d: MailData): { emne: string; html: string; tekst: str
 
     <tr><td class="px" style="padding:24px 28px 0;${FONT}font-size:15px;line-height:24px;color:#ffffff;">
       ${gm(`
-        <p style="margin:0 0 14px;color:#ffffff;">Hej ${esc(fornavn)}</p>
+        <p style="margin:0 0 14px;color:#ffffff;">Hej ${esc(fornavn)}</p>${d.rettelse ? `
+        <p style="margin:0 0 14px;color:#e0af68;font-weight:700;">${RETTELSE}</p>` : ''}
         <p style="margin:0;color:#ffffff;">Nu er grupperne på plads: du er i <b>${esc(d.gruppe)}</b>${esc(sammen)}${sammen.endsWith('.') ? '' : '.'}</p>`)}
     </td></tr>
 ${boks('#7aa2f7', 'Jeres møder', `${esc(d.gruppe)}: tre møder og en træningsdag`, `
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;">${moedeRaekker}
-            </table>
-            <p style="margin:0;color:#ffffff;">De tre møder á 1,5 time foregår online på Mentorgruppens Discord-server. På <b>Min side</b> kan du altid se jeres mødetider og lægge dem i din kalender.${tider.includes(IKKE_AFGJORT) ? ' Når den sidste tid er afgjort, kan du se den dér.' : ''}</p>`, `
+${moedeRaekker}
+            <p style="margin:14px 0 0;color:#ffffff;">De tre møder á 1,5 time foregår online på Mentorgruppens Discord-server. På <b>Min side</b> kan du altid se jeres mødetider og lægge dem i din kalender.${tider.includes(IKKE_AFGJORT) ? ' Når den sidste tid er afgjort, kan du se den dér.' : ''}</p>`, `
         <tr><td style="padding:0 22px 22px;">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
             <td style="padding:0 10px 0 0;">${knap(`${URL_}#min`, 'Min side', '#7aa2f7')}</td>
@@ -147,7 +149,7 @@ ${boks('#9ece6a', 'Inden første møde', 'Træn til Regneteknik-testen', `
 `;
 
   const tekst = `Hej ${fornavn}
-
+${d.rettelse ? `\n${RETTELSE}\n` : ''}
 Nu er grupperne på plads: du er i ${d.gruppe}${sammen}${sammen.endsWith(".") ? "" : "."}
 
 JERES MØDER (de tre møder er 1,5 time hver, på Discord)
@@ -174,5 +176,5 @@ Vi glæder os til at se dig.
 Bedste hilsener,
 Mathias Gilje`;
 
-  return { emne: EMNE, html, tekst };
+  return { emne, html, tekst };
 }

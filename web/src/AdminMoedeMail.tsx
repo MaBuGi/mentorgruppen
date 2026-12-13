@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AdminTider, Api, Application, Gruppe, UdbakkeMail, UdbakkeStatus } from './api';
 import { Spinner } from './App';
-import { EMNE, IKKE_AFGJORT, SLAGS, moedeMail, type MailData } from './mail/moedetider';
+import { IKKE_AFGJORT, RETTELSE, SLAGS, moedeMail, type MailData } from './mail/moedetider';
 
 type Elev = AdminTider[number];
 type Modtager = { e: Elev; g: Gruppe; data: MailData };
@@ -24,6 +24,8 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
   const [valgt, setValgt] = useState<number | null>(null);
   const [visning, setVisning] = useState<'html' | 'tekst'>('html');
   const [kopi, setKopi] = useState(true);
+  // Rettelse: elever, der allerede har fået mailen, får "Rettelse:" i emnet og en linje om hvorfor.
+  const [rettelse, setRettelse] = useState(true);
   const [bekraeft, setBekraeft] = useState<'alle' | 'igen' | null>(null);
   const [travl, setTravl] = useState(false);
   const [besked, setBesked] = useState<string | null>(null);
@@ -50,8 +52,9 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
         navn: e.name, email: e.email, gruppe: g.navn,
         andre: g.medlemmer.filter((m) => m !== e.id).map((m) => byId.get(m)).filter((x): x is Elev => !!x).map((x) => kortNavn(x.name)).sort((a, b) => a.localeCompare(b, 'da')),
         moeder: [g.moeder['1'], g.moeder['2'], g.moeder['3']],
+        rettelse: rettelse && status.some((s) => s.application_id === e.id && s.sendt_at),
       },
-    }))), [grupper, byId]);
+    }))), [grupper, byId, rettelse, status]);
 
   if (fejl && !apps) return <p className="text-sm text-red-700">{fejl}</p>;
   if (!apps) return <Spinner />;
@@ -131,7 +134,7 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-sm">
               <span><span className="text-slate-500">Til:</span> {vist.e.email}</span>
               {kopi && <span><span className="text-slate-500">Kopi:</span> {app.get(vist.e.id)?.parent_email ?? '—'}</span>}
-              <span><span className="text-slate-500">Emne:</span> {EMNE}</span>
+              <span><span className="text-slate-500">Emne:</span> {mail.emne}</span>
               <span className="ml-auto inline-flex rounded-md bg-white p-0.5 ring-1 ring-slate-200">
                 {(['html', 'tekst'] as const).map((v) => (
                   <button key={v} onClick={() => setVisning(v)} className={'rounded px-2 py-0.5 text-xs font-semibold ' + (visning === v ? 'bg-tc text-white' : 'text-slate-600')}>
@@ -151,6 +154,11 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
       <div className="sticky bottom-0 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={kopi} onChange={(e) => setKopi(e.target.checked)} /> Kopi til forælderen</label>
+          {status.some((x) => x.application_id !== null && x.sendt_at) && (
+            <label className="flex items-center gap-2 text-sm" title={RETTELSE}>
+              <input type="checkbox" checked={rettelse} onChange={(e) => setRettelse(e.target.checked)} /> Markér som rettelse til dem, der har fået den før
+            </label>
+          )}
           <button disabled={travl || !vist} onClick={() => void send('test')} className="rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-60">
             Send testmail til mig
           </button>
@@ -174,7 +182,9 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
             ) : modtagere.length > 0 && (
               <>
                 <span className="text-sm text-emerald-600">✓ Alle har fået mailen</span>
-                <button disabled={travl} onClick={() => setBekraeft('igen')} className="text-xs text-slate-500 underline">Send igen til alle (fx efter nye tider)</button>
+                <button disabled={travl} onClick={() => setBekraeft('igen')} className="rounded-lg bg-tc px-4 py-2 text-sm font-bold text-white hover:bg-tc-dark disabled:opacity-60">
+                  Send igen til alle {modtagere.length} elever
+                </button>
               </>
             )}
           </span>
