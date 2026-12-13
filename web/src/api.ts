@@ -115,6 +115,10 @@ export type MinGruppe = { ansoegt: boolean;
 // trods1..3 = de elever (ansøgningernes id), som mentoren har valgt mødet på trods af, at de ikke kan.
 export type Gruppe = { id: number; navn: string; moeder: Partial<Record<'1' | '2' | '3', string> & Record<'trods1' | 'trods2' | 'trods3', number[]>>;
   note: string | null; medlemmer: number[] };
+// Udbakken: personlige mails (fx mødetider), som siden laver færdige, og som Apps Script sender. application_id null = test.
+export type UdbakkeMail = { application_id: number | null; emne: string; html: string; tekst: string };
+export type UdbakkeStatus = { id: number; application_id: number | null; til: string; cc: string | null; oprettet: string;
+  sendt_at: string | null; fejl: string | null };
 // Admin → Regneteknik: afleverede sæt i Regneteknik-testen; opg = [udfald, svar] pr. opgave.
 export type AdminRtest = {
   forsoeg: { email: string; navn: string | null; saet: string; afleveret: string; opg: ['rigtig' | 'forkert' | 'blank', string | null][] }[];
@@ -195,6 +199,8 @@ export interface Api {
   adminGruppeSlet(id: number): Promise<void>;
   adminGruppeFlyt(application: number, gruppe: number | null): Promise<void>;
   adminRtest(): Promise<AdminRtest>;
+  adminUdbakkeSend(slags: string, mails: UdbakkeMail[], kopi: boolean): Promise<number>; // kopi: til forælderen
+  adminUdbakke(slags: string): Promise<UdbakkeStatus[]>;
 }
 
 // Beder Apps Script om at sende mailkøen nu (ellers sker det ved næste tidsudløser, inden for et minut).
@@ -501,6 +507,17 @@ export function supabaseApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('admin_rtest');
       fail(error);
       return data as AdminRtest;
+    },
+    async adminUdbakkeSend(slags, mails, kopi) {
+      const { data, error } = await sb.rpc('admin_udbakke_send', { p_slags: slags, p_mails: mails, p_kopi: kopi });
+      fail(error);
+      kickMail();
+      return Number(data);
+    },
+    async adminUdbakke(slags) {
+      const { data, error } = await sb.rpc('admin_udbakke', { p_slags: slags });
+      fail(error);
+      return ((data as UdbakkeStatus[]) ?? []).map((u) => ({ ...u, id: Number(u.id), application_id: u.application_id === null ? null : Number(u.application_id) }));
     },
     async mitMaal() {
       const { data, error } = await sb.rpc('mit_maal');

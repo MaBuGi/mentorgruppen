@@ -13,6 +13,7 @@ import { Card, Spinner } from './App';
 import { MOEDER, MOEDE_MINUTTER, TIDER } from './config';
 import { HELLIGDAGE, dagNavn, ferieDage, kl } from './Tider';
 import { MAAL, MAAL_FARVE, optaget } from './AdminTider';
+import AdminMoedeMail from './AdminMoedeMail';
 import { gruppeMoeder, harKonflikt, konflikt, konfliktTekst, type Konflikt, type MoedeRef } from './moeder';
 
 type Elev = Tider[number];
@@ -80,6 +81,7 @@ export default function AdminGrupper({ api }: { api: Api }) {
   const [fejl, setFejl] = useState<string | null>(null);
   const [valgt, setValgt] = useState<number | null>(null); // ansøgningens id
   const [kopieret, setKopieret] = useState(false);
+  const [mail, setMail] = useState(false); // Mødetider-mailen (forhåndsvisning og send)
 
   const hent = useCallback(() => Promise.all([api.adminTider(), api.adminGrupper(), api.mineTider().then((m) => m.dage).catch(() => null)])
     .then(([e, g, mt]) => { setElever(e); setGrupper(g); setMine(mt); })
@@ -174,6 +176,12 @@ export default function AdminGrupper({ api }: { api: Api }) {
           </span>
           <div className="ml-auto flex gap-2">
             {grupper.length > 0 && (
+              <button onClick={() => setMail(!mail)} aria-pressed={mail}
+                className={'rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ' + (mail ? 'bg-tc text-white ring-tc' : 'ring-slate-300 hover:bg-slate-50')}>
+                ✉ Mødetider-mail
+              </button>
+            )}
+            {grupper.length > 0 && (
               <button onClick={kopier} className="rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50">
                 {kopieret ? 'Kopieret ✓' : 'Kopiér oversigt'}
               </button>
@@ -198,6 +206,8 @@ export default function AdminGrupper({ api }: { api: Api }) {
         )}
         {fejl && <p className="text-sm text-red-700">{fejl}</p>}
       </Card>
+
+      {mail && <Card><AdminMoedeMail api={api} grupper={grupper} elever={elever} onLuk={() => setMail(false)} /></Card>}
 
       <Spand titel="Ikke i en gruppe endnu" antal={uden.length} onDrop={(a) => flyt(a, null)}
         knap={valgtElev && iGruppe.has(valgtElev.id) ? <button onClick={() => flyt(valgtElev.id, null)} className="rounded-lg bg-tc px-3 py-1 text-sm font-semibold text-white">Tag {fornavn(valgtElev)} ud af gruppen</button> : null}>

@@ -5,6 +5,9 @@
  * Dette script henter køen fra Supabase, sender mailen fra din Gmail (med kopi til forælderen) og melder tilbage,
  * så Admin-siden viser "Sendt". Opsætning: se SETUP.md, afsnittet "Ansøgning til Runde 2-træningen".
  *
+ * Udbakken: personlige mails, som hjemmesiden har lavet færdige (fx mødetider-mailen fra Admin → Grupper), sendes
+ * også herfra, præcis som de står (emne, HTML, tekst, modtager og kopi kommer fra databasen).
+ *
  * Script-egenskaber (Projektindstillinger → Script Properties):
  *   SUPABASE_URL       https://xxxxxxxx.supabase.co
  *   SUPABASE_ANON_KEY  den offentlige anon-nøgle (samme som hjemmesiden bruger)
@@ -12,7 +15,7 @@
  *
  * Funktioner:
  *   sendTestEmail()   sender mailen (som "Test Testesen") til dig selv
- *   processQueue()    sender alt i køen nu
+ *   processQueue()    sender alt i køen og udbakken nu
  *   installTrigger()  kør én gang: processQueue() kører derefter hvert minut
  *   doGet()           web-appen; hjemmesiden kalder den for at sende med det samme
  */
@@ -69,6 +72,23 @@ function processQueue() {
       }
       rpc_('mail_done', { p_id: a.id, p_error: error });
       Logger.log(`${a.email}: ${error || 'sendt'}`);
+    }
+    // Udbakken (færdige personlige mails fra hjemmesiden).
+    for (const m of rpc_('udbakke_koe', {})) {
+      if (MailApp.getRemainingDailyQuota() < 2) {
+        Logger.log('Dagens mailkvote er brugt; resten af udbakken sendes i morgen.');
+        return;
+      }
+      let error = null;
+      try {
+        const msg = { to: m.til, subject: m.emne, body: m.tekst, htmlBody: m.html, name: CONFIG.SENDER_NAME };
+        if (m.cc) msg.cc = m.cc;
+        MailApp.sendEmail(msg);
+      } catch (e) {
+        error = String(e && e.message || e);
+      }
+      rpc_('udbakke_sendt', { p_id: m.id, p_error: error });
+      Logger.log(`udbakke ${m.til}: ${error || 'sendt'}`);
     }
   } finally {
     lock.releaseLock();

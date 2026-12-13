@@ -2268,3 +2268,104 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.kalender_feed() from public, anon, authenticated;
 grant execute on function public.kalender_feed() to service_role;
+
+-- ================================================================== Udbakke (personlige mails, fx mødetider)
+-- Mails, som hjemmesiden har lavet færdige (HTML + tekst, én pr. elev), og som Apps Script (mail/optagelsesmail.gs,
+-- processQueue hvert minut) sender fra mentorens Gmail. Admin → Grupper → "Mødetider-mail" viser en forhåndsvisning og
+-- lægger mailene her. Modtagerne sættes af databasen ud fra ansøgningen (elevens e-mail, kopi til forælderen), så
+-- siden kun leverer indholdet. application_id = null: en testmail til mentoren selv.
+create table if not exists public.mail_udbakke (
+  id             bigint generated always as identity primary key,
+  slags          text not null check (slags ~ '^[a-z0-9_-]{1,40}$'),
+  application_id bigint references public.applications(id) on delete cascade,
+  til            text not null check (char_length(til) <= 200),
+  cc             text check (char_length(cc) <= 200),
+  emne           text not null check (char_length(emne) between 1 and 200),
+  html           text not null check (char_length(html) <= 100000),
+  tekst          text not null check (char_length(tekst) <= 20000),
+  oprettet       timestamptz not null default now(),
+  sendt_at       timestamptz,
+  fejl           text
+);
+create index if not exists mail_udbakke_koe_idx on public.mail_udbakke (oprettet) where sendt_at is null and fejl is null;
+alter table public.mail_udbakke enable row level security;
+revoke all on public.mail_udbakke from anon, authenticated;
+
+-- Læg mails i udbakken. p_mails = [{application_id, emne, html, tekst}] (application_id null = test til en selv).
+-- Står der allerede en usendt mail af samme slags til eleven, erstattes den. Returnerer antallet.
+create or replace function public.admin_udbakke_send(p_slags text, p_mails jsonb, p_kopi boolean) returns int
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  m jsonb;
+  a public.applications;
+  n int := 0;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  if p_mails is null or jsonb_typeof(p_mails) <> 'array' or jsonb_array_length(p_mails) > 200 then
+    raise exception 'Ugyldige mails.';
+  end if;
+  for m in select * from jsonb_array_elements(p_mails) loop
+    if m ->> 'application_id' is null then
+      insert into public.mail_udbakke (slags, til, emne, html, tekst)
+        values (p_slags, auth.jwt() ->> 'email', '[TEST] ' || (m ->> 'emne'), m ->> 'html', m ->> 'tekst');
+    else
+      select * into a from public.applications where id = (m ->> 'application_id')::bigint;
+      if not found then
+        raise exception 'Ansøgningen % findes ikke.', m ->> 'application_id';
+      end if;
+      delete from public.mail_udbakke where application_id = a.id and slags = p_slags and sendt_at is null;
+      insert into public.mail_udbakke (slags, application_id, til, cc, emne, html, tekst)
+        values (p_slags, a.id, a.email, case when p_kopi then a.parent_email end, m ->> 'emne', m ->> 'html', m ->> 'tekst');
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+-- Status pr. elev for en slags mail: den nyeste række pr. ansøgning (og testmails).
+create or replace function public.admin_udbakke(p_slags text) returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for administratorer.';
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('id', u.id, 'application_id', u.application_id, 'til', u.til, 'cc', u.cc,
+                                      'oprettet', u.oprettet, 'sendt_at', u.sendt_at, 'fejl', u.fejl) order by u.oprettet)
+    from (select distinct on (coalesce(application_id, -id)) * from public.mail_udbakke where slags = p_slags
+          order by coalesce(application_id, -id), oprettet desc) u), '[]'::json);
+end;
+$$;
+
+-- Til Apps Script (samme mail_token som optagelsesmailen): usendte mails og kvittering.
+create or replace function public.udbakke_koe(p_token text) returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if p_token is null or p_token <> (select mail_token from public.apply_settings where id = 1) then
+    raise exception 'Forkert mail_token.';
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('id', u.id, 'til', u.til, 'cc', u.cc, 'emne', u.emne, 'html', u.html, 'tekst', u.tekst)
+                    order by u.oprettet, u.id)
+    from (select * from public.mail_udbakke where sendt_at is null and fejl is null order by oprettet, id limit 30) u), '[]'::json);
+end;
+$$;
+
+create or replace function public.udbakke_sendt(p_token text, p_id bigint, p_error text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if p_token is null or p_token <> (select mail_token from public.apply_settings where id = 1) then
+    raise exception 'Forkert mail_token.';
+  end if;
+  update public.mail_udbakke set sendt_at = case when p_error is null then now() end, fejl = left(p_error, 500)
+   where id = p_id and sendt_at is null;
+end;
+$$;
+
+revoke all on function public.admin_udbakke_send(text, jsonb, boolean), public.admin_udbakke(text),
+  public.udbakke_koe(text), public.udbakke_sendt(text, bigint, text) from public, anon, authenticated;
+grant execute on function public.admin_udbakke_send(text, jsonb, boolean), public.admin_udbakke(text) to authenticated;
+grant execute on function public.udbakke_koe(text), public.udbakke_sendt(text, bigint, text) to anon, authenticated;

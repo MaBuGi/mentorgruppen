@@ -9,7 +9,7 @@ import seed from '../../supabase/seed.sql?raw';
 import konkStub from '../../test/konkurrence_stub.sql?raw';
 import r2Stub from '../../test/runde2_stub.sql?raw';
 import kStub from '../../test/koncepter_stub.sql?raw';
-import { r2Slug, type Api, type Gruppe, type ApplyResult, type LatexMeta, type LatexQueue, type User } from './api';
+import { r2Slug, type Api, type Gruppe, type ApplyResult, type LatexMeta, type LatexQueue, type User, type UdbakkeStatus } from './api';
 
 // Konkurrencen: supabase/seed_konkurrence.sql, hvis den findes (gitignored), ellers en lille stub fra test/.
 const konkReal = import.meta.glob('../../supabase/seed_konkurrence.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -252,6 +252,14 @@ export async function mockApi(): Promise<Api> {
     async adminGruppeGem(g) { await q(`select admin_gruppe_gem($1, $2, $3::jsonb, $4)`, [g.id, g.navn, JSON.stringify(g.moeder), g.note ?? '']); },
     async adminGruppeSlet(id) { await q(`select admin_gruppe_slet($1)`, [id]); },
     adminRtest: () => one(`select admin_rtest() as r`),
+    // Mails i udbakken "sendes" efter tre sekunder (Apps Script findes ikke i testtilstand).
+    async adminUdbakkeSend(slags, mails, kopi) {
+      const n = Number(await one(`select admin_udbakke_send($1, $2::jsonb, $3) as r`, [slags, JSON.stringify(mails), kopi]));
+      setTimeout(() => void db.query(`update mail_udbakke set sendt_at = now() where sendt_at is null`), 3000);
+      return n;
+    },
+    adminUdbakke: async (slags) => ((await one<UdbakkeStatus[]>(`select admin_udbakke($1) as r`, [slags])) ?? [])
+      .map((u) => ({ ...u, id: Number(u.id), application_id: u.application_id === null ? null : Number(u.application_id) })),
     async adminGruppeFlyt(a, g) { await q(`select admin_gruppe_flyt($1, $2)`, [a, g]); },
     async adminApplySettings(st) {
       await q(`select admin_apply_settings($1, $2, $3, $4)`, [st.open, st.deadline, st.intro, st.auto_accept]);
