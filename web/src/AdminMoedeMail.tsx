@@ -2,6 +2,7 @@
 // mødetider og træning til Regneteknik-testen; se mail/moedetider.ts). Vælg en elev for at se præcis den mail, eleven
 // får (HTML eller tekst). "Send" lægger de færdige mails i udbakken; Apps Script sender dem fra mentorens Gmail inden
 // for et minut, med kopi til forælderen, hvis det er slået til. Status (i kø/sendt/fejl) opdateres løbende.
+// "Send til <elev>" (over forhåndsvisningen) sender mailen igen til kun den valgte elev (og forælderen, hvis kopi er slået til).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AdminTider, Api, Application, Gruppe, UdbakkeMail, UdbakkeStatus } from './api';
 import { Spinner } from './App';
@@ -27,6 +28,8 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
   // Rettelse: elever, der allerede har fået mailen, får "Rettelse:" i emnet og en linje om hvorfor.
   const [rettelse, setRettelse] = useState(true);
   const [bekraeft, setBekraeft] = useState<'alle' | 'igen' | null>(null);
+  // Send til én elev: id'et på eleven, der venter på "Ja, send".
+  const [bekraeftEn, setBekraeftEn] = useState<number | null>(null);
   const [travl, setTravl] = useState(false);
   const [besked, setBesked] = useState<string | null>(null);
 
@@ -64,19 +67,24 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
   const test = status.filter((s) => s.application_id === null).at(-1);
   const vist = modtagere.find((m) => m.e.id === valgt) ?? modtagere[0];
   const mail = vist ? moedeMail(vist.data) : null;
+  const foraelder = vist ? app.get(vist.e.id)?.parent_email || null : null;
+  const enTil = vist ? vist.e.name.split(' ')[0] + (kopi && foraelder ? ' og forælderen' : '') : '';
+  const iKoeVist = !!vist && (() => { const s = st.get(vist.e.id); return !!s && !s.sendt_at && !s.fejl; })();
   const mangler = modtagere.filter((m) => { const s = st.get(m.e.id); return !s || s.fejl; });
   const ikkeIGruppe = elever.filter((e) => !grupper.some((g) => g.medlemmer.includes(e.id)));
   const uden12 = grupper.filter((g) => g.medlemmer.length && (!g.moeder['1'] || !g.moeder['2']));
   const uden3 = grupper.filter((g) => g.medlemmer.length && !g.moeder['3']);
 
   const send = async (hvem: Modtager[] | 'test') => {
-    setTravl(true); setFejl(null); setBesked(null); setBekraeft(null);
+    setTravl(true); setFejl(null); setBesked(null); setBekraeft(null); setBekraeftEn(null);
     try {
       const mails: UdbakkeMail[] = hvem === 'test'
         ? [{ application_id: null, ...moedeMail(vist!.data) }]
         : hvem.map((m) => ({ application_id: m.e.id, ...moedeMail(m.data) }));
       const n = await api.adminUdbakkeSend(SLAGS, mails, kopi);
-      setBesked(hvem === 'test' ? 'Testmailen (med ' + vist!.e.name.split(' ')[0] + 's indhold) er sendt til dig.' : `${n} ${n === 1 ? 'mail' : 'mails'} er lagt i udbakken og sendes inden for et minut.`);
+      setBesked(hvem === 'test' ? 'Testmailen (med ' + vist!.e.name.split(' ')[0] + 's indhold) er sendt til dig.'
+        : hvem.length === 1 ? `Mailen til ${hvem[0].e.name}${kopi && app.get(hvem[0].e.id)?.parent_email ? ' og forælderen' : ''} er lagt i udbakken og sendes inden for et minut.`
+        : `${n} ${n === 1 ? 'mail' : 'mails'} er lagt i udbakken og sendes inden for et minut.`);
       await hentStatus();
     } catch (e) {
       setFejl((e as Error).message);
@@ -113,7 +121,7 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
                   const s = st.get(m.e.id);
                   return (
                     <li key={m.e.id}>
-                      <button onClick={() => setValgt(m.e.id)}
+                      <button onClick={() => { setValgt(m.e.id); setBekraeftEn(null); }}
                         className={'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ring-1 '
                           + (vist?.e.id === m.e.id ? 'bg-tc-light ring-2 ring-tc' : 'ring-slate-200 hover:bg-slate-50')}>
                         <span className="min-w-0 flex-1 truncate font-semibold">{m.e.name}</span>
@@ -133,7 +141,7 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-sm">
               <span><span className="text-slate-500">Til:</span> {vist.e.email}</span>
-              {kopi && <span><span className="text-slate-500">Kopi:</span> {app.get(vist.e.id)?.parent_email ?? '—'}</span>}
+              {kopi && <span><span className="text-slate-500">Kopi:</span> {foraelder ?? '—'}</span>}
               <span><span className="text-slate-500">Emne:</span> {mail.emne}</span>
               <span className="ml-auto inline-flex rounded-md bg-white p-0.5 ring-1 ring-slate-200">
                 {(['html', 'tekst'] as const).map((v) => (
@@ -142,6 +150,25 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
                   </button>
                 ))}
               </span>
+            </div>
+            {/* Send kun til den valgte elev (og forælderen) */}
+            <div className="flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ring-1 ring-slate-200">
+              <span className="min-w-0 flex-1 text-slate-500">
+                Status for {vist.e.name.split(' ')[0]}: <Status s={st.get(vist.e.id)} />
+              </span>
+              {bekraeftEn === vist.e.id ? (
+                <>
+                  <span className="font-semibold">Send mailen til {enTil}?</span>
+                  <button onClick={() => setBekraeftEn(null)} className="rounded-lg bg-tc px-3 py-1.5 text-sm font-bold text-white">Nej, vent</button>
+                  <button disabled={travl} onClick={() => void send([vist])}
+                    className="rounded-lg px-3 py-1.5 text-sm font-semibold text-rose-400 ring-1 ring-rose-400/60 hover:bg-rose-500/10">Ja, send</button>
+                </>
+              ) : (
+                <button disabled={travl || iKoeVist} onClick={() => { setBekraeft(null); setBekraeftEn(vist.e.id); }}
+                  className="rounded-lg bg-tc px-3 py-1.5 text-sm font-bold text-white hover:bg-tc-dark disabled:opacity-60">
+                  ✉ {st.get(vist.e.id)?.sendt_at ? 'Send igen til' : 'Send til'} {enTil}
+                </button>
+              )}
             </div>
             {visning === 'html'
               ? <iframe title="Forhåndsvisning af mailen" srcDoc={mail.html} sandbox="allow-popups allow-popups-to-escape-sandbox" className="h-[80vh] w-full rounded-lg border border-slate-200 bg-[#16161e]" />
@@ -174,7 +201,7 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
                   className="rounded-lg px-3 py-1.5 text-sm font-semibold text-rose-400 ring-1 ring-rose-400/60 hover:bg-rose-500/10">Ja, send</button>
               </>
             ) : mangler.length > 0 ? (
-              <button disabled={travl} onClick={() => setBekraeft('alle')} className="rounded-lg bg-tc px-4 py-2 text-sm font-bold text-white hover:bg-tc-dark disabled:opacity-60">
+              <button disabled={travl} onClick={() => { setBekraeftEn(null); setBekraeft('alle'); }} className="rounded-lg bg-tc px-4 py-2 text-sm font-bold text-white hover:bg-tc-dark disabled:opacity-60">
                 Send til {mangler.length === modtagere.length ? 'alle' : 'resten,'} {mangler.length} {mangler.length === 1 ? 'elev' : 'elever'}
               </button>
             ) : iKoe ? (
@@ -182,7 +209,7 @@ export default function AdminMoedeMail({ api, grupper, elever, onLuk }: { api: A
             ) : modtagere.length > 0 && (
               <>
                 <span className="text-sm text-emerald-600">✓ Alle har fået mailen</span>
-                <button disabled={travl} onClick={() => setBekraeft('igen')} className="rounded-lg bg-tc px-4 py-2 text-sm font-bold text-white hover:bg-tc-dark disabled:opacity-60">
+                <button disabled={travl} onClick={() => { setBekraeftEn(null); setBekraeft('igen'); }} className="rounded-lg bg-tc px-4 py-2 text-sm font-bold text-white hover:bg-tc-dark disabled:opacity-60">
                   Send igen til alle {modtagere.length} elever
                 </button>
               </>
