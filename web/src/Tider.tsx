@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Api, Dage, DagTider, Tidsrum } from './api';
 import DinGruppe from './DinGruppe';
+import JuleKoppen from './JuleKoppen';
 import Moedeplan from './Moedeplan';
 import { Card, Spinner } from './App';
 import { MOEDE_MINUTTER, TIDER } from './config';
@@ -160,6 +161,7 @@ export default function Tider({ api, name, alene, staff = false }: { api: Api; n
 
       {/* De valgte mødetider: mentoren ser alle gruppers (med advarsler), eleven sin gruppe. */}
       {staff ? <Moedeplan api={api} mine={dage} /> : <DinGruppe api={api} />}
+      {!staff && <JuleKoppen />}
 
       <Card className="space-y-3 border-l-4 border-l-tc">
         {staff ? (
