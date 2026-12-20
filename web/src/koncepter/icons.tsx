@@ -295,6 +295,34 @@ const cirkel = (
     </Tile>
   </Svg>
 );
+const centre = (
+  <Svg>
+    <Tile>
+      <polygon points="2,36 38,36 14,4" className="m" />
+      <path d="M2,36 L26,20 M38,36 L8,20 M14,4 L20,36" className="k" fill="none" strokeWidth="1.8" />
+      <circle cx="18" cy="25.3" r="2.8" className="w" />
+    </Tile>
+  </Svg>
+);
+const indskrivelig = (
+  <Svg>
+    <Tile>
+      <circle cx="20" cy="20" r="17" className="m" />
+      <polygon points="6,10 31,6 36,26 12,35" className="d" />
+      <path d="M6,10 L36,26 M31,6 L12,35" className="k" strokeWidth="1.5" />
+    </Tile>
+  </Svg>
+);
+const homoteti = (
+  <Svg>
+    <Tile>
+      <path d="M0,40 L24,0 M0,40 L40,26.7 M0,40 L33,0" className="k" strokeWidth="1.2" strokeDasharray="2 2" />
+      <polygon points="8.1,26.5 16.2,34.6 14.9,22" className="w" />
+      <polygon points="18,10 36,28 33,0" className="d" />
+      <circle cx="0" cy="40" r="2.4" className="k" />
+    </Tile>
+  </Svg>
+);
 const punktspotens = (
   <Svg>
     <Tile>
@@ -388,7 +416,7 @@ export const KONCEPT_IKON: Record<string, ReactNode> = {
   broeker, potenser, kvadratrod, procent, regnsmart,
   ligninger, ligningssystemer, andengrad, foelger, uligheder, polynomier, teleskop, funktional,
   kvadratsaetninger, primtal, modulaer, delelighed, paritet, sfd, sidsteciffer, diofantisk,
-  arealer, trigonometri, vinkeljagt, inversion, pythagoras, ligedannet, cirkel, punktspotens,
+  arealer, trigonometri, vinkeljagt, inversion, pythagoras, ligedannet, cirkel, punktspotens, centre, indskrivelig, homoteti,
   taeldet, skuffe, pascal, binomial, graf, rekursion, invarianter, farve, spil,
   felt_regne,
 };

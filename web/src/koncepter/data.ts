@@ -61,12 +61,41 @@ export const KONCEPTER: Koncept[] = [
   k('talteori', 'diofantiske', 'Diofantiske ligninger', 'Ligninger, hvor løsningerne skal være heltal.', 'diofantisk'),
 
   k('geometri', 'arealer', 'Arealer', 'Del figuren op, og regn arealer på to måder.', 'arealer'),
-  k('geometri', 'vinkeljagten', 'Vinkeljagten', 'Find alle vinklerne: vinkelsum, topvinkler og parallelle linjer.', 'vinkeljagt'),
+  { ...k('geometri', 'vinkeljagten', 'Vinkeljagten', 'Find alle vinklerne: vinkelsum, topvinkler og parallelle linjer.', 'vinkeljagt'), laer: [
+    // LAER:vinkeljagten
+    { efter: 0, titel: 'Tip til geometri', fil: 'k2_tip', klip: 23 },
+    { efter: 3, titel: 'Retvinklede trekanter', fil: 'k2_retvinklede', klip: 20 },
+    { efter: 4, titel: 'Et eksempel: de fire første tip', fil: 'k2_eksempel', klip: 15 },
+    { efter: 7, titel: 'Udvid figuren', fil: 'k2_udvid', klip: 18 },
+  ] },
   k('geometri', 'pythagoras', 'Pythagoras', 'Retvinklede trekanter overalt.', 'pythagoras'),
   k('geometri', 'ligedannethed', 'Ligedannethed', 'Samme form, anden størrelse: forhold mellem sider.', 'ligedannet'),
+  // Geometri til videre konkurrence (~/TC/GM/geometri_videre): teori-klip fra manim mellem opgaverne (laer).
+  { ...k('geometri', 'trekantens-centre', 'Trekantens centre', 'Medianer, midtnormaler, vinkelhalveringslinjer og højder: G, O, I og H.', 'centre'), laer: [
+    // LAER:trekantens-centre
+    { efter: 0, titel: 'Ensvinklede trekanter og transversaler', fil: 'k1_transversaler', klip: 23 },
+    { efter: 2, titel: 'Medianerne', fil: 'k1_medianer', klip: 20 },
+    { efter: 6, titel: 'Midtnormaler og højder', fil: 'k1_midtnormaler', klip: 42 },
+    { efter: 9, titel: 'Vinkelhalveringslinjer', fil: 'k1_vinkelhalvering', klip: 48 },
+    { efter: 15, titel: 'Overblik: de fire centre', fil: 'k1_overblik', klip: 5 },
+  ] },
   k('geometri', 'trigonometri', 'Trigonometri', 'Sinus, cosinus og sinusrelationen.', 'trigonometri'),
-  k('geometri', 'cirkelsaetninger', 'Cirkelsætninger', 'Periferivinkler og indskrevne firkanter.', 'cirkel'),
-  k('geometri', 'punkts-potens', 'Punkts potens', 'Sekanter og tangenter fra samme punkt.', 'punktspotens'),
+  { ...k('geometri', 'cirkelsaetninger', 'Cirkelsætninger', 'Periferivinkler, tangenter og røringscirkler.', 'cirkel'), laer: [
+    // LAER:cirkelsaetninger
+    { efter: 0, titel: 'Periferivinkler', fil: 'k3_periferi', klip: 27 },
+    { efter: 7, titel: 'Tangenter', fil: 'k3_tangent', klip: 22 },
+    { efter: 9, titel: 'Superpunktet og H spejlet', fil: 'k3_superpunkt', klip: 18 },
+    { efter: 12, titel: 'Røringscirkler', fil: 'k3_roering', klip: 16 },
+  ] },
+  { ...k('geometri', 'indskrivelige', 'Indskrivelige firkanter', 'Fire punkter på en cirkel: vinkeljagt med cirkler.', 'indskrivelig'), laer: [
+    // LAER:indskrivelige
+  ] },
+  { ...k('geometri', 'punkts-potens', 'Punkts potens', 'Sekanter og tangenter fra samme punkt.', 'punktspotens'), laer: [
+    // LAER:punkts-potens
+  ] },
+  { ...k('geometri', 'homoteti', 'Homoteti', 'Forstør fra et punkt: Eulerlinjen og nipunktscirklen.', 'homoteti'), laer: [
+    // LAER:homoteti
+  ] },
   k('geometri', 'inversion', 'Inversion', 'Spejl i en cirkel: linjer bliver til cirkler.', 'inversion'),
 
   { ...k('kombinatorik', 'taeldet', 'Tæl det!', 'Gange- og additionsprincippet, rækkefølge eller ej.', 'taeldet'), laer: [
