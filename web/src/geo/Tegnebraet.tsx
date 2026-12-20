@@ -11,14 +11,13 @@ const FIGURER: { id: string; titel: string; scene: Scene }[] = [{ id: 'tomt', ti
 const SAADAN: [string, string][] = [
   ['Klik', 'på brættet: et nyt punkt'],
   ['Klik på et punkt', 'eller en skæring: tegn en linje, en cirkel eller en vinkel derfra (eller hold musen over punktet og tryk L, C eller V)'],
-  ['P', 'parallel: klik på en linje og på et punkt (eller omvendt)'],
-  ['N', 'vinkelret (normal): klik på en linje og på et punkt; fodpunktet bliver en skæring, du kan bruge'],
-  ['O', 'omskreven cirkel: klik på tre punkter (over en trekants side: dens omskrevne cirkel med det samme)'],
-  ['F', 'omskrivelig firkant: klik på tre punkter, og det fjerde sættes på deres cirkel (over en cirkel: klik fire punkter på den)'],
   ['Træk', 'fra et punkt til et andet: et linjestykke'],
   ['Klik i en vinkel', 'markér den; klik igen for to eller tre buer (lige store vinkler)'],
   ['Dobbeltklik', 'på et linjestykke: forlæng det til en hel linje'],
   ['Højreklik', 'eller Delete: slet det, du selv har tegnet (langt tryk på telefon)'],
+  ['Taster', 'P parallel, N vinkelret, M midtpunkt, B vinkelhalvering, S spejling, T tangent, R radikalakse, O omskreven cirkel, I indskreven cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K homoteti. Tryk ? for hele oversigten'],
+  ['Afspil', 'tegn hele figuren op igen, som i en manim-video'],
+  ['Python', 'figuren som Python-fil (mgeo), som virker både her på siden og i manim'],
   ['Ctrl+Z', 'fortryd · Esc eller samme tast igen: afbryd'],
 ];
 
@@ -29,7 +28,10 @@ export default function Tegnebraet() {
     <div className="mx-auto max-w-5xl space-y-4" style={{ ['--f' as string]: 'var(--f-geometri)' }}>
       <div>
         <h1 className="text-2xl font-bold">Tegnebræt</h1>
-        <p className="mt-1 text-sm text-slate-500">Euklidisk geometri: tegn linjer, cirkler og vinkler, og find sammenhængene. Det, du tegner, gemmes i din browser.</p>
+        <p className="mt-1 text-sm text-slate-500">
+          Euklidisk geometri: tegn linjer, cirkler og vinkler, og find sammenhængene. Det, du tegner, gemmes i din browser.
+          Tryk <kbd className="rounded border border-slate-300 px-1 font-mono text-[11px]">?</kbd> for at se alle tasterne.
+        </p>
       </div>
       <div className="flex flex-wrap gap-2" role="tablist">
         {FIGURER.map((x) => (

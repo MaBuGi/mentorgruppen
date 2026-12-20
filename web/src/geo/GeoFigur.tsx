@@ -1,24 +1,32 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Fig, add, afhaengige, cross, cykliskOrden, dist, erRet, find, gemEgne, harStraale, klip, laesEgne, mul, naesteNavn,
-  navneRetning, omkreds, paaCirkel, retning, sektorMellem, spoegelser, sub, vinkelGrader, vinkelNavn, type Maal, type Op,
-  type PtOp, type Scene, type Vec,
+  Fig, add, afhaengige, cykliskOrden, dist, erRet, find, gemEgne, harStraale, klip, laesEgne, laesFaktor, mul, navneRetning, omkreds,
+  paaCirkel, sektorMellem, spoegelser, sub, vinkelGrader, vinkelNavn, type Maal, type Op, type PtOp, type Scene, type Vec,
 } from './kernel';
+import {
+  Bygger, firkant, halvering, hoejder, homoteti, indskreven, midtnormal, midtpunkt, nyId, omskreven, parallel, radikal,
+  spejling, tangent, tyngde, type Anker, type Cirkel, type HomObjekt,
+} from './konstr';
+import { tilMgeo } from './mgeo';
+import { Kbd, TastOversigt, VAERKTOEJ, VAERKTOEJ_AF, vaerktoejAf, type Vaerktoej } from './taster';
 
 // En interaktiv geometrifigur (euklidisk geometri i manim-stil).
 // - Når figuren vises, tegnes stregerne op én efter én (som manims Create); et klik springer animationen over.
+//   "Afspil" tegner hele figuren op igen, også det, eleven selv har tegnet.
 // - Hold musen over et punkt, en streg, en vinkel eller en skæring: den lyser op, og navnet står ved musen.
 // - Klik på et punkt eller en skæring: en lille menu med Linje, Cirkel og Vinkel herfra. Træk fra et punkt til et
 //   andet: et linjestykke med det samme. Klik i en vinkel: vinklen markeres (klik igen: to buer, igen: væk).
 // - Dobbeltklik på et linjestykke: forlæng det til en hel linje. Højreklik/Delete/langt tryk: slet egne objekter.
-// - Taster (musen over figuren): P = parallel og N = vinkelret (normal) gennem et punkt, O = omskreven cirkel gennem tre
-//   punkter, F = omskrivelig firkant (tre punkter, det fjerde sættes på cirklen; over en cirkel: fire punkter på den).
-//   Er musen over en linje, et punkt eller en cirkel, når tasten trykkes, er den allerede valgt. L/C/V over et punkt:
-//   linje, cirkel eller vinkel derfra uden menuen. Samme tast igen eller Esc: afbryd.
+// - Taster (musen over figuren; listen står i taster.tsx, ? viser oversigten): P parallel, N vinkelret, M midtpunkt,
+//   Shift+M midtnormal, B vinkelhalvering, S spejling, T tangent, R radikalakse, O/Shift+O omskreven cirkel, I indskreven
+//   cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K homoteti. Er musen over en linje, et punkt, en cirkel eller
+//   en vinkel, når tasten trykkes, er den allerede valgt. L/C/V over et punkt: linje, cirkel eller vinkel derfra.
+//   Konstruktionerne ligger i konstr.ts; forhåndsvisningen kører den samme konstruktion på prøve.
+// - "Python": tegningen som mgeo-fil (mgeo.ts → tools/geo/mgeo.py), der kan bruges på siden og i manim.
 // - Elevens egne objekter gemmes i browseren (localStorage) under gemKey; Fortryd/Gendan/Nulstil står under figuren.
 // Farverne er CSS-variabler (--geo-* i styles.css), så figuren følger lyst/mørkt tema uden at tegne om.
 
-type Anker = { id?: string; p: Vec }; // et punkt (id) eller en skæring, der først bliver et punkt, når det bruges
+type Konstr = { k: 'konstr'; v: Vaerktoej; pkt: Anker[]; linje?: string; cirkler: string[]; cirkel?: Cirkel; obj?: HomObjekt; fejl?: string };
 type Tilstand =
   | { k: 'fri' }
   | { k: 'menu'; a: Anker }
@@ -26,15 +34,8 @@ type Tilstand =
   | { k: 'cirkel'; a: Anker }
   | { k: 'vinkel'; a: Anker; ben?: Anker }
   | { k: 'traek'; a: Anker }
-  | { k: 'konstr'; v: Vaerktoej; pkt: Anker[]; linje?: string; cirkel?: { c: Vec; r: number; id?: string }; fejl?: string };
-type Vaerktoej = 'parallel' | 'normal' | 'omskreven' | 'firkant';
-const TASTER: Record<string, Vaerktoej> = { p: 'parallel', n: 'normal', o: 'omskreven', f: 'firkant' };
-const VAERKTOEJ: [Vaerktoej, string, string, React.ReactNode][] = [
-  ['parallel', 'P', 'Parallel', <><path d="M4 14 14 4" /><path d="M10 20 20 10" /></>],
-  ['normal', 'N', 'Vinkelret', <><path d="M3 19h18" /><path d="M10 19V4" /><path d="M10 15h4v4" /></>],
-  ['omskreven', 'O', 'Omskreven cirkel', <><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5 4.6 16.2h14.8z" /></>],
-  ['firkant', 'F', 'Omskrivelig firkant', <><circle cx="12" cy="12" r="8.5" /><path d="M10.5 3.6 4 14.9 14.9 20 20.4 9.1z" /></>],
-];
+  | Konstr;
+const TRE = new Set<Vaerktoej>(['omskreven', 'omskrevenO', 'indskreven', 'tyngde', 'hoejde']);
 const refs = (o: Op): string[] => (o.t === 'seg' || o.t === 'line' || o.t === 'ray' ? [o.a, o.b] : o.t === 'circ' ? [o.c] : o.t === 'ang' ? [o.v] : o.t === 'poly' ? o.pts : []);
 const liste = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} og ${xs[xs.length - 1]}`);
 
@@ -68,6 +69,10 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
   const maalKnap = sandkasse || !!scene.maal;
   const [intro, setIntro] = useState(() => !reduceret());
   const [nulstil, setNulstil] = useState(false);
+  const [afspil, setAfspil] = useState(false); // intro-animationen kører over hele figuren (også elevens egne)
+  const [visTaster, setVisTaster] = useState(false);
+  const [python, setPython] = useState<string | null>(null);
+  const [faktor, setFaktor] = useState('2'); // homotetifaktoren
   const [W, setW] = useState(0);
   const boks = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -113,31 +118,32 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
 
   // ---------------------------------------------------------------- Intro-animationen
   const forloeb = useMemo(() => {
-    const tegnes = givne.filter((o) => o.t !== 'pt' && o.t !== 'ang').length;
-    const trin = Math.min(0.55, 2.6 / Math.max(1, tegnes));
+    const givne_ = afspil ? alle : givne;
+    const tegnes = givne_.filter((o) => o.t !== 'pt' && o.t !== 'ang').length;
+    const trin = afspil ? Math.min(0.8, 12 / Math.max(1, tegnes)) : Math.min(0.55, 2.6 / Math.max(1, tegnes)); // Afspil: roligere
     const d: Record<string, number> = {};
     let t = 0.15;
     const vist = new Set<string>();
     const punkt = (id: string) => { if (!vist.has(id)) { vist.add(id); d[id] = t; } };
-    for (const o of givne) {
+    for (const o of givne_) {
       if (o.t === 'pt') continue;
       if (o.t === 'ang') continue;
       if (o.t === 'seg' || o.t === 'line' || o.t === 'ray') { punkt(o.a); d[o.id] = t; t += trin; punkt(o.b); }
       else if (o.t === 'circ') { punkt(o.c); d[o.id] = t; t += trin; }
       else if (o.t === 'poly') { o.pts.forEach(punkt); d[o.id] = t; t += trin * Math.min(2, o.pts.length / 2); }
     }
-    for (const o of givne) if (o.t === 'pt' && !vist.has(o.id)) { d[o.id] = t; t += 0.12; }
+    for (const o of givne_) if (o.t === 'pt' && !o.skjult && !vist.has(o.id)) { d[o.id] = t; t += 0.12; }
     t += 0.2;
-    for (const o of givne) if (o.t === 'ang') { d[o.id] = t; t += 0.25; }
+    for (const o of givne_) if (o.t === 'ang') { d[o.id] = t; t += 0.25; }
     return { d, slut: t + 0.7, trin };
-  }, [givne]);
+  }, [givne, alle, afspil]);
   useEffect(() => {
-    if (!intro) return;
+    if (!intro) { setAfspil(false); return; }
     const id = setTimeout(() => setIntro(false), forloeb.slut * 1000);
     return () => clearTimeout(id);
   }, [intro, forloeb.slut]);
   const anim = (o: Op, slags: 'tegn' | 'pop' | 'skriv' | 'fyld', ekstra = 0): { className: string; style: React.CSSProperties } | null => {
-    if (!intro || o.egen) return o.egen && slags === 'tegn' ? { className: 'geo-ny', style: {} } : null;
+    if (!intro || (o.egen && !afspil)) return o.egen && slags === 'tegn' ? { className: 'geo-ny', style: {} } : null;
     const d = (forloeb.d[o.id] ?? 0) + ekstra;
     const dur = slags === 'tegn' ? Math.max(0.5, forloeb.trin * 1.6) : undefined;
     return { className: `geo-${slags}`, style: { animationDelay: `${d}s`, ...(dur ? { animationDuration: `${dur}s` } : {}) } };
@@ -175,16 +181,18 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
 
   // ---------------------------------------------------------------- Ændringer
   // Gør ankre (skæringer, punkter på kurver, frie punkter) til punkter. Returnerer de nye ops og id'erne.
-  const nyId = () => `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  // Skæringer og punkter på kurver husker, hvor de kommer fra (til Python-eksporten).
+  const fra = sandkasse && !givne.length ? 'A' as const : 'P' as const;
+  const bygger = (ops: Op[] = egne) => new Bygger(fig, givne, ops, fra);
   const tilPunkt = (a: Anker, ops: Op[]): { id: string; ops: Op[] } => {
-    if (a.id) return { id: a.id, ops };
-    const id = nyId();
-    return { id, ops: [...ops, { id, t: 'pt', x: a.p[0], y: a.p[1], navn: naesteNavn([...givne, ...ops], sandkasse && !givne.length ? 'A' : 'P'), egen: true }] };
+    const b = bygger(ops);
+    const id = b.punkt(a);
+    return { id, ops: b.ops };
   };
   const ankerAf = (m: Maal | null, p: Vec | null): Anker | null => {
     if (m?.k === 'punkt') return { id: m.id, p: m.p };
-    if (m?.k === 'spoegelse') return { p: m.p };
-    if (m?.k === 'kurve') return { p: m.q };
+    if (m?.k === 'spoegelse') return { p: m.p, skaer: [m.a, m.b] };
+    if (m?.k === 'kurve') return { p: m.q, paa: m.id };
     return p ? { p } : null;
   };
   const lavLinje = (a: Anker, b: Anker, hel: boolean) => {
@@ -252,103 +260,139 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     if (alle.some((x) => x.t === 'line' && ((x.a === a && x.b === b) || (x.a === b && x.b === a)))) return;
     setEgne([...egne, { id: nyId(), t: 'line', a, b, egen: true, stiplet: true }]);
   };
-  // ---------------------------------------------------------------- Konstruktioner (P/N/O/F)
+  // ---------------------------------------------------------------- Konstruktioner (tasterne, se taster.tsx)
   const erRetKurve = (id: string) => fig.rette.some((r) => r.id === id);
-  const lavParallel = (linjeId: string, a: Anker, vinkelret: boolean) => {
-    const k = fig.rette.find((r) => r.id === linjeId);
-    if (!k) return;
-    let d = retning(k);
-    if (vinkelret) d = [-d[1], d[0]];
-    const tol = fig.skala * 1e-6;
-    if (fig.rette.some((r) => r.kind === 'line' && Math.abs(cross(retning(r), d)) < 1e-9 && Math.abs(cross(sub(a.p, r.p), retning(r))) < tol)) return;
-    const r = tilPunkt(a, egne), hj = nyId(), q = add(a.p, mul(d, fig.skala / 10));
-    setEgne([...r.ops, { id: hj, t: 'pt', x: q[0], y: q[1], skjult: true, egen: true }, { id: nyId(), t: 'line', a: r.id, b: hj, egen: true }]);
-  };
-  // Cirklen (c, r) som eget objekt med skjult centrum, medmindre den allerede findes.
-  const medCirkel = (ops: Op[], c: Vec, r: number): Op[] => {
-    const tol = fig.skala * 1e-6;
-    if (fig.cirkler.some((k) => dist(k.c, c) < tol && Math.abs(k.r - r) < tol)) return ops;
-    const ic = nyId();
-    return [...ops, { id: ic, t: 'pt', x: c[0], y: c[1], skjult: true, egen: true }, { id: nyId(), t: 'circ', c: ic, r, egen: true }];
-  };
-  const tilPunkter = (as: Anker[]) => {
-    let ops = egne;
-    const ids: string[] = [];
-    for (const a of as) { const r = tilPunkt(a, ops); ids.push(r.id); ops = r.ops; }
-    return { ids, ops };
-  };
-  const lavOmskreven = (as: Anker[]) => {
-    const o = omkreds(as[0].p, as[1].p, as[2].p);
-    if (!o) return;
-    const { ops } = tilPunkter(as);
-    setEgne(medCirkel(ops, o.c, o.r));
-  };
-  const harSide = (ops: Op[], a: string, b: string) => ops.some((o) =>
-    ((o.t === 'seg' || o.t === 'line') && ((o.a === a && o.b === b) || (o.a === b && o.b === a)))
-    || (o.t === 'poly' && o.pts.some((p, i) => { const q = o.pts[(i + 1) % o.pts.length]; return (p === a && q === b) || (p === b && q === a); })));
-  const lavFirkant = (as: Anker[], k: { c: Vec; r: number; id?: string }) => {
-    let { ids, ops } = tilPunkter(as);
-    if (!k.id) ops = medCirkel(ops, k.c, k.r);
-    const orden = cykliskOrden(k.c, as.map((a) => a.p));
-    for (let i = 0; i < orden.length; i++) {
-      const a = ids[orden[i]], b = ids[orden[(i + 1) % orden.length]];
-      if (!harSide([...givne, ...ops], a, b)) ops = [...ops, { id: nyId(), t: 'seg', a, b, egen: true }];
-    }
-    setEgne(ops);
-  };
+  const erCirkel = (opId: string) => fig.byId.get(opId)?.t === 'circ';
+  const eps = () => fig.skala * 1e-5;
   // Det punkt på cirklen, et klik i p betyder: et punkt/en skæring på cirklen under musen, ellers projektionen.
-  const paaKreds = (m: Maal | null, p: Vec, k: { c: Vec; r: number }): Anker => {
-    const eps = fig.skala * 1e-5;
-    if ((m?.k === 'punkt' || m?.k === 'spoegelse') && Math.abs(dist(m.p, k.c) - k.r) < eps) return ankerAf(m, null)!;
+  const paaKreds = (m: Maal | null, p: Vec, k: Cirkel): Anker => {
+    if ((m?.k === 'punkt' || m?.k === 'spoegelse') && Math.abs(dist(m.p, k.c) - k.r) < eps()) return ankerAf(m, null)!;
     const v = sub(p, k.c), l = Math.hypot(v[0], v[1]);
     const q = l < 1e-12 ? add(k.c, [k.r, 0]) : add(k.c, mul(v, k.r / l));
     const ved = find(fig, gh, q, tol());
-    if ((ved?.k === 'punkt' || ved?.k === 'spoegelse') && Math.abs(dist(ved.p, k.c) - k.r) < eps) return ankerAf(ved, null)!;
+    if ((ved?.k === 'punkt' || ved?.k === 'spoegelse') && Math.abs(dist(ved.p, k.c) - k.r) < eps()) return ankerAf(ved, null)!;
     return { p: q };
   };
+  // Vælg det, der er klikket på (m, eller et frit sted p), hvis værktøjet mangler det. null: intet at vælge.
+  const tag = (t: Konstr, m: Maal | null, p: Vec | null): Konstr | null => {
+    if (t.v === 'homoteti') {
+      if (!t.pkt.length) { const a = ankerAf(m, p); return a ? { ...t, pkt: [a] } : null; }
+      if (t.obj) return null;
+      if (m?.k === 'kurve') return { ...t, obj: { kurve: m.id } };
+      const a = ankerAf(m, p);
+      return a && dist(a.p, t.pkt[0].p) > eps() ? { ...t, obj: { punkt: a } } : null;
+    }
+    const s_ = VAERKTOEJ_AF[t.v].spec;
+    if (s_.linje && !t.linje && m?.k === 'kurve' && erRetKurve(m.id)) return { ...t, linje: m.id };
+    if (s_.cirkler && t.cirkler.length < s_.cirkler && m?.k === 'kurve' && erCirkel(m.op) && !t.cirkler.includes(m.op)) return { ...t, cirkler: [...t.cirkler, m.op] };
+    if (t.pkt.length >= s_.punkter) return null;
+    const a = ankerAf(m, p);
+    if (!a || t.pkt.some((b) => dist(a.p, b.p) < eps())) return null;
+    return { ...t, pkt: [...t.pkt, a] };
+  };
+  const faerdig = (t: Konstr) => {
+    if (t.v === 'homoteti' || t.v === 'firkant') return false;
+    const s_ = VAERKTOEJ_AF[t.v].spec;
+    return (!s_.linje || !!t.linje) && t.cirkler.length === (s_.cirkler ?? 0) && t.pkt.length === s_.punkter;
+  };
+  const koer = (b: Bygger, t: Konstr, k?: number): string | void => {
+    const [a, c, d] = t.pkt;
+    switch (t.v) {
+      case 'parallel': case 'normal': return parallel(b, t.linje!, a, t.v === 'normal');
+      case 'spejl': return spejling(b, a, t.linje!);
+      case 'midt': return midtpunkt(b, a, c);
+      case 'midtnormal': return midtnormal(b, a, c);
+      case 'halvering': return halvering(b, a, c, d);
+      case 'tangent': return tangent(b, t.cirkler[0], a);
+      case 'radikal': return radikal(b, t.cirkler[0], t.cirkler[1]);
+      case 'omskreven': return omskreven(b, t.pkt, false);
+      case 'omskrevenO': return omskreven(b, t.pkt, true);
+      case 'indskreven': return indskreven(b, t.pkt);
+      case 'tyngde': return tyngde(b, t.pkt);
+      case 'hoejde': return hoejder(b, t.pkt);
+      case 'firkant': return t.cirkel ? firkant(b, t.pkt, t.cirkel) : 'Vælg tre punkter.';
+      case 'homoteti': return t.obj && k !== undefined ? homoteti(b, t.pkt[0], t.obj, k) : 'Vælg centrum og det, der skal afbildes.';
+    }
+  };
+  // Tegn konstruktionen. Ved en fejl bliver værktøjet stående (uden det sidste valg), og fejlen står i hjælpelinjen.
+  const udfoer = (foer: Konstr, t: Konstr, k?: number) => {
+    const b = bygger();
+    const fejl = koer(b, t, k);
+    if (fejl) { setTilst({ ...foer, fejl }); return; }
+    setEgne(b.ops);
+    setTilst({ k: 'fri' });
+  };
+  // Forhåndsvisning: konstruktionen på prøve med det, musen er over, som sidste valg. De nye objekter tegnes stiplet.
+  const proeve = (t: Konstr): Op[] => {
+    const naeste = t.v === 'firkant' && t.cirkel ? (mus ? { ...t, pkt: [...t.pkt, paaKreds(hover, mus, t.cirkel)] } : null)
+      : t.v === 'homoteti' ? (t.obj ? t : t.pkt.length ? tag(t, hover, mus) : null) : tag(t, hover, mus);
+    if (!naeste) return [];
+    const k = t.v === 'homoteti' ? laesFaktor(faktor) ?? undefined : undefined;
+    const klar = naeste.v === 'firkant' ? naeste.pkt.length === 4 : naeste.v === 'homoteti' ? !!naeste.obj && k !== undefined : faerdig(naeste);
+    if (!klar) return [];
+    const b = bygger();
+    if (koer(b, naeste, k)) return [];
+    const gamle = new Set(egne.map((o) => o.id));
+    return b.ops.filter((o) => !gamle.has(o.id));
+  };
+  // Tasten (eller knappen) for et værktøj. h: det, musen er over – det er allerede valgt, eller konstruktionen laves straks.
   const startVaerktoej = (v: Vaerktoej, h: Maal | null) => {
     if (tilst.k === 'konstr' && tilst.v === v) { setTilst({ k: 'fri' }); return; }
-    const t: Extract<Tilstand, { k: 'konstr' }> = { k: 'konstr', v, pkt: [] };
-    if (tilst.k === 'menu') t.pkt = [tilst.a];
-    else if (h?.k === 'punkt' || h?.k === 'spoegelse') t.pkt = [ankerAf(h, null)!];
-    else if (h?.k === 'kurve') {
+    const t: Konstr = { k: 'konstr', v, pkt: [], cirkler: [] };
+    const straks = (pkt: Anker[]) => udfoer(t, { ...t, pkt });
+    if (tilst.k === 'menu') { setTilst({ ...t, pkt: [tilst.a] }); return; }
+    if (h?.k === 'kurve') {
       const o = fig.byId.get(h.op);
-      if ((v === 'parallel' || v === 'normal') && erRetKurve(h.id)) t.linje = h.id;
-      else if (v === 'omskreven' && o?.t === 'poly' && o.pts.length === 3) { // over en trekant: dens omskrevne cirkel med det samme
-        lavOmskreven(o.pts.map((id) => ({ id, p: fig.pos(id)! })));
-        setTilst({ k: 'fri' });
-        return;
-      } else if (v === 'firkant' && o?.t === 'circ') {
+      const r = fig.rette.find((x) => x.id === h.id);
+      if ((v === 'midt' || v === 'midtnormal') && r && o && o.t !== 'line') { // over et linjestykke: dets endepunkter
+        const ends = o.t === 'poly' ? [o.pts[Number(h.id.split('#')[1])], o.pts[(Number(h.id.split('#')[1]) + 1) % o.pts.length]]
+          : o.t === 'seg' || o.t === 'ray' ? [o.a, o.b] : [];
+        if (ends.length === 2) { straks(ends.map((id) => ({ id, p: fig.pos(id)! }))); return; }
+      }
+      if (TRE.has(v) && o?.t === 'poly' && o.pts.length === 3) { straks(o.pts.map((id) => ({ id, p: fig.pos(id)! }))); return; }
+      if (v === 'firkant' && o?.t === 'circ') {
         const k = fig.cirkler.find((x) => x.id === o.id);
-        if (k) t.cirkel = { c: k.c, r: k.r, id: o.id };
+        if (k) { setTilst({ ...t, cirkel: { c: k.c, r: k.r, id: o.id } }); return; }
       }
+      if (v === 'homoteti') { setTilst(t); return; }
     }
-    setTilst(t);
+    if (v === 'halvering' && h?.k === 'vinkel') { // over en vinkel: dens halveringslinje med det samme
+      const ben = (a: number): Anker => {
+        const u: Vec = [Math.cos(a), Math.sin(a)];
+        const p = fig.punkter.filter((o) => !o.skjult && Math.abs((o.x - h.v[0]) * u[1] - (o.y - h.v[1]) * u[0]) < eps()
+          && (o.x - h.v[0]) * u[0] + (o.y - h.v[1]) * u[1] > eps())
+          .sort((x, y) => dist([x.x, x.y], h.v) - dist([y.x, y.y], h.v))[0];
+        return p ? { id: p.id, p: [p.x, p.y] } : { p: add(h.v, mul(u, fig.skala / 10)), skjult: true };
+      };
+      const top = fig.punktVed(h.v);
+      straks([ben(h.a1), top ? { id: top.id, p: h.v } : { p: h.v }, ben(h.a2)]);
+      return;
+    }
+    const t2 = h && h.k !== 'vinkel' ? tag(t, h, null) : null;
+    setTilst(t2 ?? t);
   };
-  const klikKonstr = (t: Extract<Tilstand, { k: 'konstr' }>, m: Maal | null, p: Vec) => {
-    if (t.v === 'parallel' || t.v === 'normal') {
-      if (!t.linje && m?.k === 'kurve' && erRetKurve(m.id)) {
-        if (t.pkt.length) { lavParallel(m.id, t.pkt[0], t.v === 'normal'); setTilst({ k: 'fri' }); } else setTilst({ ...t, linje: m.id });
-        return;
-      }
-      const a = ankerAf(m, p)!;
-      if (t.linje) { lavParallel(t.linje, a, t.v === 'normal'); setTilst({ k: 'fri' }); } else setTilst({ ...t, pkt: [a], fejl: undefined });
-      return;
-    }
-    if (t.cirkel) { // firkant: punkterne sættes på cirklen
+  const klikKonstr = (t: Konstr, m: Maal | null, p: Vec) => {
+    if (t.v === 'firkant' && t.cirkel) { // punkterne sættes på cirklen
       const a = paaKreds(m, p, t.cirkel);
-      if (t.pkt.some((b) => dist(a.p, b.p) < fig.skala * 1e-5)) return;
+      if (t.pkt.some((b) => dist(a.p, b.p) < eps())) return;
       const pkt = [...t.pkt, a];
-      if (pkt.length === 4) { lavFirkant(pkt, t.cirkel); setTilst({ k: 'fri' }); } else setTilst({ ...t, pkt });
+      if (pkt.length === 4) udfoer(t, { ...t, pkt }); else setTilst({ ...t, pkt, fejl: undefined });
       return;
     }
-    const a = ankerAf(m, p)!;
-    if (t.pkt.some((b) => dist(a.p, b.p) < fig.skala * 1e-5)) return;
-    const pkt = [...t.pkt, a];
-    if (pkt.length < 3) { setTilst({ ...t, pkt, fejl: undefined }); return; }
-    const o = omkreds(pkt[0].p, pkt[1].p, pkt[2].p);
-    if (!o) { setTilst({ ...t, fejl: 'De tre punkter ligger på en linje: vælg et andet tredje punkt.' }); return; }
-    if (t.v === 'omskreven') { lavOmskreven(pkt); setTilst({ k: 'fri' }); } else setTilst({ ...t, pkt, cirkel: o, fejl: undefined });
+    const t2 = tag(t, m, p);
+    if (!t2) return;
+    if (t.v === 'firkant' && t2.pkt.length === 3) {
+      const o = omkreds(t2.pkt[0].p, t2.pkt[1].p, t2.pkt[2].p);
+      setTilst(o ? { ...t2, cirkel: o, fejl: undefined } : { ...t, fejl: 'De tre punkter ligger på en linje: vælg et andet tredje punkt.' });
+      return;
+    }
+    if (faerdig(t2)) udfoer(t, t2); else setTilst({ ...t2, fejl: undefined });
+  };
+  const anvendFaktor = () => {
+    if (tilst.k !== 'konstr' || tilst.v !== 'homoteti' || !tilst.obj) return;
+    const k = laesFaktor(faktor);
+    if (k === null) { setTilst({ ...tilst, fejl: 'Skriv en faktor, fx 2, -1 eller 1/2.' }); return; }
+    udfoer(tilst, tilst, k);
   };
 
   const fortrydEt = () => {
@@ -470,8 +514,15 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       setShift(e.shiftKey);
-      if (e.type !== 'keydown' || !aktiv.current) return;
+      if (e.type !== 'keydown') return;
+      if (visTaster || python !== null) { // oversigten eller Python-vinduet er åbent
+        if (e.key === 'Escape' || (visTaster && e.key === '?')) { setVisTaster(false); setPython(null); e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
       if ((e.target as HTMLElement)?.closest?.('input,textarea')) return;
+      // ? virker på hele tegnebrættet; resten kun, når musen er over figuren.
+      if (e.key === '?' && redigerbar && (aktiv.current || sandkasse)) { setVisTaster(true); e.preventDefault(); return; }
+      if (!aktiv.current) return;
       const mod = e.ctrlKey || e.metaKey;
       if (e.key === 'Escape' && (tilst.k !== 'fri' || nulstil)) { setTilst({ k: 'fri' }); setNulstil(false); e.stopPropagation(); e.preventDefault(); }
       else if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { fortrydEt(); e.preventDefault(); }
@@ -482,7 +533,8 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
       } else if (redigerbar && !intro && !mod && !e.altKey) {
         const t = e.key.toLowerCase();
         const k = ({ l: 'linje', c: 'cirkel', v: 'vinkel' } as const)[t as 'l' | 'c' | 'v'];
-        if (TASTER[t]) { startVaerktoej(TASTER[t], hover); e.preventDefault(); }
+        const vt = vaerktoejAf(e);
+        if (vt) { startVaerktoej(vt, hover); e.preventDefault(); }
         else if (k && tilst.k === 'menu') { vaelg(k); e.preventDefault(); }
         else if (k && tilst.k === 'fri' && (hover?.k === 'punkt' || hover?.k === 'spoegelse')) { setTilst({ k, a: ankerAf(hover, null)! }); e.preventDefault(); }
       }
@@ -602,20 +654,18 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
   if (tilst.k === 'konstr') {
     const t = tilst;
     gh.forEach((g, i) => forhaand.push(<circle key={`g${i}`} cx={X(g.p[0])} cy={Y(g.p[1])} r={3} className="geo-spoegelse" />));
-    if (t.v === 'parallel' || t.v === 'normal') {
-      const lid = t.linje ?? (hover?.k === 'kurve' && erRetKurve(hover.id) ? hover.id : undefined);
-      const k = lid ? fig.rette.find((r) => r.id === lid) : undefined;
-      if (k && t.linje) forhaand.push(<path key="l" d={linjeD(k)} className="geo-hover-streg" />);
-      const gennem = t.pkt[0]?.p ?? (t.linje ? malPkt : null);
-      if (k && gennem) {
-        let d = retning(k);
-        if (t.v === 'normal') d = [-d[1], d[0]];
-        forhaand.push(<path key="f" d={linjeD({ kind: 'line', p: gennem, q: add(gennem, d) })} className="geo-forhaand" />);
-      }
-    } else {
-      const k = t.cirkel ?? (t.pkt.length === 2 && malPkt ? omkreds(t.pkt[0].p, t.pkt[1].p, malPkt) : null);
-      if (k) forhaand.push(<path key="c" d={cirkelD(k.c, k.r)} className={t.cirkel?.id ? 'geo-hover-streg' : 'geo-forhaand'} />);
-      if (t.cirkel && mus) {
+    // Det valgte lyser op.
+    const lys = (id: string, key: string) => {
+      const k = fig.kurver.find((x) => x.id === id || (x.type === 'cirkel' && x.op.id === id));
+      if (k) forhaand.push(<path key={key} d={k.type === 'cirkel' ? cirkelD(k.c, k.r) : linjeD(k)} className="geo-hover-streg" />);
+    };
+    if (t.linje) lys(t.linje, 'vl');
+    t.cirkler.forEach((id, i) => lys(id, `vc${i}`));
+    if (t.obj && 'kurve' in t.obj) lys(t.obj.kurve, 'vo');
+    if (t.obj && 'punkt' in t.obj) forhaand.push(<circle key="vop" cx={X(t.obj.punkt.p[0])} cy={Y(t.obj.punkt.p[1])} r={8} className="geo-hover-ring" />);
+    if (t.cirkel) {
+      if (t.cirkel.id) lys(t.cirkel.id, 'vk'); else forhaand.push(<path key="vk" d={cirkelD(t.cirkel.c, t.cirkel.r)} className="geo-forhaand" />);
+      if (mus) { // firkant: det næste punkt sættes på cirklen
         const q = paaKreds(hover, mus, t.cirkel).p;
         const ps = [...t.pkt.map((a) => a.p), q];
         if (ps.length >= 2) {
@@ -623,6 +673,21 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
           forhaand.push(<path key="q" d={`M${o.map(P).join('L')}${ps.length > 2 ? 'Z' : ''}`} className="geo-forhaand" />);
         }
         forhaand.push(<circle key="m" cx={X(q[0])} cy={Y(q[1])} r={3.6} className="geo-spoegelse-prik" />);
+      }
+    } else {
+      if (t.v === 'firkant' && t.pkt.length === 2 && malPkt) {
+        const k = omkreds(t.pkt[0].p, t.pkt[1].p, malPkt);
+        if (k) forhaand.push(<path key="c" d={cirkelD(k.c, k.r)} className="geo-forhaand" />);
+      }
+      // Konstruktionen på prøve: de nye streger, cirkler og punkter stiplet.
+      const nye = proeve(t);
+      if (nye.length) {
+        const pf = new Fig(scene, [...alle, ...nye]);
+        for (const o of nye) {
+          if (o.t === 'seg' || o.t === 'line' || o.t === 'ray') { const r = pf.rette.find((x) => x.id === o.id); if (r) forhaand.push(<path key={`p${o.id}`} d={linjeD(r)} className="geo-forhaand" />); }
+          else if (o.t === 'circ') { const c = pf.cirkler.find((x) => x.id === o.id); if (c) forhaand.push(<path key={`p${o.id}`} d={cirkelD(c.c, c.r)} className="geo-forhaand" />); }
+          else if (o.t === 'pt' && !o.skjult) forhaand.push(<circle key={`p${o.id}`} cx={X(o.x)} cy={Y(o.y)} r={3.6} className="geo-spoegelse-prik" />);
+        }
       } else if (!hover && mus) forhaand.push(<circle key="m" cx={X(mus[0])} cy={Y(mus[1])} r={3} className="geo-spoegelse-prik" />);
     }
     t.pkt.forEach((a, i) => forhaand.push(<circle key={`a${i}`} cx={X(a.p[0])} cy={Y(a.p[1])} r={8} className="geo-hover-ring" />));
@@ -678,8 +743,22 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     : hover?.k === 'punkt' || hover?.k === 'spoegelse' ? 'Klik (eller L/C/V): linje, cirkel eller vinkel herfra. Træk: tegn et linjestykke.' + (egenHover ? ' Højreklik: slet.' : '')
     : hover?.k === 'vinkel' ? (hover.id ? (fig.byId.get(hover.id)?.egen ? 'Klik: flere buer (lige store vinkler) eller fjern.' : '') : 'Klik: markér vinklen.')
     : hover?.k === 'kurve' ? ((/^(seg|ray|poly)$/.test(fig.byId.get(hover.op)?.t ?? '') ? 'Dobbeltklik: forlæng til en hel linje.' : '') + (egenHover ? ' Højreklik: slet.' : ''))
-    : sandkasse ? 'Klik for at sætte et punkt. Klik på et punkt for at tegne derfra. P/N/O/F: parallel, vinkelret, omskreven cirkel, firkant.'
+    : sandkasse ? 'Klik for at sætte et punkt. Klik på et punkt for at tegne derfra. Tryk ? for alle taster.'
     : 'Hold musen over et punkt, en vinkel eller en skæring.';
+
+  const faktorFelt = tilst.k === 'konstr' && tilst.v === 'homoteti' && tilst.obj ? (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <span className={tilst.fejl ? 'text-rose-600' : ''}>{tilst.fejl ?? 'Homoteti (K): skriv faktoren og tryk Enter.'}</span>
+      <b className="text-fg">k =</b>
+      <input autoFocus value={faktor} inputMode="decimal" aria-label="Faktor k" onChange={(e) => setFaktor(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); anvendFaktor(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTilst({ k: 'fri' }); } }}
+        className="w-16 rounded border border-slate-300 bg-transparent px-1.5 py-0.5 text-fg" />
+      {['-1', '1/2', '-1/2', '2', '3'].map((x) => (
+        <button key={x} type="button" onClick={() => setFaktor(x)} className={'rounded px-1.5 font-mono hover:bg-slate-100 ' + (faktor === x ? 'text-fg' : '')}>{x}</button>
+      ))}
+      <button type="button" onClick={anvendFaktor} className="rounded-md bg-tc-light px-2 py-0.5 font-semibold text-tc">Tegn</button>
+    </span>
+  ) : null;
 
   const cursor = intro ? 'pointer' : tilst.k !== 'fri' && tilst.k !== 'menu' ? 'crosshair'
     : hover?.k === 'punkt' || hover?.k === 'spoegelse' || hover?.k === 'vinkel' ? 'pointer' : sandkasse ? 'crosshair' : 'default';
@@ -708,18 +787,21 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
   return (
     <div className={'geo ' + (className ?? '')}>
       {redigerbar && sandkasse && (
-        <div className="relative z-10 mb-2 flex flex-wrap items-center gap-1 bg-white text-xs" role="toolbar" aria-label="Konstruktioner">
-          {VAERKTOEJ.map(([v, tast, navn, ikon]) => {
-            const paa = tilst.k === 'konstr' && tilst.v === v;
+        <div className="relative z-10 mb-2 flex flex-wrap items-center gap-0.5 bg-white text-xs" role="toolbar" aria-label="Konstruktioner">
+          {VAERKTOEJ.filter((x) => x.ikon).map((x) => {
+            const paa = tilst.k === 'konstr' && (tilst.v === x.v || (x.v === 'omskreven' && tilst.v === 'omskrevenO') || (x.v === 'midt' && tilst.v === 'midtnormal'));
             return (
-              <button key={v} type="button" aria-pressed={paa} title={`${navn} (${tast})`} onClick={() => startVaerktoej(v, null)}
-                className={'flex items-center gap-1.5 rounded-md px-2 py-1 font-semibold transition ' + (paa ? 'bg-tc-light text-tc' : 'text-slate-500 hover:bg-slate-100 hover:text-fg')}>
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{ikon}</svg>
-                {navn}
-                <kbd className="rounded border border-slate-300 px-1 font-mono text-[10px] font-normal leading-4">{tast}</kbd>
+              <button key={x.v} type="button" aria-pressed={paa} title={`${x.navn} (${x.tast}): ${x.om}`} aria-label={x.navn} onClick={() => startVaerktoej(x.v, null)}
+                className={'flex items-center gap-1 rounded-md px-1.5 py-1 font-semibold transition ' + (paa ? 'bg-tc-light text-tc' : 'text-slate-500 hover:bg-slate-100 hover:text-fg')}>
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{x.ikon}</svg>
+                <Kbd>{x.tast}</Kbd>
               </button>
             );
           })}
+          <button type="button" onClick={() => setVisTaster(true)} title="Alle taster (?)"
+            className="ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-fg">
+            Alle taster <Kbd>?</Kbd>
+          </button>
         </div>
       )}
       <div ref={boks} className="relative w-full select-none" style={{ height: W ? H : maxH * 0.6 }}
@@ -748,10 +830,20 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
       </div>
       {redigerbar && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 pt-2 text-xs text-slate-500">
-          <span className="min-h-4 flex-1 basis-56">{hjaelp}</span>
+          <span className="min-h-4 flex-1 basis-56">{faktorFelt ?? hjaelp}</span>
           <div className="flex items-center gap-1">
             <Knap titel="Fortryd (Ctrl+Z)" off={!fortryd.length} onClick={fortrydEt}><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></Knap>
             <Knap titel="Gendan (Ctrl+Y)" off={!gendan.length} onClick={gendanEt}><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></Knap>
+            {sandkasse && <button type="button" disabled={!alle.length || intro} title="Tegn hele figuren op igen, som i en manim-video"
+              onClick={() => { setTilst({ k: 'fri' }); setAfspil(true); setIntro(true); }}
+              className="rounded-md px-2 py-1 font-semibold transition hover:bg-slate-100 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent">
+              Afspil
+            </button>}
+            {sandkasse && <button type="button" disabled={!alle.length} title="Figuren som Python-fil (mgeo), til siden og til manim"
+              onClick={() => setPython(tilMgeo(scene, alle))}
+              className="rounded-md px-2 py-1 font-semibold transition hover:bg-slate-100 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent">
+              Python
+            </button>}
             {maalKnap && <button type="button" onClick={() => setVisMaal(!visMaal)} aria-pressed={visMaal} title="Vis vinklernes størrelse"
               className={'rounded-md px-2 py-1 font-semibold transition ' + (visMaal ? 'bg-tc-light text-tc' : 'hover:bg-slate-100 hover:text-fg')}>
               Vis mål
@@ -772,6 +864,8 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
           </div>
         </div>
       )}
+      {visTaster && <TastOversigt onLuk={() => setVisTaster(false)} />}
+      {python !== null && <PythonVindue kode={python} onLuk={() => setPython(null)} />}
     </div>
   );
 }
@@ -804,19 +898,52 @@ function gyldige(givne: Op[], egne: Op[]): Op[] {
   return ud;
 }
 
-function konstrHjaelp(t: Extract<Tilstand, { k: 'konstr' }>): string {
-  if (t.v === 'parallel' || t.v === 'normal') {
-    const ord = t.v === 'parallel' ? 'parallel med' : 'vinkelret på';
-    const navn = t.v === 'parallel' ? 'Parallel (P)' : 'Vinkelret (N)';
-    if (t.linje) return `${navn}: klik på punktet, linjen skal gå igennem.`;
-    if (t.pkt.length) return `${navn}: klik på linjen, den skal være ${ord}.`;
-    return `${navn}: klik på en linje og på et punkt.`;
+function konstrHjaelp(t: Konstr): string {
+  const x = VAERKTOEJ_AF[t.v], navn = `${x.navn} (${x.tast})`;
+  switch (t.v) {
+    case 'parallel': case 'normal': case 'spejl':
+      return t.linje ? `${navn}: klik på punktet.` : t.pkt.length ? `${navn}: klik på linjen.` : `${navn}: klik på en linje og på et punkt.`;
+    case 'tangent':
+      return t.cirkler.length ? `${navn}: klik på punktet (på cirklen eller uden for den).` : t.pkt.length ? `${navn}: klik på cirklen.` : `${navn}: klik på en cirkel og på et punkt.`;
+    case 'radikal': return `${navn}: klik på to cirkler (${t.cirkler.length}/2).`;
+    case 'midt': case 'midtnormal': return `${navn}: klik på to punkter (${t.pkt.length}/2) – eller tryk tasten over et linjestykke.`;
+    case 'halvering': return `${navn}: klik på ${['et punkt på det ene ben', 'toppunktet', 'et punkt på det andet ben'][t.pkt.length]} – eller tryk B over en vinkel.`;
+    case 'homoteti': return !t.pkt.length ? `${navn}: klik på centrum.` : `${navn}: klik på det, der skal afbildes: et punkt, en streg, en cirkel eller en trekant.`;
+    case 'firkant':
+      if (t.cirkel) return t.cirkel.id && t.pkt.length < 3 ? `${navn}: klik ${4 - t.pkt.length} punkter på cirklen.` : `${navn}: klik det ${t.pkt.length + 1}. punkt på cirklen.`;
+      return `${navn}: klik på tre punkter (${t.pkt.length}/3); det fjerde sættes på deres cirkel.`;
+    default: return `${navn}: klik på tre punkter (${t.pkt.length}/3) – eller tryk tasten over en trekants side.`;
   }
-  if (t.v === 'omskreven') return `Omskreven cirkel (O): klik på tre punkter (${t.pkt.length}/3).`;
-  if (t.cirkel) {
-    const n = 4 - t.pkt.length;
-    return t.cirkel.id && t.pkt.length < 3 ? `Omskrivelig firkant (F): klik ${n} punkter på cirklen.`
-      : `Omskrivelig firkant (F): klik det ${t.pkt.length + 1}. punkt på cirklen.`;
-  }
-  return `Omskrivelig firkant (F): klik på tre punkter (${t.pkt.length}/3); det fjerde sættes på deres cirkel.`;
+}
+
+function PythonVindue({ kode, onLuk }: { kode: string; onLuk: () => void }) {
+  const [kopieret, setKopieret] = useState(false);
+  const kopier = async () => {
+    try { await navigator.clipboard.writeText(kode); setKopieret(true); setTimeout(() => setKopieret(false), 1500); } catch { /* ingen adgang: markér selv teksten */ }
+  };
+  const hent = () => {
+    const url = URL.createObjectURL(new Blob([kode], { type: 'text/x-python' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'figur.py'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onLuk} role="dialog" aria-label="Figuren som Python">
+      <div className="flex max-h-full w-full max-w-3xl flex-col rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">Figuren som Python (mgeo)</h2>
+          <div className="flex gap-1">
+            <button type="button" onClick={kopier} className="rounded-md bg-tc-light px-3 py-1 font-semibold text-tc">{kopieret ? 'Kopieret!' : 'Kopiér'}</button>
+            <button type="button" onClick={hent} className="rounded-md px-3 py-1 font-semibold hover:bg-slate-100">Hent figur.py</button>
+            <button type="button" onClick={onLuk} className="rounded-md px-2 py-1 font-semibold hover:bg-slate-100">Luk</button>
+          </div>
+        </div>
+        <p className="mb-3 text-slate-500">
+          Konstruktionerne står som konstruktioner (Midpoint, Circumcircle, Parallel …), så du kan flytte A, B og C i filen, og resten følger med.
+          Filen bruger <code>tools/geo/mgeo.py</code>: på platformen som <code>Figur: figur.py</code> i en opgave, og i manim med <code>to_manim(load("figur.py"))</code>.
+        </p>
+        <pre className="min-h-0 flex-1 overflow-auto rounded-lg bg-slate-100 p-3 font-mono text-xs leading-5 text-fg">{kode}</pre>
+      </div>
+    </div>
+  );
 }

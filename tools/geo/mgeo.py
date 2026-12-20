@@ -21,6 +21,10 @@ Objekter (rækkefølgen i filen er rækkefølgen, de tegnes op i):
             Rotate(P, centrum, grader)  Reflect(P, linje)
   Streger   Line(A, B) = linjestykke (som i manim)  Segment(A, B)  FullLine(A, B)  Ray(A, B)  Polygon(A, B, C, …, fill=False)
             Parallel(linje, P) / Perpendicular(linje, P) = hel linje gennem P (som tasterne P og N på tegnebrættet)
+            PerpBisector(A, B) midtnormal  Bisector(A, V, B) vinkelhalveringslinje (halvlinje fra V)
+            Tangent(cirkel, P, i=0) tangent i/fra P  RadicalAxis(k1, k2) radikalakse (potenslinje)
+  Mere      TouchPoint(cirkel, P, i=0) røringspunkt for tangent nr. i fra P  Homothety(Z, k, objekt) billede af punkt,
+            cirkel, streg eller polygon ved homoteti med centrum Z og faktor k
   Cirkler   Circle(centrum, through=P) / Circle(centrum, radius=r)  Circumcircle(A, B, C)  Incircle(A, B, C)
   Vinkler   Angle(A, V, B, label=None, marks=1)  RightAngle(A, V, B)
   Fælles    label="A", direction="UR" (U, D, L, R, UL, UR, DL, DR; ellers automatisk), color="blaa" (ink, blaa, roed,
@@ -36,7 +40,8 @@ import json, math, sys
 from pathlib import Path
 
 __all__ = ['Dot', 'Point', 'Midpoint', 'Foot', 'Intersection', 'PointOn', 'Circumcenter', 'Incenter', 'Centroid',
-           'Orthocenter', 'Rotate', 'Reflect', 'Line', 'Segment', 'FullLine', 'Ray', 'Parallel', 'Perpendicular', 'Polygon', 'Circle', 'Circumcircle',
+           'Orthocenter', 'Rotate', 'Reflect', 'Line', 'Segment', 'FullLine', 'Ray', 'Parallel', 'Perpendicular', 'PerpBisector', 'Bisector',
+           'Tangent', 'TouchPoint', 'RadicalAxis', 'Homothety', 'Polygon', 'Circle', 'Circumcircle',
            'Incircle', 'Angle', 'RightAngle', 'config', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'UL', 'UR', 'DL', 'DR']
 UP, DOWN, LEFT, RIGHT, UL, UR, DL, DR = 'U', 'D', 'L', 'R', 'UL', 'UR', 'DL', 'DR'
 FARVER = {'ink', 'blaa', 'roed', 'gul', 'groen', 'lilla', 'orange', 'graa'}
@@ -301,6 +306,73 @@ def Perpendicular(line, P, color=None, dashed=False, hidden=False):
     d = _sub(b, a)
     n = (-d[1] / _len(d), d[0] / _len(d))
     return FullLine(P, Dot(*_add(P.xy, n), hidden=True), color=color, dashed=dashed, hidden=hidden)
+
+
+def PerpBisector(A, B, color=None, dashed=False, hidden=False):
+    """Midtnormalen for AB (hel linje)."""
+    m = _mul(_add(A.xy, B.xy), 0.5)
+    d = _sub(B.xy, A.xy)
+    n = (-d[1] / _len(d), d[0] / _len(d))
+    return FullLine(Dot(*m, hidden=True), Dot(*_add(m, n), hidden=True), color=color, dashed=dashed, hidden=hidden)
+
+
+def Bisector(A, V, B, color=None, dashed=False, hidden=False):
+    """Halveringslinjen for vinklen AVB: halvlinjen fra V."""
+    u, w = _sub(A.xy, V.xy), _sub(B.xy, V.xy)
+    d = _add(_mul(u, 1 / _len(u)), _mul(w, 1 / _len(w)))
+    assert _len(d) > 1e-9, 'vinklen er 180°'
+    return Ray(V, Dot(*_add(V.xy, _mul(d, 1 / _len(d))), hidden=True), color=color, dashed=dashed, hidden=hidden)
+
+
+def _roering(circle, P, i):
+    c, r = circle.center.xy, circle.r
+    v = _sub(P.xy, c)
+    d = _len(v)
+    if abs(d - r) < 1e-7 * max(r, 1):
+        return None  # P ligger på cirklen
+    assert d > r, 'punktet ligger inden i cirklen: ingen tangent'
+    a = math.atan2(v[1], v[0]) + (1 if i == 0 else -1) * math.acos(r / d)
+    return (c[0] + r * math.cos(a), c[1] + r * math.sin(a))
+
+
+def TouchPoint(circle, P, i=0, label=None, direction=None, color=None, hidden=False):
+    """Røringspunktet for tangent nr. i (0 eller 1) fra P til cirklen (som TouchPoint på tegnebrættet)."""
+    t = _roering(circle, P, i)
+    return _pt(t if t else P.xy, label, direction, color, hidden)
+
+
+def Tangent(circle, P, i=0, color=None, dashed=False, hidden=False):
+    """Tangenten i P (P på cirklen) eller tangent nr. i fra P (P uden for) – en hel linje."""
+    t = _roering(circle, P, i)
+    if t is None:
+        v = _sub(P.xy, circle.center.xy)
+        t = _add(P.xy, (-v[1] / _len(v), v[0] / _len(v)))
+    return FullLine(P, Dot(*t, hidden=True), color=color, dashed=dashed, hidden=hidden)
+
+
+def RadicalAxis(k1, k2, color=None, dashed=False, hidden=False):
+    """Radikalaksen (potenslinjen) for to cirkler med forskelligt centrum."""
+    c1, c2 = k1.center.xy, k2.center.xy
+    u = _sub(c2, c1)
+    D = _len(u)
+    assert D > 1e-9, 'cirklerne har samme centrum'
+    e = _mul(u, 1 / D)
+    p = _add(c1, _mul(e, (D * D + k1.r ** 2 - k2.r ** 2) / (2 * D)))
+    return FullLine(Dot(*p, hidden=True), Dot(*_add(p, (-e[1], e[0])), hidden=True), color=color, dashed=dashed, hidden=hidden)
+
+
+def Homothety(Z, k, obj, label=None, direction=None, color=None, dashed=False, hidden=False):
+    """Billedet af obj (punkt, cirkel, streg eller polygon) ved homotetien med centrum Z og faktor k."""
+    f = lambda p: _add(Z.xy, _mul(_sub(p, Z.xy), k))
+    if isinstance(obj, Dot):
+        return _pt(f(obj.xy), label, direction, color, hidden)
+    if isinstance(obj, Circle):
+        return Circle(Dot(*f(obj.center.xy), hidden=True), radius=abs(k) * obj.r, color=color, dashed=dashed, hidden=hidden)
+    if isinstance(obj, _Straight):
+        return type(obj)(Dot(*f(obj.A.xy), hidden=True), Dot(*f(obj.B.xy), hidden=True), color=color, dashed=dashed, hidden=hidden)
+    if isinstance(obj, Polygon):
+        return Polygon(*[Dot(*f(p.xy), hidden=True) for p in obj.pts], color=color, dashed=dashed, hidden=hidden, fill=obj.fill)
+    raise TypeError(f'kan ikke lave homoteti af {obj!r}')
 
 
 class Polygon(_Obj):

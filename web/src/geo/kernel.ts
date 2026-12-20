@@ -9,7 +9,10 @@
 export type Farve = 'ink' | 'blaa' | 'roed' | 'gul' | 'groen' | 'lilla' | 'orange' | 'graa';
 // Retning for et punkts navn (som manims UP, UR, …); udeladt = placeres automatisk væk fra stregerne.
 export type Ret = 'U' | 'D' | 'L' | 'R' | 'UL' | 'UR' | 'DL' | 'DR';
-type Base = { id: string; farve?: Farve; stiplet?: boolean; egen?: boolean };
+// kon: hvordan objektet er konstrueret (som mgeo-kald, args = id'er eller tal), så tegningen kan eksporteres til
+// Python (mgeo.ts → tools/geo/mgeo.py → manim) som en konstruktion og ikke bare som koordinater.
+export type Kon = { f: string; a: (string | number)[]; near?: Vec };
+type Base = { id: string; farve?: Farve; stiplet?: boolean; egen?: boolean; kon?: Kon };
 export type PtOp = Base & { t: 'pt'; x: number; y: number; navn?: string; ret?: Ret; skjult?: boolean };
 export type LinjeOp = Base & { t: 'seg' | 'line' | 'ray'; a: string; b: string };
 export type CirkelOp = Base & { t: 'circ'; c: string; r: number };
@@ -281,7 +284,7 @@ export function navneRetning(fig: Fig, o: PtOp): number {
 
 export type Maal =
   | { k: 'punkt'; id: string; p: Vec }
-  | { k: 'spoegelse'; p: Vec }
+  | { k: 'spoegelse'; p: Vec; a: string; b: string } // a, b: de to kurver, der skærer hinanden
   | { k: 'kurve'; id: string; op: string; q: Vec } // id = kurvens id (polygonside: "<poly>#<i>"), op = objektets id
   | { k: 'vinkel'; v: Vec; a1: number; a2: number; id?: string };
 
@@ -296,7 +299,7 @@ export function find(fig: Fig, gh: Spoegelse[], p: Vec, tol: { punkt: number; ku
   }
   for (const s of gh) {
     const d = dist(s.p, p);
-    if (d < bd) { bd = d; best = { k: 'spoegelse', p: s.p }; }
+    if (d < bd) { bd = d; best = { k: 'spoegelse', p: s.p, a: s.a, b: s.b }; }
   }
   if (best) return best;
 
@@ -429,4 +432,51 @@ export function paaCirkel(fig: Fig, c: Vec, r: number): PtOp[] {
   const tol = fig.skala * 1e-5;
   const ps = fig.punkter.filter((o) => o.navn && !o.skjult && Math.abs(dist([o.x, o.y], c) - r) < tol);
   return cykliskOrden(c, ps.map((o): Vec => [o.x, o.y])).map((i) => ps[i]);
+}
+
+export const fodpunkt = (p: Vec, a: Vec, b: Vec): Vec => {
+  const d = sub(b, a);
+  return add(a, mul(d, dot(sub(p, a), d) / dot(d, d)));
+};
+export const spejlLinje = (p: Vec, a: Vec, b: Vec): Vec => sub(mul(fodpunkt(p, a, b), 2), p);
+
+// Den indskrevne cirkel (centrum = siderne vægtet med de modstående sidelængder). null for en udartet trekant.
+export function indkreds(a: Vec, b: Vec, c: Vec): { c: Vec; r: number } | null {
+  const la = dist(b, c), lb = dist(a, c), lc = dist(a, b), s = la + lb + lc;
+  const areal = Math.abs(cross(sub(b, a), sub(c, a))) / 2;
+  if (s < 1e-12 || areal < 1e-6 * s * s) return null;
+  return { c: [(la * a[0] + lb * b[0] + lc * c[0]) / s, (la * a[1] + lb * b[1] + lc * c[1]) / s], r: (2 * areal) / s };
+}
+
+// Højdernes skæringspunkt H = A + B + C - 2·O.
+export function hoejdepunkt(a: Vec, b: Vec, c: Vec): Vec | null {
+  const o = omkreds(a, b, c);
+  return o ? [a[0] + b[0] + c[0] - 2 * o.c[0], a[1] + b[1] + c[1] - 2 * o.c[1]] : null;
+}
+
+// Røringspunkterne for tangenterne fra p til cirklen (c, r): [] inden i, [p] på cirklen, ellers to (nr. 0 og 1 som
+// TouchPoint(k, P, i) i mgeo.py: retningen fra centrum mod p plus/minus arccos(r/d)).
+export function tangentPunkter(c: Vec, r: number, p: Vec): Vec[] {
+  const v = sub(p, c), d = len(v);
+  if (Math.abs(d - r) < 1e-7 * Math.max(r, 1)) return [p];
+  if (d < r) return [];
+  const phi = Math.atan2(v[1], v[0]), al = Math.acos(r / d);
+  return [phi + al, phi - al].map((a): Vec => [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]);
+}
+
+// Radikalaksen (potenslinjen) for to cirkler: et punkt på den og dens retning. null for koncentriske cirkler.
+export function radikalakse(c1: Vec, r1: number, c2: Vec, r2: number): { p: Vec; d: Vec } | null {
+  const u = sub(c2, c1), D = len(u);
+  if (D < 1e-9) return null;
+  const e = mul(u, 1 / D), x = (D * D + r1 * r1 - r2 * r2) / (2 * D);
+  return { p: add(c1, mul(e, x)), d: [-e[1], e[0]] };
+}
+
+// Homotetifaktoren, som eleven skriver den: "2", "-1", "1/2", "-0,5", "−3/4". null, hvis den ikke giver mening (0).
+export function laesFaktor(s: string): number | null {
+  const m = /^\s*([-−]?)\s*(\d*[.,]?\d+)\s*(?:\/\s*(\d*[.,]?\d+))?\s*$/.exec(s);
+  if (!m) return null;
+  const tal = (x: string) => Number(x.replace(',', '.'));
+  const k = (m[1] ? -1 : 1) * tal(m[2]) / (m[3] ? tal(m[3]) : 1);
+  return Number.isFinite(k) && Math.abs(k) > 1e-12 ? k : null;
 }
