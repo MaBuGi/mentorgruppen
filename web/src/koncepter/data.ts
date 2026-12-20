@@ -89,12 +89,21 @@ export const KONCEPTER: Koncept[] = [
   ] },
   { ...k('geometri', 'indskrivelige', 'Indskrivelige firkanter', 'Fire punkter på en cirkel: vinkeljagt med cirkler.', 'indskrivelig'), laer: [
     // LAER:indskrivelige
+    { efter: 0, titel: 'Indskrivelige firkanter', fil: 'k4_kriterier', klip: 20 },
+    { efter: 5, titel: 'Højdefodpunkterne', fil: 'k4_hoejder', klip: 17 },
+    { efter: 8, titel: 'Miquel og Simson', fil: 'k4_miquel', klip: 21 },
   ] },
   { ...k('geometri', 'punkts-potens', 'Punkts potens', 'Sekanter og tangenter fra samme punkt.', 'punktspotens'), laer: [
     // LAER:punkts-potens
+    { efter: 0, titel: 'Punkts potens', fil: 'k5_potens', klip: 22 },
+    { efter: 4, titel: 'Den omvendte sætning', fil: 'k5_omvendt', klip: 9 },
+    { efter: 6, titel: 'Radikalakser', fil: 'k5_radikal', klip: 21 },
   ] },
   { ...k('geometri', 'homoteti', 'Homoteti', 'Forstør fra et punkt: Eulerlinjen og nipunktscirklen.', 'homoteti'), laer: [
     // LAER:homoteti
+    { efter: 0, titel: 'Homoteti', fil: 'k6_definition', klip: 19 },
+    { efter: 2, titel: 'Rørende cirkler', fil: 'k6_tangent', klip: 12 },
+    { efter: 5, titel: 'Eulerlinjen og nipunktscirklen', fil: 'k6_euler', klip: 19 },
   ] },
   k('geometri', 'inversion', 'Inversion', 'Spejl i en cirkel: linjer bliver til cirkler.', 'inversion'),
 
