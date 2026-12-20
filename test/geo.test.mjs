@@ -86,3 +86,25 @@ test('navne: placeres væk fra stregerne', () => {
   const a = K.navneRetning(f, ops[0]); // hjørnet A: stregerne går mod øst og nord → navnet mod sydvest
   assert.ok(Math.cos(a) < 0 && Math.sin(a) < 0, `A-navn i retning ${a}`);
 });
+
+test('omkreds: retvinklet trekant har centrum i hypotenusens midtpunkt; kollineære giver null', () => {
+  const o = K.omkreds([0, 0], [4, 0], [0, 3]);
+  near(o.c, [2, 1.5]); assert.ok(Math.abs(o.r - 2.5) < 1e-9);
+  const e = K.omkreds([1, 2], [-3, 0.5], [2, -4]);
+  for (const p of [[1, 2], [-3, 0.5], [2, -4]]) assert.ok(Math.abs(Math.hypot(p[0] - e.c[0], p[1] - e.c[1]) - e.r) < 1e-9);
+  assert.equal(K.omkreds([0, 0], [1, 1], [3, 3]), null);
+  assert.equal(K.omkreds([0, 0], [0, 0], [1, 2]), null);
+});
+
+test('cykliskOrden og retning', () => {
+  const ps = [[0, -1], [1, 0], [-1, 0], [0, 1]];
+  assert.deepEqual(K.cykliskOrden([0, 0], ps), [0, 1, 3, 2]);
+  near(K.retning({ p: [1, 1], q: [1, 4] }), [0, 1]);
+  const f = fig([pt('A', 0, 0, 'A'), pt('B', 3, 4, 'B'), pt('C', 3, 0, 'C'), { id: 'T', t: 'poly', pts: ['A', 'B', 'C'] }]);
+  near(K.retning(f.rette.find((r) => r.id === 'T#0')), [0.6, 0.8]);
+});
+
+test('paaCirkel: navngivne punkter på cirklen i rækkefølge', () => {
+  const f = fig([pt('A', 1, 0, 'A'), pt('B', -1, 0, 'B'), pt('C', 0, 1, 'C'), pt('D', 0.5, 0.5, 'D'), { id: 'O', t: 'pt', x: 0, y: 0, skjult: true }]);
+  assert.deepEqual(K.paaCirkel(f, [0, 0], 1).map((o) => o.navn), ['A', 'C', 'B']);
+});

@@ -10,12 +10,16 @@ const FIGURER: { id: string; titel: string; scene: Scene }[] = [{ id: 'tomt', ti
 
 const SAADAN: [string, string][] = [
   ['Klik', 'på brættet: et nyt punkt'],
-  ['Klik på et punkt', 'eller en skæring: tegn en linje, en cirkel eller en vinkel derfra'],
+  ['Klik på et punkt', 'eller en skæring: tegn en linje, en cirkel eller en vinkel derfra (eller hold musen over punktet og tryk L, C eller V)'],
+  ['P', 'parallel: klik på en linje og på et punkt (eller omvendt)'],
+  ['N', 'vinkelret (normal): klik på en linje og på et punkt; fodpunktet bliver en skæring, du kan bruge'],
+  ['O', 'omskreven cirkel: klik på tre punkter (over en trekants side: dens omskrevne cirkel med det samme)'],
+  ['F', 'omskrivelig firkant: klik på tre punkter, og det fjerde sættes på deres cirkel (over en cirkel: klik fire punkter på den)'],
   ['Træk', 'fra et punkt til et andet: et linjestykke'],
   ['Klik i en vinkel', 'markér den; klik igen for to eller tre buer (lige store vinkler)'],
   ['Dobbeltklik', 'på et linjestykke: forlæng det til en hel linje'],
   ['Højreklik', 'eller Delete: slet det, du selv har tegnet (langt tryk på telefon)'],
-  ['Ctrl+Z', 'fortryd · Esc: afbryd'],
+  ['Ctrl+Z', 'fortryd · Esc eller samme tast igen: afbryd'],
 ];
 
 export default function Tegnebraet() {

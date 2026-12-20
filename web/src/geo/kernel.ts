@@ -399,3 +399,34 @@ export function sektorMellem(a: number, b: number): Sektor | null {
   if (w < 1e-6 || Math.abs(w - Math.PI) < 1e-6) return null;
   return w < Math.PI ? { a1: norm(a), a2: norm(a) + w } : { a1: norm(b), a2: norm(b) + (TAU - w) };
 }
+
+// ---------------------------------------------------------------- Konstruktioner (Tegnebrættets taster P/N/O/F)
+
+// Den omskrevne cirkel gennem a, b og c: centrum og radius. null, hvis punkterne (næsten) ligger på en linje.
+export function omkreds(a: Vec, b: Vec, c: Vec): { c: Vec; r: number } | null {
+  const ab = sub(b, a), ac = sub(c, a);
+  const d = 2 * cross(ab, ac);
+  const L = Math.max(len(ab), len(ac), dist(b, c));
+  if (L < 1e-12 || Math.abs(d) < 1e-6 * L * L) return null;
+  const b2 = dot(ab, ab), c2 = dot(ac, ac);
+  const o = add(a, [(ac[1] * b2 - ab[1] * c2) / d, (ab[0] * c2 - ac[0] * b2) / d]);
+  return { c: o, r: dist(o, a) };
+}
+
+// Enhedsvektoren langs en ret streg (også en polygonside).
+export function retning(k: Pick<Ret_, 'p' | 'q'>): Vec {
+  const d = sub(k.q, k.p), l = len(d);
+  return l < 1e-12 ? [1, 0] : mul(d, 1 / l);
+}
+
+// Indeksene for ps sorteret efter vinklen om c (mod uret): rækkefølgen, hvor en firkants sider ikke krydser.
+export function cykliskOrden(c: Vec, ps: Vec[]): number[] {
+  return ps.map((p, i) => ({ i, a: Math.atan2(p[1] - c[1], p[0] - c[0]) })).sort((x, y) => x.a - y.a).map((x) => x.i);
+}
+
+// De synlige, navngivne punkter, der ligger på cirklen (c, r), mod uret fra højre.
+export function paaCirkel(fig: Fig, c: Vec, r: number): PtOp[] {
+  const tol = fig.skala * 1e-5;
+  const ps = fig.punkter.filter((o) => o.navn && !o.skjult && Math.abs(dist([o.x, o.y], c) - r) < tol);
+  return cykliskOrden(c, ps.map((o): Vec => [o.x, o.y])).map((i) => ps[i]);
+}

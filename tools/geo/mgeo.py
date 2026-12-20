@@ -20,6 +20,7 @@ Objekter (rækkefølgen i filen er rækkefølgen, de tegnes op i):
             PointOn(cirkel, grader) / PointOn(linje, t)  Circumcenter / Incenter / Centroid / Orthocenter(A, B, C)
             Rotate(P, centrum, grader)  Reflect(P, linje)
   Streger   Line(A, B) = linjestykke (som i manim)  Segment(A, B)  FullLine(A, B)  Ray(A, B)  Polygon(A, B, C, …, fill=False)
+            Parallel(linje, P) / Perpendicular(linje, P) = hel linje gennem P (som tasterne P og N på tegnebrættet)
   Cirkler   Circle(centrum, through=P) / Circle(centrum, radius=r)  Circumcircle(A, B, C)  Incircle(A, B, C)
   Vinkler   Angle(A, V, B, label=None, marks=1)  RightAngle(A, V, B)
   Fælles    label="A", direction="UR" (U, D, L, R, UL, UR, DL, DR; ellers automatisk), color="blaa" (ink, blaa, roed,
@@ -35,7 +36,7 @@ import json, math, sys
 from pathlib import Path
 
 __all__ = ['Dot', 'Point', 'Midpoint', 'Foot', 'Intersection', 'PointOn', 'Circumcenter', 'Incenter', 'Centroid',
-           'Orthocenter', 'Rotate', 'Reflect', 'Line', 'Segment', 'FullLine', 'Ray', 'Polygon', 'Circle', 'Circumcircle',
+           'Orthocenter', 'Rotate', 'Reflect', 'Line', 'Segment', 'FullLine', 'Ray', 'Parallel', 'Perpendicular', 'Polygon', 'Circle', 'Circumcircle',
            'Incircle', 'Angle', 'RightAngle', 'config', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'UL', 'UR', 'DL', 'DR']
 UP, DOWN, LEFT, RIGHT, UL, UR, DL, DR = 'U', 'D', 'L', 'R', 'UL', 'UR', 'DL', 'DR'
 FARVER = {'ink', 'blaa', 'roed', 'gul', 'groen', 'lilla', 'orange', 'graa'}
@@ -285,6 +286,21 @@ class FullLine(_Straight):
 
 class Ray(_Straight):
     kind = 'ray'
+
+
+def Parallel(line, P, color=None, dashed=False, hidden=False):
+    """Den hele linje gennem P, parallel med linjen (et Line/FullLine/Ray, eller to punkter (A, B))."""
+    a, b = _ends(line)
+    d = _sub(b, a)
+    return FullLine(P, Dot(*_add(P.xy, _mul(d, 1 / _len(d))), hidden=True), color=color, dashed=dashed, hidden=hidden)
+
+
+def Perpendicular(line, P, color=None, dashed=False, hidden=False):
+    """Den hele linje gennem P, vinkelret på linjen. Fodpunktet: Foot(P, linje)."""
+    a, b = _ends(line)
+    d = _sub(b, a)
+    n = (-d[1] / _len(d), d[0] / _len(d))
+    return FullLine(P, Dot(*_add(P.xy, n), hidden=True), color=color, dashed=dashed, hidden=hidden)
 
 
 class Polygon(_Obj):
