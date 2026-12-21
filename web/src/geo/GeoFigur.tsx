@@ -748,7 +748,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
 
   const faktorFelt = tilst.k === 'konstr' && tilst.v === 'homoteti' && tilst.obj ? (
     <span className="flex flex-wrap items-center gap-1.5">
-      <span className={tilst.fejl ? 'text-rose-600' : ''}>{tilst.fejl ?? 'Homoteti (K): skriv faktoren og tryk Enter.'}</span>
+      <span className={tilst.fejl ? 'text-rose-600' : ''}>{tilst.fejl ?? 'Multiplikation (K): skriv faktoren og tryk Enter.'}</span>
       <b className="text-fg">k =</b>
       <input autoFocus value={faktor} inputMode="decimal" aria-label="Faktor k" onChange={(e) => setFaktor(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); anvendFaktor(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTilst({ k: 'fri' }); } }}

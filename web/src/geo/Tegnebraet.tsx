@@ -15,7 +15,7 @@ const SAADAN: [string, string][] = [
   ['Klik i en vinkel', 'markér den; klik igen for to eller tre buer (lige store vinkler)'],
   ['Dobbeltklik', 'på et linjestykke: forlæng det til en hel linje'],
   ['Højreklik', 'eller Delete: slet det, du selv har tegnet (langt tryk på telefon)'],
-  ['Taster', 'P parallel, N vinkelret, M midtpunkt, B vinkelhalvering, S spejling, T tangent, R radikalakse, O omskreven cirkel, I indskreven cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K homoteti. Tryk ? for hele oversigten'],
+  ['Taster', 'P parallel, N vinkelret, M midtpunkt, B vinkelhalvering, S spejling, T tangent, R radikalakse, O omskreven cirkel, I indskreven cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K multiplikation. Tryk ? for hele oversigten'],
   ['Afspil', 'tegn hele figuren op igen, som i en manim-video'],
   ['Python', 'figuren som Python-fil (mgeo), som virker både her på siden og i manim'],
   ['Ctrl+Z', 'fortryd · Esc eller samme tast igen: afbryd'],

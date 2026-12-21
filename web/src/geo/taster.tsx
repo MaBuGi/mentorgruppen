@@ -33,7 +33,7 @@ export const VAERKTOEJ: V[] = [
     ikon: <><path d="M8 4 3.5 19h17z" /><path d="M8 4v15" strokeDasharray="2.5 2" /><path d="M8 16h3v3" strokeWidth={1.2} /></> },
   { v: 'firkant', tast: 'F', navn: 'Omskrivelig firkant', om: 'tre punkter, og det fjerde sættes på deres cirkel (over en cirkel: fire punkter på den)', spec: { punkter: 3 },
     ikon: <><circle cx="12" cy="12" r="8.5" /><path d="M10.5 3.6 4 14.9 14.9 20 20.4 9.1z" /></> },
-  { v: 'homoteti', tast: 'K', navn: 'Homoteti', om: 'klik centrum, så det der skal afbildes (punkt, streg, cirkel eller trekant), og skriv faktoren k', spec: { punkter: 1 },
+  { v: 'homoteti', tast: 'K', navn: 'Multiplikation', om: 'klik centrum, så det der skal afbildes (punkt, streg, cirkel eller trekant), og skriv faktoren k', spec: { punkter: 1 },
     ikon: <><circle cx="3.5" cy="20.5" r="1.4" fill="currentColor" /><path d="M8 16 10 11.5 12.5 15z" /><path d="M13 11 17 2 21.5 10z" /><path d="M3.5 20.5 13 11M3.5 20.5 21.5 10" strokeDasharray="2 2" strokeWidth={1.2} /></> },
 ];
 export const VAERKTOEJ_AF = Object.fromEntries(VAERKTOEJ.map((x) => [x.v, x])) as Record<Vaerktoej, V>;

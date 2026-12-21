@@ -103,9 +103,9 @@ export const KONCEPTER: Koncept[] = [
     { efter: 4, titel: 'Den omvendte sætning', fil: 'k5_omvendt', klip: 9 },
     { efter: 6, titel: 'Radikalakser', fil: 'k5_radikal', klip: 21 },
   ] },
-  { ...k('geometri', 'homoteti', 'Homoteti', 'Forstør fra et punkt: Eulerlinjen og nipunktscirklen.', 'homoteti'), laer: [
+  { ...k('geometri', 'homoteti', 'Multiplikation', 'Gang op fra et punkt: rørende cirkler, Eulerlinjen og nipunktscirklen.', 'homoteti'), laer: [
     // LAER:homoteti
-    { efter: 0, titel: 'Homoteti', fil: 'k6_definition', klip: 19 },
+    { efter: 0, titel: 'Multiplikation', fil: 'k6_definition', klip: 19 },
     { efter: 2, titel: 'Rørende cirkler', fil: 'k6_tangent', klip: 12 },
     { efter: 5, titel: 'Eulerlinjen og nipunktscirklen', fil: 'k6_euler', klip: 19 },
   ] },
