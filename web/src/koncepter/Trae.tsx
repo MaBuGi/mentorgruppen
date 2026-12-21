@@ -10,9 +10,14 @@ import { TestKnude, TestKort } from './Test';
 // Talteori, Algebra), og koncepterne sidder op ad hver gren, fra grundlæggende til avanceret. Klik på et koncept
 // for at se et lille kort med "Start". På smalle skærme vises felterne i stedet under hinanden som en snoet sti.
 
-const W = 1200, H = 1400, HUB_Y = 930, REGNE_Y = 1150;
-const TEST_Y = 1035; // Regneteknik-testen på stammen
 const KOL: Record<Exclude<Felt, 'regneteknik'>, number> = { kombinatorik: 150, geometri: 450, talteori: 750, algebra: 1050 };
+// Lærredet vokser med den længste gren, så det øverste koncept altid har plads (ikonet stikker op over piedestalen)
+// og aldrig lægger sig oven på kortet "Fortsæt hvor du slap" og felt-knapperne.
+const TRIN = 98, TOP_Y = 110;
+const LAENGST = Math.max(...Object.keys(KOL).map((f) => KONCEPTER.filter((c) => c.felt === f).length));
+const DY = Math.max(0, TOP_Y + 140 + (LAENGST - 1) * TRIN - 930);
+const W = 1200, H = 1400 + DY, HUB_Y = 930 + DY, REGNE_Y = 1150 + DY;
+const TEST_Y = 1035 + DY; // Regneteknik-testen på stammen
 type Pos = { x: number; y: number };
 
 function layout() {
@@ -21,7 +26,7 @@ function layout() {
   const regne = KONCEPTER.filter((c) => c.felt === 'regneteknik');
   regne.forEach((c, i) => { pos[c.id] = { x: 600 + (i - (regne.length - 1) / 2) * 135, y: REGNE_Y + 150 + (i % 2) * 40 }; });
   for (const f of Object.keys(KOL) as (keyof typeof KOL)[]) {
-    KONCEPTER.filter((c) => c.felt === f).forEach((c, i) => { pos[c.id] = { x: KOL[f] + (i % 2 ? 58 : -58), y: HUB_Y - 140 - i * 98 }; });
+    KONCEPTER.filter((c) => c.felt === f).forEach((c, i) => { pos[c.id] = { x: KOL[f] + (i % 2 ? 58 : -58), y: HUB_Y - 140 - i * TRIN }; });
   }
   return { pos, hubs };
 }
