@@ -1,0 +1,45 @@
+% Skabelon til en besvarelse i Mentorgruppen.
+% Overleaf: New Project -> Upload Project -> vælg denne fil. Skriv dit navn og opgaven, og tryk Recompile.
+% Når du er færdig: tag et skærmbillede af PDF'en, og indsend billedet under opgaven i Træet.
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[danish]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{enumitem}
+\usepackage{graphicx}   % til figurer: \includegraphics[width=0.5\textwidth]{figur.png}
+
+\newtheorem*{lemma}{Lemma}
+\renewcommand{\qedsymbol}{$\blacksquare$}
+
+\title{Besvarelse}
+\author{Dit navn}        % <- skriv dit navn
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section*{Opgave}
+% Skriv opgaven af (eller kort, hvad der skal vises).
+Find alle positive heltal $a, b$ med $a + b = ab$.
+
+\section*{Løsning}
+% Skriv i hele sætninger. Forklar hvert skridt: hvorfor gælder det?
+Ligningen kan omskrives til
+\begin{align*}
+  ab - a - b &= 0 \\
+  ab - a - b + 1 &= 1 \\
+  (a-1)(b-1) &= 1.
+\end{align*}
+Da $a$ og $b$ er positive heltal, er $a-1$ og $b-1$ ikke-negative heltal med produkt $1$.
+Altså er $a - 1 = b - 1 = 1$, dvs.\ $a = b = 2$.
+
+\begin{proof}[Kontrol]
+$2 + 2 = 4 = 2 \cdot 2$, så $(a, b) = (2, 2)$ er en løsning, og ifølge ovenstående den eneste.
+\end{proof}
+
+\section*{Svar}
+$(a, b) = (2, 2)$.
+
+\end{document}

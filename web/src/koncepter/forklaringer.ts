@@ -1,9 +1,10 @@
 // Forklaringssider til forløbenes nye koncepter (Bevisteknikker, Opdeling i tilfælde, Store ligningssystemer, Serie
 // af træk). Hver side står mellem to opgaver (efter = opgavens nr.; 0 = før den første). Opgaverne og løsningerne
-// ligger i content/koncepter/<id>.txt (gitignored); kilden er ~/TC/GM/forloeb/koncepter og GM/opgavebank/autag.
+// ligger i content/koncepter/<id>.txt (gitignored); kilden er ~/TC/GM/forloeb/koncepter og GM/opgavebank/koncepttag.
 import type { Laer } from './data';
 
 const s = String.raw;
+const LATEX = `${import.meta.env.BASE_URL}latex/`;  // web/public/latex: skabelon + guide (kilde: ~/TC/GM/latex_guide)
 
 export const BEVIS: Laer[] = [
   { efter: 0, titel: 'Hvad er et bevis?', html: s`
@@ -24,7 +25,7 @@ export const BEVIS: Laer[] = [
 <li><b>Slut</b> med det, der skulle vises, og \(\square\).</li>
 </ol>
 <p><b>Typiske fejl:</b> at regne baglæns fra konklusionen ("antag at påstanden er sand, så ..."), "det er oplagt", kun eksempler, og glemte tilfælde.</p>
-<p><b>LaTeX.</b> Du må gerne skrive i hånden, men med LaTeX bliver det pænt, og det er det, man bruger til matematik. Gratis i browseren: <a class="underline" href="https://www.overleaf.com" target="_blank" rel="noopener">Overleaf</a>. Det vigtigste:</p>
+<p><b>LaTeX.</b> Du må gerne skrive i hånden, men med LaTeX bliver det pænt, og det er det, man bruger til matematik. Gratis i browseren: <a class="underline" href="https://www.overleaf.com" target="_blank" rel="noopener">Overleaf</a>. Hent skabelonen <a class="underline" href="${LATEX}besvarelse.tex" download>besvarelse.tex</a>, og vælg <em>New Project → Upload Project</em> i Overleaf. Der er en kort guide her: <a class="underline" href="${LATEX}latex_guide.pdf" target="_blank" rel="noopener">Sådan TeX'er du en besvarelse (PDF)</a>. Det vigtigste:</p>
 <pre class="whitespace-pre-wrap rounded bg-slate-100 p-2 text-sm">$x^2$  $a_n$  $\frac{a}{b}$  $\sqrt{2}$  $a \cdot b$  $\le$  $\ge$  $\ne$
 $3 \mid n$  $a \equiv 1 \pmod 4$  $\angle ABC = 90^\circ$  $\triangle ABC$
 
