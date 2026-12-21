@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     const { error } = await sb.rpc('staff_unsubscribe', { p_email: who });
     if (error) return text(500, 'Noget gik galt. Slå mails fra under Admin → Runde 2 i stedet.');
-    return text(200, `Du får ikke flere mails om nye løsninger (${who}).\n\nVil du have dem igen, så slå dem til under Admin → Runde 2 på https://mabugi.github.io/traeningsgym/#admin`);
+    return text(200, `Du får ikke flere mails om nye løsninger (${who}).\n\nVil du have dem igen, så slå dem til under Admin → Runde 2 på https://mabugi.github.io/mentorgruppen/#admin`);
   }
 
   if (req.method !== 'POST' || req.headers.get('x-notify-secret') !== secret) return text(403, 'forbidden');

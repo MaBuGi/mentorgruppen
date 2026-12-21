@@ -1063,7 +1063,7 @@ language sql stable security definer set search_path = public as $$
     select json_agg(json_build_object(
       'to', per.email,
       'subject', format('Ny løsning: %s %s fra %s', initcap(s.topic), s.nr, coalesce(s.display_name, 'en elev')),
-      'text', format(E'%s har indsendt en løsning til %s · opgave %s (%s), %s.\n%s\nDu har nu %s %s at rette: %s.\n\nRet den her: https://mabugi.github.io/traeningsgym/#admin/r2/%s\n\n(Du får denne mail, fordi du er %s i Mentorgruppen. Du kan altid slå mails fra under Admin → Runde 2 eller med linket herunder.)',
+      'text', format(E'%s har indsendt en løsning til %s · opgave %s (%s), %s.\n%s\nDu har nu %s %s at rette: %s.\n\nRet den her: https://mabugi.github.io/mentorgruppen/#admin/r2/%s\n\n(Du får denne mail, fordi du er %s i Mentorgruppen. Du kan altid slå mails fra under Admin → Runde 2 eller med linket herunder.)',
         coalesce(s.display_name, 'En elev'), initcap(s.topic), s.nr, s.source,
         concat_ws(' + ', case when s.tex is not null then 'skrevet i LaTeX' end,
                   case cardinality(s.images) when 0 then null when 1 then '1 side' else cardinality(s.images) || ' sider' end),
