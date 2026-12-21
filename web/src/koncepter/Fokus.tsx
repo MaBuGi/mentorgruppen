@@ -48,7 +48,8 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
   // Vagten: forlader man en uløst opgave (til noget uden for dette koncept), spørges der først.
   const blokér = useCallback((to: string) => {
     const t = to.replace(/^#/, '');
-    if (sti.stage !== 'opg' || !p || loest(p) || t.startsWith(`koncept/${k.id}`)) return false;
+    // "Åbn i tegnebræt" er en del af at arbejde med opgaven (tilbage-linket fører hertil igen).
+    if (sti.stage !== 'opg' || !p || loest(p) || t.startsWith(`koncept/${k.id}`) || t === 'tegn/opgave') return false;
     setSpoerg(t);
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps

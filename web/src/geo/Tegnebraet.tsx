@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { AABEN_OPGAVE, type AabenOpgave } from './Figur';
 import GeoFigur from './GeoFigur';
-import type { Scene } from './kernel';
+import { laesScene, type Scene } from './kernel';
 import eksempler from './eksempler.json';
 
 // Tegnebrættet (#tegn): et frit lærred til euklidisk geometri, plus nogle færdige figurer at gå på opdagelse i.
@@ -17,13 +18,27 @@ const SAADAN: [string, string][] = [
   ['Højreklik', 'eller Delete: slet det, du selv har tegnet (langt tryk på telefon)'],
   ['Taster', 'P parallel, N vinkelret, M midtpunkt, B vinkelhalvering, S spejling, T tangent, R radikalakse, O omskreven cirkel, I indskreven cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K multiplikation. Tryk ? for hele oversigten'],
   ['Afspil', 'tegn hele figuren op igen, som i en manim-video'],
+  ['LaTeX', 'figuren som TikZ, klar til at kopiere ind i din besvarelse'],
   ['Python', 'figuren som Python-fil (mgeo), som virker både her på siden og i manim'],
+  ['Åbn i tegnebræt', 'under en opgaves figur: tegn videre på opgaven her; det, du tegner, står også ved opgaven'],
   ['Ctrl+Z', 'fortryd · Esc eller samme tast igen: afbryd'],
 ];
 
+// Den opgave, der sidst blev åbnet med "Åbn i tegnebræt" (Figur.tsx).
+function aabenOpgave(): (AabenOpgave & { scene: Scene }) | null {
+  try {
+    const o = JSON.parse(localStorage.getItem(AABEN_OPGAVE) ?? 'null') as AabenOpgave | null;
+    const scene = o && laesScene(o.figure);
+    return o && scene ? { ...o, scene } : null;
+  } catch { return null; }
+}
+
 export default function Tegnebraet() {
-  const [valgt, setValgt] = useState(FIGURER[0].id);
-  const f = FIGURER.find((x) => x.id === valgt) ?? FIGURER[0];
+  const opg = useMemo(aabenOpgave, []);
+  const figurer = useMemo(() => (opg ? [{ id: 'opgave', titel: 'Opgavens figur', scene: opg.scene }, ...FIGURER] : FIGURER), [opg]);
+  const [valgt, setValgt] = useState(() => (opg && location.hash.startsWith('#tegn/opgave') ? 'opgave' : FIGURER[0].id));
+  const f = figurer.find((x) => x.id === valgt) ?? figurer[0];
+  const gemKey = f.id === 'opgave' && opg ? `opg:${opg.id}` : `tegn:${f.id}`;
   return (
     <div className="mx-auto max-w-5xl space-y-4" style={{ ['--f' as string]: 'var(--f-geometri)' }}>
       <div>
@@ -34,7 +49,7 @@ export default function Tegnebraet() {
         </p>
       </div>
       <div className="flex flex-wrap gap-2" role="tablist">
-        {FIGURER.map((x) => (
+        {figurer.map((x) => (
           <button key={x.id} role="tab" aria-selected={x.id === valgt} onClick={() => setValgt(x.id)}
             className={'rounded-full px-3 py-1.5 text-sm font-semibold transition ' + (x.id === valgt ? 'text-on-f' : 'ring-1 ring-slate-300 hover:bg-slate-100')}
             style={x.id === valgt ? { background: 'var(--f-geometri)' } : undefined}>
@@ -43,7 +58,10 @@ export default function Tegnebraet() {
         ))}
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
-        <GeoFigur key={f.id} scene={f.scene} gemKey={`tegn:${f.id}`} sandkasse maxH={Math.max(300, Math.min(540, innerHeight - 300))} />
+        {f.id === 'opgave' && opg && (
+          <a href={opg.tilbage} className="mb-2 inline-block text-sm font-semibold text-tc hover:underline">← Tilbage til opgaven</a>
+        )}
+        <GeoFigur key={gemKey} scene={f.scene} gemKey={gemKey} sandkasse opgave={f.id === 'opgave'} maxH={Math.max(300, Math.min(540, innerHeight - 300))} />
       </div>
       <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
         <summary className="cursor-pointer font-semibold">Sådan bruger du tegnebrættet</summary>

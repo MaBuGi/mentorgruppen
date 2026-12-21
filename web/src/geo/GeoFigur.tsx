@@ -8,6 +8,7 @@ import {
   spejling, tangent, tyngde, type Anker, type Cirkel, type HomObjekt,
 } from './konstr';
 import { tilMgeo } from './mgeo';
+import { tilTikz } from './tikz';
 import { Kbd, TastOversigt, VAERKTOEJ, VAERKTOEJ_AF, vaerktoejAf, type Vaerktoej } from './taster';
 
 // En interaktiv geometrifigur (euklidisk geometri i manim-stil).
@@ -22,6 +23,7 @@ import { Kbd, TastOversigt, VAERKTOEJ, VAERKTOEJ_AF, vaerktoejAf, type Vaerktoej
 //   cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K homoteti. Er musen over en linje, et punkt, en cirkel eller
 //   en vinkel, når tasten trykkes, er den allerede valgt. L/C/V over et punkt: linje, cirkel eller vinkel derfra.
 //   Konstruktionerne ligger i konstr.ts; forhåndsvisningen kører den samme konstruktion på prøve.
+// - "LaTeX": tegningen som TikZ (tikz.ts), til en besvarelse. "Åbn i tegnebræt" (aabn): opgavens figur på det store bræt.
 // - "Python": tegningen som mgeo-fil (mgeo.ts → tools/geo/mgeo.py), der kan bruges på siden og i manim.
 // - Elevens egne objekter gemmes i browseren (localStorage) under gemKey; Fortryd/Gendan/Nulstil står under figuren.
 // Farverne er CSS-variabler (--geo-* i styles.css), så figuren følger lyst/mørkt tema uden at tegne om.
@@ -52,8 +54,10 @@ const grader = (g: number) => {
   return (Math.abs(g - r) < 0.05 ? String(r) : g.toFixed(1).replace('.', ',')) + '°';
 };
 
-export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse = false, maxH = 380, className }: {
+export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse = false, maxH = 380, className, aabn, opgave = false }: {
   scene: Scene; gemKey?: string; redigerbar?: boolean; sandkasse?: boolean; maxH?: number; className?: string;
+  aabn?: () => void; // "Åbn i tegnebræt" (opgavefigurer)
+  opgave?: boolean; // en opgaves figur på tegnebrættet: vinkelmålene følger opgaven (i en vinkeljagt ville de afsløre svaret)
 }) {
   const noegle = gemKey ? `geo:v1:${gemKey}` : null;
   const givne = scene.ops;
@@ -65,13 +69,13 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
   const [skaerm, setSkaerm] = useState<Vec | null>(null); // musen i px (til navneskiltet)
   const [tilst, setTilst] = useState<Tilstand>({ k: 'fri' });
   const [shift, setShift] = useState(false);
-  const [visMaal, setVisMaal] = useState(scene.maal === true || sandkasse);
-  const maalKnap = sandkasse || !!scene.maal;
+  const [visMaal, setVisMaal] = useState(scene.maal === true || (sandkasse && !opgave));
+  const maalKnap = (sandkasse && !opgave) || !!scene.maal;
   const [intro, setIntro] = useState(() => !reduceret());
   const [nulstil, setNulstil] = useState(false);
   const [afspil, setAfspil] = useState(false); // intro-animationen kører over hele figuren (også elevens egne)
   const [visTaster, setVisTaster] = useState(false);
-  const [python, setPython] = useState<string | null>(null);
+  const [eksport, setEksport] = useState<Eksport | null>(null);
   const [faktor, setFaktor] = useState('2'); // homotetifaktoren
   const [W, setW] = useState(0);
   const boks = useRef<HTMLDivElement>(null);
@@ -515,8 +519,8 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     const key = (e: KeyboardEvent) => {
       setShift(e.shiftKey);
       if (e.type !== 'keydown') return;
-      if (visTaster || python !== null) { // oversigten eller Python-vinduet er åbent
-        if (e.key === 'Escape' || (visTaster && e.key === '?')) { setVisTaster(false); setPython(null); e.preventDefault(); e.stopPropagation(); }
+      if (visTaster || eksport !== null) { // oversigten eller eksport-vinduet er åbent
+        if (e.key === 'Escape' || (visTaster && e.key === '?')) { setVisTaster(false); setEksport(null); e.preventDefault(); e.stopPropagation(); }
         return;
       }
       if ((e.target as HTMLElement)?.closest?.('input,textarea')) return;
@@ -839,8 +843,17 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
               className="rounded-md px-2 py-1 font-semibold transition hover:bg-slate-100 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent">
               Afspil
             </button>}
+            {aabn && <button type="button" onClick={aabn} title="Åbn figuren på det store tegnebræt, med alle konstruktionstasterne"
+              className="rounded-md px-2 py-1 font-semibold transition hover:bg-slate-100 hover:text-fg">
+              Åbn i tegnebræt
+            </button>}
+            {sandkasse && <button type="button" disabled={!alle.length} title="Figuren som LaTeX (TikZ), til din besvarelse"
+              onClick={() => { const t = tilTikz(scene, alle); setEksport({ slags: 'latex', kode: t.figur, fil: t.dokument }); }}
+              className="rounded-md px-2 py-1 font-semibold transition hover:bg-slate-100 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent">
+              LaTeX
+            </button>}
             {sandkasse && <button type="button" disabled={!alle.length} title="Figuren som Python-fil (mgeo), til siden og til manim"
-              onClick={() => setPython(tilMgeo(scene, alle))}
+              onClick={() => { const k = tilMgeo(scene, alle); setEksport({ slags: 'python', kode: k, fil: k }); }}
               className="rounded-md px-2 py-1 font-semibold transition hover:bg-slate-100 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent">
               Python
             </button>}
@@ -865,7 +878,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
         </div>
       )}
       {visTaster && <TastOversigt onLuk={() => setVisTaster(false)} />}
-      {python !== null && <PythonVindue kode={python} onLuk={() => setPython(null)} />}
+      {eksport !== null && <EksportVindue {...eksport} onLuk={() => setEksport(null)} />}
     </div>
   );
 }
@@ -916,32 +929,44 @@ function konstrHjaelp(t: Konstr): string {
   }
 }
 
-function PythonVindue({ kode, onLuk }: { kode: string; onLuk: () => void }) {
+type Eksport = { slags: 'python' | 'latex'; kode: string; fil: string };
+const EKSPORT = {
+  python: {
+    titel: 'Figuren som Python (mgeo)', filnavn: 'figur.py', mime: 'text/x-python',
+    tekst: <>Konstruktionerne står som konstruktioner (Midpoint, Circumcircle, Parallel …), så du kan flytte A, B og C i filen, og resten følger med.
+      Filen bruger <code>tools/geo/mgeo.py</code>: på platformen som <code>Figur: figur.py</code> i en opgave, og i manim med <code>to_manim(load("figur.py"))</code>.</>,
+  },
+  latex: {
+    titel: 'Figuren som LaTeX (TikZ)', filnavn: 'figur.tex', mime: 'application/x-tex',
+    tekst: <>Kopiér figuren ind i din besvarelse, der hvor den skal stå, og skriv <code>\usepackage{'{tikz}'}</code> i preamblen
+      (det står allerede i besvarelses-skabelonen). <i>Hent figur.tex</i> giver et lille dokument med kun figuren.</>,
+  },
+};
+
+function EksportVindue({ slags, kode, fil, onLuk }: Eksport & { onLuk: () => void }) {
+  const e = EKSPORT[slags];
   const [kopieret, setKopieret] = useState(false);
   const kopier = async () => {
     try { await navigator.clipboard.writeText(kode); setKopieret(true); setTimeout(() => setKopieret(false), 1500); } catch { /* ingen adgang: markér selv teksten */ }
   };
   const hent = () => {
-    const url = URL.createObjectURL(new Blob([kode], { type: 'text/x-python' }));
+    const url = URL.createObjectURL(new Blob([fil], { type: e.mime }));
     const a = document.createElement('a');
-    a.href = url; a.download = 'figur.py'; a.click();
+    a.href = url; a.download = e.filnavn; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onLuk} role="dialog" aria-label="Figuren som Python">
-      <div className="flex max-h-full w-full max-w-3xl flex-col rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onLuk} role="dialog" aria-label={e.titel}>
+      <div className="flex max-h-full w-full max-w-3xl flex-col rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-xl" onClick={(ev) => ev.stopPropagation()}>
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">Figuren som Python (mgeo)</h2>
+          <h2 className="text-lg font-bold">{e.titel}</h2>
           <div className="flex gap-1">
             <button type="button" onClick={kopier} className="rounded-md bg-tc-light px-3 py-1 font-semibold text-tc">{kopieret ? 'Kopieret!' : 'Kopiér'}</button>
-            <button type="button" onClick={hent} className="rounded-md px-3 py-1 font-semibold hover:bg-slate-100">Hent figur.py</button>
+            <button type="button" onClick={hent} className="rounded-md px-3 py-1 font-semibold hover:bg-slate-100">Hent {e.filnavn}</button>
             <button type="button" onClick={onLuk} className="rounded-md px-2 py-1 font-semibold hover:bg-slate-100">Luk</button>
           </div>
         </div>
-        <p className="mb-3 text-slate-500">
-          Konstruktionerne står som konstruktioner (Midpoint, Circumcircle, Parallel …), så du kan flytte A, B og C i filen, og resten følger med.
-          Filen bruger <code>tools/geo/mgeo.py</code>: på platformen som <code>Figur: figur.py</code> i en opgave, og i manim med <code>to_manim(load("figur.py"))</code>.
-        </p>
+        <p className="mb-3 text-slate-500">{e.tekst}</p>
         <pre className="min-h-0 flex-1 overflow-auto rounded-lg bg-slate-100 p-3 font-mono text-xs leading-5 text-fg">{kode}</pre>
       </div>
     </div>
