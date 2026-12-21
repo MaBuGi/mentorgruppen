@@ -46,6 +46,9 @@ assert.equal(await num('4^20-4·3·2^18'), '1099508482048');
 assert.equal(await num('12*7^5'), '201684');
 assert.equal(await num('2^99999'), null); // for stor eksponent
 assert.equal(await num('2^^3'), null);
+assert.equal(await num('-2^2018'), (-(2n ** 2018n)).toString());
+assert.equal(await num('3^2006'), (3n ** 2006n).toString());
+for (const s of ['2^2501', '9^9999999', '2^99999999999', '1234567890^2000']) assert.equal(await num(s), null, s);
 ok('r2_num læser også potenser og simple udtryk (5^65, 2^98-1, 4^20-4·3·2^18)');
 
 console.log('r2_check');

@@ -226,6 +226,8 @@ def runde2_opgaver():
 
 def num_ok(s):
     s = s.replace(' ', '').replace(',', '.').replace('−', '-')
+    if any(int(e) > 2500 for e in re.findall(r'\^(\d+)', s)):
+        return None  # r2_num i schema.sql læser ikke større eksponenter
     return (re.fullmatch(r'[+-]?(\d+\.?\d*|\.\d+)', s) or re.fullmatch(r'[+-]?\d+/[+-]?[1-9]\d*', s)
             or re.fullmatch(r'[+-]?\d+(\^\d+)?([*·×]\d+(\^\d+)?)*([+-]\d+(\^\d+)?([*·×]\d+(\^\d+)?)*)*', s))
 

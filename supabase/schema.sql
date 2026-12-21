@@ -1405,7 +1405,9 @@ begin
         led := 1;
         foreach f in array string_to_array(m[2], '*') loop
           if position('^' in f) > 0 then
-            if split_part(f, '^', 2)::int > 400 then return null; end if;
+            -- Loft over eksponenten og antallet af cifre, så ingen kan sætte serveren til at regne på 9^9999999.
+            if length(split_part(f, '^', 2)) > 4 or split_part(f, '^', 2)::int > 2500
+               or split_part(f, '^', 2)::int * length(split_part(f, '^', 1)) > 8000 then return null; end if;
             led := led * power(split_part(f, '^', 1)::numeric, split_part(f, '^', 2)::int);
           else
             led := led * f::numeric;
