@@ -4,6 +4,7 @@
 import type { Niveau } from '../api';
 import { ANDENGRAD, BROEKER, KVADRAT, LIGNINGER, POTENSER, SYSTEMER } from './regneteknik';
 import { BEVIS, STORE_SYSTEMER, TILFAELDE, TRAEK } from './forklaringer';
+import KURATOR from './kurator.json';
 
 export type Felt = 'regneteknik' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
 // Et trin i et video-forløb: en video (fil i bucket 'r2_media' under koncept/<id>/) eller en opgave at tænke over
@@ -38,7 +39,8 @@ export const feltFarve = (f: Felt) => `var(--f-${f})`;
 const k = (felt: Felt, id: string, navn: string, kort: string, ikon: string, video?: Video): Koncept => ({ id, felt, navn, kort, ikon, video });
 const r = (id: string, navn: string, kort: string, ikon: string, laer: Laer[]): Koncept => ({ id, felt: 'regneteknik', navn, kort, ikon, laer });
 
-export const KONCEPTER: Koncept[] = [
+// Grundlisten. Kuratorens valg (kurator.json, skrevet af ~/TC/GM/kurator/kurator.py) lægges ovenpå i KONCEPTER.
+export const GRUND: Koncept[] = [
   // Regneteknik: "Grundlæggende regneteknik" (Ryelund, Friis og Friis, TalentCamp 2014), forklaringerne i regneteknik/.
   r('broeker', 'Brøker', 'Regnereglerne for brøker, og forkortning med primtalsfaktorisering.', 'broeker', BROEKER),
   r('potenser', 'Potenser', 'Potensregnereglerne, negative eksponenter og rødder som potenser.', 'potenser', POTENSER),
@@ -135,6 +137,22 @@ export const KONCEPTER: Koncept[] = [
   k('kombinatorik', 'skuffeprincippet', 'Skuffeprincippet', 'Flere duer end huller: to må dele.', 'skuffe'),
   k('kombinatorik', 'farvelaegning', 'Farvelægning', 'Farv brættet, og se, hvad der er umuligt.', 'farve'),
 ];
+
+// Kuratorens valg pr. koncept: teori-delenes (laer) placering, titel, og om de er skjult. En del genkendes på sin
+// nøgle (fil for klip, ellers den oprindelige titel). Dele, kuratoren ikke nævner, bliver stående som i GRUND.
+type Valg = { laer?: { noegle: string; efter: number; titel: string; skjult?: boolean }[] };
+export const laerNoegle = (l: Laer) => ('fil' in l ? l.fil : l.titel);
+function kurater(k: Koncept): Koncept {
+  const v = (KURATOR as Record<string, Valg>)[k.id];
+  if (!v?.laer || !k.laer) return k;
+  const valg = new Map(v.laer.map((x) => [x.noegle, x]));
+  const laer = k.laer.flatMap((l) => {
+    const x = valg.get(laerNoegle(l));
+    return !x ? [l] : x.skjult ? [] : [{ ...l, efter: x.efter, titel: x.titel }];
+  });
+  return { ...k, laer: laer.sort((a, b) => a.efter - b.efter) };
+}
+export const KONCEPTER: Koncept[] = GRUND.map(kurater);
 export const koncept = (id: string) => KONCEPTER.find((c) => c.id === id);
 
 // Sværhedsgrad som i Georg Mohr 2. runde: opgave 1–2, 3 eller 4–5. Farverne er Tokyo Nights grøn, gul og rød.
