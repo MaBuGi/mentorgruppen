@@ -402,6 +402,27 @@ const spil = (
   </Svg>
 );
 
+const bevis = (
+  <Svg>
+    <Box x={32} y={22} s={20} h={22} />
+    <path d="M18,24 L28,29 M18,30 L28,35 M36,29 L46,24 M36,35 L42,32" className="k" strokeWidth="2" />
+    <rect x="40" y="34" width="8" height="8" className="d" transform="skewY(-26.5)" style={{ transformOrigin: '44px 38px' }} />
+  </Svg>
+);
+const tilfaelde = (
+  <Svg>
+    <path d="M32,54 L32,36 M32,36 L16,22 M32,36 L48,22 M32,36 L32,18" className="k" fill="none" strokeWidth="3" />
+    <Ball x={16} y={18} r={6} /><Ball x={32} y={14} r={6} /><Ball x={48} y={18} r={6} />
+  </Svg>
+);
+const traek = (
+  <Svg>
+    <Box x={14} y={38} s={8} h={8} /><Box x={32} y={30} s={8} h={14} /><Box x={50} y={22} s={8} h={20} />
+    <path d="M20,30 Q24,20 28,22 M38,22 Q42,12 46,14" className="k" fill="none" strokeWidth="2.5" />
+    <polygon points="28,18 30,24 25,23" className="k" /><polygon points="46,10 48,16 43,15" className="k" />
+  </Svg>
+);
+
 // ---------------------------------------------------------------- Felternes ikoner
 const felt_regne = (
   <Svg>
@@ -418,6 +439,7 @@ export const KONCEPT_IKON: Record<string, ReactNode> = {
   kvadratsaetninger, primtal, modulaer, delelighed, paritet, sfd, sidsteciffer, diofantisk,
   arealer, trigonometri, vinkeljagt, inversion, pythagoras, ligedannet, cirkel, punktspotens, centre, indskrivelig, homoteti,
   taeldet, skuffe, pascal, binomial, graf, rekursion, invarianter, farve, spil,
+  bevis, tilfaelde, traek,
   felt_regne,
 };
 

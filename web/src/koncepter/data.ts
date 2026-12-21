@@ -3,6 +3,7 @@
 // (r2_problems.concept = id, se tools/build_koncepter.py). Et koncept uden opgaver vises som "kommer snart".
 import type { Niveau } from '../api';
 import { ANDENGRAD, BROEKER, KVADRAT, LIGNINGER, POTENSER, SYSTEMER } from './regneteknik';
+import { BEVIS, STORE_SYSTEMER, TILFAELDE, TRAEK } from './forklaringer';
 
 export type Felt = 'regneteknik' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
 // Et trin i et video-forløb: en video (fil i bucket 'r2_media' under koncept/<id>/) eller en opgave at tænke over
@@ -46,6 +47,9 @@ export const KONCEPTER: Koncept[] = [
   r('kvadratsaetninger', 'Kvadratsætninger', '\\((a+b)^2\\), \\((a-b)^2\\), \\((a+b)(a-b)\\) og kvadratkomplementering.', 'kvadratsaetninger', KVADRAT),
   r('ligningssystemer', 'Ligningssystemer', 'Kvadratiske ligningssystemer løst med substitutionsmetoden.', 'ligningssystemer', SYSTEMER),
 
+  { ...k('algebra', 'bevisteknikker', 'Bevisteknikker', 'Direkte bevis, kontraposition, modstrid, induktion og antag uden tab af generalitet. Og sådan skriver du en besvarelse.', 'bevis'), laer: BEVIS },
+  { ...k('algebra', 'tilfaelde', 'Opdeling i tilfælde', 'Fortegn, rester og faktorpar: del op, og løs hvert tilfælde for sig.', 'tilfaelde'), laer: TILFAELDE },
+  { ...k('algebra', 'store-systemer', 'Store ligningssystemer', 'Tre ubekendte og symmetri: læg sammen, gang sammen, sum og produkt.', 'ligningssystemer'), laer: STORE_SYSTEMER },
   k('algebra', 'foelger', 'Følger', 'Mønstre, differenser og rekursive formler.', 'foelger'),
   k('algebra', 'teleskopsummer', 'Teleskopsummer', 'Summer, hvor næsten alt går ud.', 'teleskop'),
   k('algebra', 'uligheder', 'Uligheder', 'Kvadrater er ikke-negative, og AM–GM.', 'uligheder'),
@@ -126,6 +130,7 @@ export const KONCEPTER: Koncept[] = [
   k('kombinatorik', 'spilstrategier', 'Spilstrategier', 'Vindende stillinger og symmetri.', 'spil'),
   k('kombinatorik', 'grafteori', 'Grafteori', 'Punkter og kanter: grader, veje og træer.', 'graf'),
   k('kombinatorik', 'rekursion', 'Rekursion', 'Løs det store problem med de små.', 'rekursion'),
+  { ...k('kombinatorik', 'traek', 'Serie af træk', 'Hvad kan man nå? Regn baglæns, find invarianten, og vis at det stopper.', 'traek'), laer: TRAEK },
   k('kombinatorik', 'invarianter', 'Invarianter', 'Find det, der aldrig ændrer sig.', 'invarianter'),
   k('kombinatorik', 'skuffeprincippet', 'Skuffeprincippet', 'Flere duer end huller: to må dele.', 'skuffe'),
   k('kombinatorik', 'farvelaegning', 'Farvelægning', 'Farv brættet, og se, hvad der er umuligt.', 'farve'),
