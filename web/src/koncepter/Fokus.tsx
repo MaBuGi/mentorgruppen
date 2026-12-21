@@ -15,7 +15,7 @@ import Figur from '../geo/Figur';
 // Fokus-tilstand for ét koncept: hele skærmen, kun ✕, fremdriftsbjælken og lyd-knappen øverst.
 // #koncept/<id>          start: ikon, titel, "Se video" og "Gå direkte til opgaver"
 // #koncept/<id>/video    videoen
-// #koncept/<id>/opg/<n>  opgave n (1, 2, …)
+// #koncept/<id>/opg/<n>  siden med opgave n: alle opgaverne mellem to dele af oplægget står på samme side
 // #koncept/<id>/laer/<n> den del af oplægget, der står efter opgave n
 
 export type FokusSti = { id: string; stage: 'start' | 'video' | 'opg' | 'laer'; n: number };
@@ -23,6 +23,16 @@ export function parseFokus(hash: string): FokusSti | null {
   const m = /^#?koncept\/([a-z0-9-]+)(?:\/(video|opg|laer)(?:\/(\d+))?)?$/.exec(hash);
   if (!m || !koncept(m[1])) return null;
   return { id: m[1], stage: (m[2] as FokusSti['stage']) ?? 'start', n: Math.max(m[2] === 'laer' ? 0 : 1, Number(m[3] ?? 1)) };
+}
+
+// Siden med opgave n: opgaverne fra+1 … til, dvs. dem mellem to dele af oplægget (forklaringssider eller klip).
+// Har konceptet intet oplæg, står opgaverne én ad gangen.
+export function sektion(laer: Laer[] | undefined, antal: number, n: number): { fra: number; til: number } {
+  if (!laer?.length) return { fra: n - 1, til: n };
+  return {
+    fra: Math.max(0, ...laer.map((l) => l.efter).filter((e) => e < n)),
+    til: Math.min(antal, ...laer.map((l) => l.efter).filter((e) => e >= n)),
+  };
 }
 
 // App spørger vagten, før hashen skifter væk fra en uløst opgave. true = blokeret (vagten viser "Er du sikker?").
@@ -33,27 +43,68 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
   const farve = feltFarve(k.felt);
   const probs = useMemo(() => data.problems.filter((p) => p.concept === k.id), [data.problems, k.id]);
   const f = fremdrift(data, k.id);
-  const p = sti.stage === 'opg' ? probs[Math.min(sti.n, probs.length) - 1] : undefined;
+  const paaOpg = sti.stage === 'opg' && probs.length > 0;
+  const stiN = Math.min(sti.n, probs.length);
+  const [aktiv, setAktiv] = useState(stiN); // den opgave på siden, eleven arbejder med
+  const sek = useMemo(() => (paaOpg ? sektion(k.laer, probs.length, stiN) : null), [paaOpg, k.laer, probs.length, stiN]);
+  const n = sek ? Math.min(Math.max(aktiv, sek.fra + 1), sek.til) : 0;
+  const p = sek ? probs[n - 1] : undefined;
   const loest = (x?: R2Problem) => !!x && !!data.status[x.id]?.solved;
   const [spoerg, setSpoerg] = useState<string | null>(null); // hash, eleven vil hen til
   const [fest, setFest] = useState<'lille' | 'stor' | null>(null);
 
   const gaa = useCallback((to: string) => { location.hash = to; }, []);
   const laer = sti.stage === 'laer' ? k.laer?.find((l) => l.efter === sti.n) : undefined;
-  // Fra opgave n videre til n+1: står der en del af oplægget imellem, kommer den først.
-  const tilOpg = (n: number) => {
-    const fra = sti.stage === 'opg' ? sti.n : 0;
-    gaa(n === fra + 1 && k.laer?.some((l) => l.efter === fra) ? `koncept/${k.id}/laer/${fra}` : `koncept/${k.id}/opg/${n}`);
+  // Hen til opgave m på siden (og skrivemærket i svarfeltet, når der er en mus/et tastatur).
+  const visOpg = useCallback((m: number, foerste: boolean, blidt: boolean) => {
+    setAktiv(m);
+    const el = document.getElementById(`opg-${m}`);
+    if (foerste) scrollTo(0, 0);
+    else el?.scrollIntoView({ behavior: blidt ? 'smooth' : 'auto', block: 'start' });
+    if (matchMedia('(pointer: fine)').matches) el?.querySelector<HTMLInputElement>('input[data-svar]')?.focus({ preventScroll: true });
+  }, []);
+  const forrigeSek = useRef<number | null>(null); // siden, der blev vist sidst: inden for samme side rulles der blidt
+  useEffect(() => {
+    if (!sek || !data.loaded) { forrigeSek.current = null; scrollTo(0, 0); return; }
+    visOpg(stiN, stiN === sek.fra + 1, forrigeSek.current === sek.fra);
+    forrigeSek.current = sek.fra;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sti.stage, sti.n, sek?.fra, data.loaded, visOpg]);
+  const tilOpg = (m: number) => {
+    if (sek && m === sti.n) visOpg(m, m === sek.fra + 1, true); // hashen ændrer sig ikke
+    else gaa(`koncept/${k.id}/opg/${m}`);
   };
-  // Vagten: forlader man en uløst opgave (til noget uden for dette koncept), spørges der først.
+  const harLaer = (e: number) => !!k.laer?.some((l) => l.efter === e);
+  const tilbage = !sek ? undefined
+    : harLaer(sek.fra) ? () => gaa(`koncept/${k.id}/laer/${sek.fra}`)
+    : sek.fra > 0 ? () => tilOpg(sek.fra) : undefined;
+  const videre = !sek ? undefined
+    : harLaer(sek.til) ? () => gaa(`koncept/${k.id}/laer/${sek.til}`)
+    : sek.til < probs.length ? () => tilOpg(sek.til + 1) : undefined;
+  const sideLoest = !!sek && probs.slice(sek.fra, sek.til).every((x) => loest(x));
+  // Er den aktive opgave løst, går Enter videre til den næste (ikke når man skriver i et felt, står på en knap
+  // eller har en dialog åben).
+  useEffect(() => {
+    if (!sek || !loest(p)) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.repeat || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
+      if ((e.target as HTMLElement).closest('textarea, input, select, button, a, [contenteditable="true"]')) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      if (n < sek.til) tilOpg(n + 1); else videre?.();
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  });
+  // Vagten: forlader man en side med uløste opgaver (til noget uden for dette koncept), spørges der først.
   const blokér = useCallback((to: string) => {
     const t = to.replace(/^#/, '');
     // "Åbn i tegnebræt" er en del af at arbejde med opgaven (tilbage-linket fører hertil igen).
-    if (sti.stage !== 'opg' || !p || loest(p) || t.startsWith(`koncept/${k.id}`) || t === 'tegn/opgave') return false;
+    if (sti.stage !== 'opg' || !p || sideLoest || t.startsWith(`koncept/${k.id}`) || t === 'tegn/opgave') return false;
     setSpoerg(t);
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sti.stage, p?.id, data.status, k.id]);
+  }, [sti.stage, p?.id, sideLoest, k.id]);
   useEffect(() => { vagt.fn = blokér; return () => { vagt.fn = null; }; }, [blokér]);
   const luk = () => { if (!blokér('trae')) gaa('trae'); };
   useEffect(() => {
@@ -94,7 +145,7 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
             <IkonKryds className="h-6 w-6" />
           </button>
           <Segmenter probs={probs} data={data} aktiv={p?.id} farve={farve} laer={k.laer} aktivLaer={laer?.efter}
-            onPick={(n) => gaa(`koncept/${k.id}/opg/${n}`)} onLaer={(n) => gaa(`koncept/${k.id}/laer/${n}`)} />
+            onPick={tilOpg} onLaer={(n) => gaa(`koncept/${k.id}/laer/${n}`)} />
           <LydKnap />
         </div>
       </header>
@@ -106,9 +157,21 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
         {sti.stage === 'video' && <VideoTrin api={api} k={k} harOpg={probs.length > 0} onOpg={() => gaa(`koncept/${k.id}/opg/${foersteUloeste}`)} />}
         {sti.stage === 'opg' && !data.loaded && <div className="py-20 text-center text-slate-500">Henter …</div>}
         {sti.stage === 'opg' && data.loaded && !p && <Tom k={k} />}
-        {p && <Opgave key={p.id} api={api} data={data} p={p} n={probs.indexOf(p) + 1} antal={probs.length}
-          subs={data.subs.filter((s) => s.problem_id === p.id)}
-          onNav={tilOpg} />}
+        {sek && p && (
+          <div className="space-y-6">
+            {probs.slice(sek.fra, sek.til).map((x, i) => (
+              <Opgave key={x.id} api={api} data={data} p={x} n={sek.fra + i + 1} onAktiv={setAktiv}
+                subs={data.subs.filter((s) => s.problem_id === x.id)} />
+            ))}
+            <div className="flex items-center justify-between">
+              <button onClick={tilbage} disabled={!tilbage} className="rounded-xl px-4 py-2 font-semibold text-slate-600 hover:bg-slate-100 disabled:invisible">← Forrige</button>
+              {videre
+                ? <button onClick={videre} className={'rounded-xl px-5 py-2.5 font-bold transition ' + (sideLoest ? 'bliv-puls text-on-f' : 'ring-1 ring-slate-300 hover:bg-slate-50')}
+                    style={sideLoest ? { background: farve, ['--puls' as string]: farve } : undefined}>{k.laer?.length ? 'Videre' : 'Næste opgave'} →{sideLoest && <kbd className="ml-2 hidden rounded border border-current/40 px-1.5 text-xs font-semibold opacity-70 sm:inline">Enter</kbd>}</button>
+                : <a href="#trae" className="rounded-xl px-5 py-2.5 font-bold ring-1 ring-slate-300 hover:bg-slate-50">Tilbage til træet</a>}
+            </div>
+          </div>
+        )}
         {sti.stage === 'laer' && (laer
           ? <LaerTrin key={laer.efter} api={api} k={k} l={laer} farve={farve} sidst={laer.efter >= probs.length}
               onVidere={() => gaa(laer.efter >= probs.length ? 'trae' : `koncept/${k.id}/opg/${laer.efter + 1}`)} />
@@ -472,7 +535,7 @@ function LaerTrin({ api, k, l, farve, sidst, onVidere }: { api: Api; k: Koncept;
         hent={(n) => api.kVideo(`koncept/${k.id}/${l.fil}_${String(n + 1).padStart(2, '0')}.mp4`)} />
       <div className="mt-4 flex justify-end">
         <button onClick={onVidere} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50">
-          {sidst ? 'Tilbage til træet' : 'Spring over: videre til næste opgave'} →
+          {sidst ? 'Tilbage til træet' : 'Spring over: videre til opgaverne'} →
         </button>
       </div>
     </div>
@@ -526,8 +589,8 @@ function Forhaand({ type, form, svar }: { type: 'udtryk' | 'loesninger'; form: s
   return <div className="mt-2 text-sm text-slate-600">Du har skrevet: <MathHtml html={`\\(${t}\\)`} inline /></div>;
 }
 
-function Opgave({ api, data, p, n, antal, subs, onNav }: {
-  api: Api; data: KData; p: R2Problem; n: number; antal: number; subs: R2Submission[]; onNav: (n: number) => void;
+function Opgave({ api, data, p, n, subs, onAktiv }: {
+  api: Api; data: KData; p: R2Problem; n: number; subs: R2Submission[]; onAktiv: (n: number) => void;
 }) {
   const k = koncept(p.concept!)!;
   const farve = feltFarve(k.felt);
@@ -543,12 +606,27 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
   const [loesning, setLoesning] = useState<string | null | undefined>(undefined); // undefined: ikke vist
   const [fejl, setFejl] = useState<string | null>(null);
 
+  // Der står flere opgaver på siden: en opgave er først set, når det meste af den har været på skærmen i et sekund.
+  const kort = useRef<HTMLDivElement>(null);
+  const [set, setSet] = useState(false);
+  useEffect(() => {
+    if (set) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const io = new IntersectionObserver((es) => {
+      const e = es[es.length - 1];
+      const synlig = e.intersectionRatio >= 0.6 || e.intersectionRect.height >= innerHeight * 0.5;
+      if (synlig) t ??= setTimeout(() => setSet(true), 1000);
+      else { clearTimeout(t); t = undefined; }
+    }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1] });
+    io.observe(kort.current!);
+    return () => { io.disconnect(); clearTimeout(t); };
+  }, [set]);
   // Første åbning gemmes (tidsgrænsen for løsningen).
   useEffect(() => {
-    if (!st || st.opened_at) return;
+    if (!set || !st || st.opened_at) return;
     void api.kOpen(p.id).then(data.reload).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.id, !!st]);
+  }, [p.id, !!st, set]);
   // Har eleven brugt hintet, låses løsningen op 15 minutter efter første åbning: hent status igen til den tid.
   useEffect(() => {
     if (!st?.hint || st.unlocked || !st.opened_at) return;
@@ -559,24 +637,8 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
   }, [st?.hint, st?.unlocked, st?.opened_at, data]);
   // Feedback tæller som set, når panelet med løsningerne er åbent.
   useEffect(() => {
-    if (upload && subs.some((s) => s.reviewed_at && !s.seen_at)) void api.r2Seen(p.id).then(data.reload).catch(() => {});
-  }, [upload, subs, api, p.id, data.reload]);
-
-  // Når opgaven er løst, går Enter videre til næste opgave (ikke når man skriver i et felt, står på en knap
-  // eller har en dialog åben).
-  useEffect(() => {
-    if (!loest || n >= antal) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || e.repeat || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
-      const t = e.target as HTMLElement;
-      if (t.closest('textarea, input, select, button, a, [contenteditable="true"]')) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
-      e.preventDefault();
-      onNav(n + 1);
-    };
-    addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
-  }, [loest, n, antal, onNav]);
+    if (set && upload && subs.some((s) => s.reviewed_at && !s.seen_at)) void api.r2Seen(p.id).then(data.reload).catch(() => {});
+  }, [set, upload, subs, api, p.id, data.reload]);
 
   async function tjek(e: React.FormEvent) {
     e.preventDefault();
@@ -630,7 +692,7 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
   const pending = subs.find((s) => !s.reviewed_at);
 
   return (
-    <div className="pop space-y-5">
+    <div ref={kort} id={`opg-${n}`} className="pop scroll-mt-20" onFocusCapture={() => onAktiv(n)} onPointerDownCapture={() => onAktiv(n)}>
       <div className={'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm ' + (loest ? 'rigtig-glimt' : '')}>
         <div className="h-1.5" style={{ background: niv.farve }} />
         <div className="p-6">
@@ -643,7 +705,7 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
               : subs.length > 0 && <StatusBadge status={status} />}
           </div>
           <MathHtml html={p.text} className="space-y-3 text-[17px] leading-relaxed" />
-          {p.figure && <Figur figure={p.figure} opgave={p.id} imgClass="mt-4 max-h-64" geoClass="mt-4" />}
+          {p.figure && <Figur figure={p.figure} opgave={p.id} tilbage={`#koncept/${k.id}/opg/${n}`} imgClass="mt-4 max-h-64" geoClass="mt-4" />}
           <R2Video api={api} problem={p.id} kind="opgave" autoplay />
 
           {p.numeric && (
@@ -657,7 +719,7 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
                 <>
                   <div key={ryst} className={'flex gap-2 ' + (ryst ? 'ryst' : '')}>
                     <input value={svar} onChange={(e) => { setSvar(e.target.value); setSvarMsg(null); }} inputMode={p.svartype === 'tal' ? 'decimal' : 'text'}
-                      autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus={matchMedia('(pointer: fine)').matches}
+                      autoComplete="off" autoCapitalize="off" spellCheck={false} data-svar
                       placeholder={PLADS[p.svartype](p.form)} aria-label="Dit svar" maxLength={p.svartype === 'tal' ? 40 : 120}
                       className={'min-w-0 flex-1 rounded-xl border-2 bg-white px-4 py-3 text-lg outline-none transition focus:ring-4 '
                         + (svarMsg && !svarMsg.ok ? 'border-rose-400 focus:ring-rose-400/20' : 'border-slate-300 focus:border-[var(--f)] focus:ring-[color-mix(in_srgb,var(--f)_25%,transparent)]')} />
@@ -729,14 +791,6 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
             </div>
           )}
         </div>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <button onClick={() => onNav(n - 1)} disabled={n <= 1} className="rounded-xl px-4 py-2 font-semibold text-slate-600 hover:bg-slate-100 disabled:invisible">← Forrige</button>
-        {n < antal
-          ? <button onClick={() => onNav(n + 1)} className={'rounded-xl px-5 py-2.5 font-bold transition ' + (loest ? 'bliv-puls text-on-f' : 'ring-1 ring-slate-300 hover:bg-slate-50')}
-              style={loest ? { background: farve, ['--puls' as string]: farve } : undefined}>Næste opgave →{loest && <kbd className="ml-2 hidden rounded border border-current/40 px-1.5 text-xs font-semibold opacity-70 sm:inline">Enter</kbd>}</button>
-          : <a href="#trae" className="rounded-xl px-5 py-2.5 font-bold ring-1 ring-slate-300 hover:bg-slate-50">Tilbage til træet</a>}
       </div>
     </div>
   );
