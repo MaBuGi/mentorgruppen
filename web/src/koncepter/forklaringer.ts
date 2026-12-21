@@ -35,13 +35,25 @@ $3 \mid n$  $a \equiv 1 \pmod 4$  $\angle ABC = 90^\circ$  $\triangle ABC$
 \end{align*}</pre>
 <p>Tag et skærmbillede af den færdige PDF, og indsend det under opgaven, som du plejer.</p>
 ` },
-  { efter: 2, titel: 'Kontraposition', html: s`
+  { efter: 7, titel: 'Tilfælde, skuffer og ekstremer', html: s`
+<p><b>Opdeling i tilfælde.</b> Del problemet op i tilfælde, der tilsammen dækker <em>alt</em>, og vis påstanden i hvert tilfælde, fx \(n\) lige / \(n\) ulige, eller resten ved division med \(3\). Mere om det i konceptet <em>Opdeling i tilfælde</em>.</p>
+<p><b>Skuffeprincippet.</b> Lægges \(n+1\) ting i \(n\) skuffer, er der en skuffe med mindst to. Kunsten er at vælge skufferne.</p>
+<p><b>Ekstremalprincippet.</b> Se på det største eller mindste element (den korteste afstand, det mindste modeksempel ...). Det har ofte en ekstra egenskab, du kan udnytte.</p>
+` },
+  { efter: 13, titel: 'Kontraposition', html: s`
 <p>"Hvis \(A\), så \(B\)" betyder det samme som "hvis ikke \(B\), så ikke \(A\)". Den anden form kaldes den <em>kontraponerede</em> påstand, og den er tit lettere at vise.</p>
 <p><b>Eksempel.</b> <em>Påstand:</em> hvis \(n^2\) er lige, så er \(n\) lige.<br>
 Direkte er det svært: hvad gør man med "\(n^2=2k\)"? Kontraponeret: hvis \(n\) er ulige, så er \(n^2\) ulige. Og det er let: \(n=2k+1\) giver \(n^2=4k^2+4k+1=2(2k^2+2k)+1\). \(\square\)</p>
 <p><b>Pas på:</b> "hvis \(A\), så \(B\)" er <em>ikke</em> det samme som "hvis \(B\), så \(A\)" (den omvendte påstand). Hvis det regner, er vejen våd; men vejen kan være våd, uden at det regner.</p>
 ` },
-  { efter: 4, titel: 'Induktion', html: s`
+  { efter: 16, titel: 'Modstrid', html: s`
+<p>Antag det modsatte af det, du vil vise, og ræsonnér dig frem til noget, der er umuligt. Så må antagelsen være forkert.</p>
+<p><b>Eksempel 1.</b> Der findes ikke heltal \(a,b\) med \(a^2-4b=2\).<br>
+Antag, at der gør. Så er \(a^2=4b+2\) lige, og dermed er \(a\) lige (se Kontraposition): \(a=2c\). Så er \(4c^2=4b+2\), dvs. \(2c^2=2b+1\). Men venstresiden er lige, og højresiden er ulige. Modstrid. \(\square\)</p>
+<p><b>Eksempel 2 (Euklid).</b> Der er uendeligt mange primtal.<br>
+Antag, at \(p_1,\dots,p_k\) er alle primtallene, og se på \(N=p_1p_2\cdots p_k+1\). \(N\) har en primfaktor \(q\), men ingen af \(p_i\)'erne går op i \(N\) (de giver alle resten \(1\)). Så er \(q\) et primtal, der ikke er på listen. Modstrid. \(\square\)</p>
+` },
+  { efter: 19, titel: 'Induktion', html: s`
 <p>Vil du vise, at en påstand \(P(n)\) gælder for alle \(n\ge1\), er det nok at vise to ting:</p>
 <ol class="list-decimal space-y-1 pl-6">
 <li><b>Basis:</b> \(P(1)\) er sand.</li>
@@ -51,20 +63,9 @@ Direkte er det svært: hvad gør man med "\(n^2=2k\)"? Kontraponeret: hvis \(n\)
 <p><b>Eksempel.</b> \(1+3+5+\dots+(2n-1)=n^2\).<br>
 <em>Basis:</em> \(1=1^2\). <em>Skridt:</em> antag \(1+3+\dots+(2n-1)=n^2\). Så er \(1+3+\dots+(2n-1)+(2n+1)=n^2+2n+1=(n+1)^2\). \(\square\)</p>
 <p>I skridtet skal du <em>bruge</em> antagelsen \(P(n)\). Gør du ikke det, er det et tegn på, at noget er galt (eller at du ikke behøvede induktion).</p>
+<p><b>Fuldstændig induktion.</b> I skridtet må du gerne antage påstanden for <em>alle</em> de tidligere tal, ikke kun det sidste. Bruger skridtet fx de to foregående tal, skal du også have to basistilfælde.</p>
 ` },
-  { efter: 7, titel: 'Modstrid', html: s`
-<p>Antag det modsatte af det, du vil vise, og ræsonnér dig frem til noget, der er umuligt. Så må antagelsen være forkert.</p>
-<p><b>Eksempel 1.</b> \(\sqrt2\) er ikke rational.<br>
-Antag \(\sqrt2=\frac ab\), hvor brøken er forkortet helt. Så er \(a^2=2b^2\), så \(a^2\) er lige, og dermed er \(a\) lige (se Kontraposition): \(a=2c\). Så er \(4c^2=2b^2\), dvs. \(b^2=2c^2\), og \(b\) er også lige. Men brøken var forkortet helt. Modstrid. \(\square\)</p>
-<p><b>Eksempel 2 (Euklid).</b> Der er uendeligt mange primtal.<br>
-Antag, at \(p_1,\dots,p_k\) er alle primtallene, og se på \(N=p_1p_2\cdots p_k+1\). \(N\) har en primfaktor \(q\), men ingen af \(p_i\)'erne går op i \(N\) (de giver alle resten \(1\)). Så er \(q\) et primtal, der ikke er på listen. Modstrid. \(\square\)</p>
-` },
-  { efter: 10, titel: 'Tilfælde, skuffer og ekstremer', html: s`
-<p><b>Opdeling i tilfælde.</b> Del problemet op i tilfælde, der tilsammen dækker <em>alt</em>, og vis påstanden i hvert tilfælde, fx \(n\) lige / \(n\) ulige, eller resten ved division med \(3\). Mere om det i konceptet <em>Opdeling i tilfælde</em>.</p>
-<p><b>Skuffeprincippet.</b> Lægges \(n+1\) ting i \(n\) skuffer, er der en skuffe med mindst to. Kunsten er at vælge skufferne.</p>
-<p><b>Ekstremalprincippet.</b> Se på det største eller mindste element (den korteste afstand, det mindste modeksempel ...). Det har ofte en ekstra egenskab, du kan udnytte.</p>
-` },
-  { efter: 11, titel: 'Antag uden tab af generalitet', html: s`
+  { efter: 33, titel: 'Antag uden tab af generalitet', html: s`
 <p>Spiller nogle af de ubekendte <em>samme rolle</em> i opgaven, kan du bestemme deres rækkefølge selv: "Antag uden tab af generalitet (u.t.a.g.), at \(a\le b\le c\)." De andre rækkefølger giver det samme, bare med bogstaverne byttet om.</p>
 <p><b>Eksempel.</b> Find alle positive heltal \(a,b,c\) med \(\frac1a+\frac1b+\frac1c=1\).<br>
 Ligningen ændrer sig ikke, hvis vi bytter om på \(a,b,c\), så antag u.t.a.g. \(a\le b\le c\). Så er \(\frac1a\) det største af de tre led, og
