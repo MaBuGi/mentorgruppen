@@ -38,9 +38,18 @@ tools/upload_r2_media.py). Antallet af klip tælles her og gemmes i r2_problems.
 Udtryk og løsninger regnes ud i testpunkterne web/src/koncepter/punkter.json og gemmes i r2_keys.vaerdier.
 
 Opgave nr. n i filen får id'et r2/k-<koncept>/<n>. Seed-filen kan køres igen; opgaver, der er fjernet fra filen,
-slettes kun, hvis ingen har indsendt eller svaret på dem.
+slettes kun, hvis ingen har indsendt eller svaret på dem. Ellers arkiveres de (concept = 'arkiv-<koncept>'): eleven
+beholder sin løsning og feedback på Min side, men opgaven står ikke længere i træet.
+
+Udskiftes alle opgaver i et koncept, skrives "id-fra: 100" i hovedet: opgave n får så id'et r2/k-<koncept>/<100+n>
+(også klip-mappen), så de gamle opgavers svar ikke lander på de nye. Næste udskiftning: 200 osv.
+
+Samme opgave flere steder: står præcis samme tekst (og figur) to steder i træet, eller i træet og blandt de almindelige
+Runde 2-opgaver, får de samme r2_problems.ens. Er den løst det ene sted, tæller den som løst det andet
+(koncept_status). Er ordlyden forskellig, så skriv samme nøgle på dem begge:  @ tal: 110 | opg 3 | ens: wxyz
+Sættene rtest-* er prøver og er aldrig med. Bygningen skriver de fundne grupper ud, og par der ligner hinanden.
 """
-import base64, json, re, subprocess, sys
+import base64, difflib, hashlib, html as htmllib, itertools, json, re, subprocess, sys
 from pathlib import Path
 import sympy as sp
 from sympy.parsing.sympy_parser import (parse_expr, standard_transformations, implicit_multiplication_application,
@@ -51,6 +60,7 @@ SRC = HERE / 'content' / 'koncepter'
 OUT = HERE / 'supabase' / 'seed_koncepter.sql'
 FIG = SRC / 'fig'
 MGEO = HERE / 'tools' / 'geo' / 'mgeo.py'
+RUNDE2 = HERE / 'supabase' / 'seed_runde2.sql'
 MEDIA = HERE / 'media' / 'runde2'
 OPENS = '2026-12-01 00:00'
 TOPICS = {'algebra', 'kombinatorik', 'talteori', 'geometri'}
@@ -161,10 +171,57 @@ def lit(s):
 
 
 def html(text, inline=False):
-    paras = [p.strip() for p in re.split(r'\n\s*\n', text.strip()) if p.strip()]
+    paras = [p.strip() for p in re.split(r'\n\s*\n', mat(text).strip()) if p.strip()]
     if inline and len(paras) == 1:
         return paras[0]  # hint: vises inde i en linje
     return ''.join(f'<p>{p}</p>' for p in paras)
+
+
+def mat(s):
+    """< og > i matematik som entiteter: "\\(1<a,b<n\\)" ville browseren ellers læse som et tag."""
+    return re.sub(r'\\\(.*?\\\)|\\\[.*?\\\]', lambda m: m.group(0).replace('<', '&lt;').replace('>', '&gt;'), s, flags=re.S)
+
+
+def norm(t):
+    """Opgaveteksten uden tags, kildelinje, mellemrum og tegnsætning, til sammenligning."""
+    t = re.sub(r'<span[^>]*>\s*Kilde:.*?</span>', ' ', t, flags=re.S)
+    return re.sub(r'[\s{}$.,:;]+', '', htmllib.unescape(re.sub(r'<[^>]+>', ' ', t))).lower()
+
+
+def find_ens(probs, runde2):
+    """Giv ens-nøgler. probs: opgaverne (dict med id), runde2: [(id, tekst)]. Returnerer ens for runde2-opgaverne."""
+    grupper, tekst = {}, {}
+    alle = [(p['id'], p['text'], p['fig'], p['ens']) for p in probs if not p['concept'].startswith('rtest')]
+    alle += [(i, t, None, None) for i, t in runde2]
+    for i, t, fig, ens in alle:
+        k = 'k:' + ens if ens else 't:' + norm(t) + '|' + hashlib.md5((fig or '').encode()).hexdigest()
+        grupper.setdefault(k, []).append(i)
+        tekst[i] = norm(t)
+    ud = {}
+    for k, ids in grupper.items():
+        if len(ids) > 1:
+            print('  samme opgave:', ' = '.join(ids))
+            noegle = k[2:] if k.startswith('k:') else 'auto-' + hashlib.md5(k.encode()).hexdigest()[:12]
+            ud.update({i: noegle for i in ids})
+        elif k.startswith('k:'):
+            sys.exit(f'{ids[0]}: "| {k[2:]}" (ens) står kun på én opgave')
+    ord_ = {i: set(re.findall(r'[a-zæøå]{4,}', htmllib.unescape(re.sub(r'<[^>]+>', ' ', t)).lower())) for i, t, _, _ in alle}
+    felt = {p['id']: p['concept'] for p in probs}
+    for a, b in itertools.combinations(tekst, 2):  # kun til øjnene: næsten samme tekst i to forskellige koncepter
+        if felt.get(a) == felt.get(b) or (ud.get(a) and ud.get(a) == ud.get(b)) or min(len(tekst[a]), len(tekst[b])) < 60:
+            continue
+        if len(ord_[a] & ord_[b]) < 0.6 * len(ord_[a] | ord_[b]):
+            continue
+        r = difflib.SequenceMatcher(None, tekst[a], tekst[b], autojunk=False).ratio()
+        if r > 0.8:
+            print(f'  ligner hinanden ({r:.2f}): {a} ~ {b}')
+    return ud
+
+
+def runde2_opgaver():
+    if not RUNDE2.exists():
+        return []
+    return re.findall(r"^  \(\$q\$(r2/[^$]+)\$q\$, '\w+', \d+, \$q\$.*?\$q\$, \$q\$(.*?)\$q\$,", RUNDE2.read_text(encoding='utf-8'), re.M | re.S)
 
 
 def num_ok(s):
@@ -183,16 +240,21 @@ def parse(path):
     assert topic in TOPICS, f'{path.name}: emne mangler eller er ukendt'
     m = re.search(r'^navn:\s*(.+)$', '\n'.join(lines), re.M)
     name = m.group(1).strip() if m else concept
+    m = re.search(r'^id-fra:\s*(\d+)\s*$', '\n'.join(lines), re.M)
+    id_fra = int(m.group(1)) if m else 0
     out = []
     for block in re.split(r'^@ ', '\n'.join(lines), flags=re.M)[1:]:
         head, _, body = block.partition('\n')
         head, *opts = [x.strip() for x in head.split('|')]
-        lvl, form, vars_ = '1-2', None, ['x']
+        lvl, form, vars_, ens = '1-2', None, ['x'], None
         for o in opts:
             if o.startswith('opg'):
                 lvl = o.removeprefix('opg').strip().replace('–', '-')
             elif o.startswith('form:'):
                 form = o[5:].strip()
+            elif o.startswith('ens:'):
+                ens = o[4:].strip()
+                assert re.fullmatch(r'[a-z0-9-]+', ens), f'{path.name}: ens-nøglen må kun have a–z, 0–9 og -'
             elif re.fullmatch(r'[a-z](,[a-z])*', o.replace(' ', '')):
                 vars_ = o.replace(' ', '').split(',')
             else:
@@ -245,8 +307,8 @@ def parse(path):
                 fac = sym(tal) if svartype == 'tal' else sym(head[7:])
                 d = sp.simplify(sym(k) - fac)
                 assert d == 0 or all(abs(x) < 1e-9 for x in i_punkter(d, where)), f'{where}: facit passer ikke med kontrollen (forskel {d})'
-        klip = len(list((MEDIA / f'k-{concept}_{nr}').glob('loesning_[0-9][0-9].mp4')))
-        out.append(dict(concept=concept, name=name, topic=topic, nr=nr, niveau=lvl, text=html(text), tal=tal, fig=fig, klip=klip,
+        klip = len(list((MEDIA / f'k-{concept}_{id_fra + nr}').glob('loesning_[0-9][0-9].mp4')))
+        out.append(dict(id=f'r2/k-{concept}/{id_fra + nr}', ens=ens, concept=concept, name=name, topic=topic, nr=nr, niveau=lvl, text=html(text), tal=tal, fig=fig, klip=klip,
                         svartype=svartype, form=form, vaerdier=vaerdier, numeric=bool(tal) or svartype != 'tal',
                         hint=html(fields['Hint'], inline=True) if 'Hint' in fields else None,
                         loesning=html(fields['Løsning']) if 'Løsning' in fields else None))
@@ -256,22 +318,35 @@ def parse(path):
 
 def main():
     probs = [p for f in sorted(SRC.glob('*.txt')) for p in parse(f)]
-    ids = [f"r2/k-{p['concept']}/{p['nr']}" for p in probs]
+    ids = [p['id'] for p in probs]
+    ens = find_ens(probs, runde2_opgaver())
     rows = ',\n'.join(
-        f"  ({lit(i)}, '{p['topic']}', {p['nr']}, {lit(p['name'])}, {lit(p['text'])}, {lit(p['fig'])}, '{OPENS}', {lit(p['concept'])}, {'true' if p['numeric'] else 'false'}, '{p['niveau']}', {p['klip']}, '{p['svartype']}', {lit(p['form'])})"
+        f"  ({lit(i)}, '{p['topic']}', {p['nr']}, {lit(p['name'])}, {lit(p['text'])}, {lit(p['fig'])}, '{OPENS}', {lit(p['concept'])}, {'true' if p['numeric'] else 'false'}, '{p['niveau']}', {p['klip']}, '{p['svartype']}', {lit(p['form'])}, {lit(ens.get(i))})"
         for i, p in zip(ids, probs))
     keys = ',\n'.join(f"  ({lit(i)}, {lit(p['hint'])}, {lit(p['tal'])}, {lit(p['loesning'])}, {lit(json.dumps(p['vaerdier'])) + '::jsonb' if p['vaerdier'] is not None else 'null'})" for i, p in zip(ids, probs))
     keep = ', '.join(lit(i) for i in ids)
+    r2_ens = ''.join(f'update r2_problems set ens = {lit(e)} where id = {lit(i)};\n' for i, e in ens.items() if i not in set(ids))
     sql = f"""-- Bygget af tools/build_koncepter.py fra content/koncepter/*.txt. Indeholder facit: må aldrig committes.
 begin;
 delete from r2_problems p where p.concept is not null and p.id not in ({keep})
   and not exists (select 1 from r2_submissions s where s.problem_id = p.id)
   and not exists (select 1 from r2_attempts a where a.problem_id = p.id);
-insert into r2_problems (id, topic, nr, source, text, figure, opens_at, concept, numeric, niveau, klip, svartype, form) values
+-- Resten af de fjernede har svar eller indsendelser: arkivér dem (nr = tallet i id'et, så pladserne er fri til de nye).
+update r2_problems p set concept = 'arkiv-' || p.concept, nr = split_part(p.id, '/', 3)::int
+ where p.concept is not null and p.concept not like 'arkiv-%' and p.concept not like 'rtest-%' and p.id not in ({keep});
+update r2_problems set ens = null where concept is null and ens is not null;
+insert into r2_problems (id, topic, nr, source, text, figure, opens_at, concept, numeric, niveau, klip, svartype, form, ens) values
 {rows}
   on conflict (id) do update set topic = excluded.topic, nr = excluded.nr, source = excluded.source, text = excluded.text,
     figure = excluded.figure, concept = excluded.concept, numeric = excluded.numeric, niveau = excluded.niveau, klip = excluded.klip,
-    svartype = excluded.svartype, form = excluded.form;
+    svartype = excluded.svartype, form = excluded.form, ens = excluded.ens;
+{r2_ens}-- Står en arkiveret opgave uændret et nyt sted, tæller et gammelt rigtigt svar også der.
+create temp table arkiv_ens on commit drop as
+  select a.id as gammel, n.id as ny, coalesce(n.ens, 'arkiv-' || md5(n.id)) as ens
+    from r2_problems a join r2_problems n on a.concept like 'arkiv-%' and n.concept not like 'arkiv-%' and n.concept not like 'rtest-%'
+     and replace(replace(regexp_replace(a.text, '\\s', '', 'g'), '&lt;', '<'), '&gt;', '>')
+       = replace(replace(regexp_replace(n.text, '\\s', '', 'g'), '&lt;', '<'), '&gt;', '>');
+update r2_problems p set ens = x.ens from arkiv_ens x where p.id in (x.gammel, x.ny);
 insert into r2_keys (problem_id, idea, tal, loesning, vaerdier) values
 {keys}
   on conflict (problem_id) do update set idea = excluded.idea, tal = excluded.tal, loesning = excluded.loesning, vaerdier = excluded.vaerdier;

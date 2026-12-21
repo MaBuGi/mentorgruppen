@@ -46,6 +46,7 @@ export type R2Problem = {
 export type KStatus = {
   problem_id: string; concept: string; solved: boolean; pending: boolean; wrong: number; hint: boolean; has_hint: boolean;
   opened_at: string | null; unlocked: boolean;
+  ens_fra?: string | null; // samme opgave er allerede løst et andet sted i træet (den opgaves id)
 };
 export type KCheck = { rigtig: boolean; unlocked: boolean };
 // Admin → Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne.

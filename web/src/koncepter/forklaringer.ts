@@ -98,7 +98,7 @@ export const TILFAELDE: Laer[] = [
 </ul>
 <p>Løsningerne er \(-3\) og \(2\). Husk at tjekke, at en løsning ligger i det tilfælde, den kom fra.</p>
 ` },
-  { efter: 4, titel: 'Tilfælde efter rester', html: s`
+  { efter: 2, titel: 'Tilfælde efter rester', html: s`
 <p><b>Eksempel.</b> Find alle primtal \(p\), så både \(p+10\) og \(p+14\) er primtal.</p>
 <p>Prøv små tal: \(p=2\) giver \(12\), \(p=3\) giver \(13\) og \(17\) (virker!), \(p=5\) giver \(15\), \(p=7\) giver \(21\). Mistanke: \(3\) går op i et af dem, når \(p\ne3\).</p>
 <p>Tilfælde efter resten ved division med \(3\): giver \(p\) resten \(1\), giver \(p+14\) resten \(15\equiv0\); giver \(p\) resten \(2\), giver \(p+10\) resten \(12\equiv0\). I begge tilfælde er et af tallene deleligt med \(3\) og større end \(3\). Resten \(0\) betyder \(p=3\). Svaret er \(p=3\).</p>

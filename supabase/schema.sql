@@ -679,6 +679,9 @@ alter table public.r2_problems add column if not exists concept text;          -
 alter table public.r2_problems add column if not exists numeric boolean not null default false; -- kan besvares med et tal
 alter table public.r2_problems add column if not exists niveau text check (niveau in ('1-2', '3', '4-5')); -- som GM 2. runde opg. 1–2 / 3 / 4–5
 alter table public.r2_problems add column if not exists klip int not null default 0; -- antal klip i den animerede gennemgang (loesning_01.mp4 …)
+-- ens: samme opgave flere steder har samme nøgle (sættes af tools/build_koncepter.py); løst ét sted = løst alle steder.
+alter table public.r2_problems add column if not exists ens text;
+create index if not exists r2_problems_ens on public.r2_problems (ens) where ens is not null;
 alter table public.r2_problems drop constraint if exists r2_problems_topic_nr_key;
 create unique index if not exists r2_problems_place on public.r2_problems (coalesce(concept, ''), topic, nr);
 alter table public.r2_keys add column if not exists tal text;                   -- talsvaret, fx '3/4' (kun for administratorer)
@@ -1422,9 +1425,21 @@ grant execute on function public.r2_num(text) to authenticated;
 create or replace function public.r2_unlock_tries() returns int language sql immutable as $$ select 3 $$;
 create or replace function public.r2_unlock_minutes() returns int language sql immutable as $$ select 15 $$;
 
+-- Har eleven løst samme opgave et andet sted (r2_problems.ens)? Returnerer id'et på den, der er løst, ellers null.
+create or replace function public.r2_loest_andetsteds(p_user uuid, p_problem text) returns text
+language sql stable security definer set search_path = public as $$
+  select q.id from public.r2_problems p join public.r2_problems q on q.ens = p.ens and q.id <> p.id
+   where p.id = p_problem and p.ens is not null
+     and (exists (select 1 from public.r2_attempts a where a.user_id = p_user and a.problem_id = q.id and a.rigtig)
+       or exists (select 1 from public.r2_submissions s where s.user_id = p_user and s.problem_id = q.id and s.verdict = 'loest'))
+   order by q.concept like 'arkiv-%', q.id limit 1
+$$;
+revoke all on function public.r2_loest_andetsteds(uuid, text) from public, anon, authenticated;
+
 create or replace function public.r2_unlocked(p_user uuid, p_problem text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.r2_attempts a where a.user_id = p_user and a.problem_id = p_problem and a.rigtig)
+      or public.r2_loest_andetsteds(p_user, p_problem) is not null
       or exists (select 1 from public.r2_submissions s where s.user_id = p_user and s.problem_id = p_problem
                  and s.reviewed_at is not null)
       or (exists (select 1 from public.r2_hints h where h.user_id = p_user and h.problem_id = p_problem)
@@ -1563,7 +1578,9 @@ create or replace function public.koncept_status() returns json
 language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(json_build_object(
     'problem_id', p.id, 'concept', p.concept,
-    'solved', exists (select 1 from public.r2_attempts a where a.user_id = auth.uid() and a.problem_id = p.id and a.rigtig)
+    'ens_fra', public.r2_loest_andetsteds(auth.uid(), p.id), -- samme opgave er løst her
+    'solved', public.r2_loest_andetsteds(auth.uid(), p.id) is not null
+           or exists (select 1 from public.r2_attempts a where a.user_id = auth.uid() and a.problem_id = p.id and a.rigtig)
            or exists (select 1 from public.r2_submissions s where s.user_id = auth.uid() and s.problem_id = p.id
                       and s.verdict = 'loest'),
     'pending', exists (select 1 from public.r2_submissions s where s.user_id = auth.uid() and s.problem_id = p.id
@@ -1654,14 +1671,15 @@ begin
   return json_build_object(
     'problems', coalesce((select json_agg(json_build_object('id', p.id, 'concept', p.concept, 'niveau', p.niveau,
                                                             'nr', p.nr, 'numeric', p.numeric) order by p.concept, p.nr)
-                          from public.r2_problems p where p.concept is not null), '[]'::json),
+                          from public.r2_problems p where p.concept is not null and p.concept not like 'arkiv-%'), '[]'::json),
     -- Præcis dem, der har ansøgt om 2. runde (én række pr. ansøgning), også dem uden konto endnu (has_account = false).
     'users', coalesce((
       select json_agg(json_build_object(
         'user_id', coalesce(u.id::text, 'ansoegning-' || ap.id), 'has_account', u.id is not null,
         'name', coalesce(pr.display_name, ap.name), 'email', coalesce(u.email, ap.email), 'goal', public.maal_for(ap.email),
-        'solved', coalesce((select json_agg(distinct p.id) from public.r2_problems p where p.concept is not null and (
-                    exists (select 1 from public.r2_attempts a where a.user_id = u.id and a.problem_id = p.id and a.rigtig)
+        'solved', coalesce((select json_agg(distinct p.id) from public.r2_problems p where p.concept is not null and p.concept not like 'arkiv-%' and (
+                    public.r2_loest_andetsteds(u.id, p.id) is not null
+                    or exists (select 1 from public.r2_attempts a where a.user_id = u.id and a.problem_id = p.id and a.rigtig)
                     or exists (select 1 from public.r2_submissions s where s.user_id = u.id and s.problem_id = p.id
                                and s.verdict = 'loest'))), '[]'::json),
         'pending', coalesce((select json_agg(distinct s.problem_id) from public.r2_submissions s

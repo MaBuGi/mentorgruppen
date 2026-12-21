@@ -193,4 +193,28 @@ assert.equal((await one('admin', `select admin_rtest() as r`)).forsoeg.length, 1
 await fails('eva', `select admin_rtest()`, [], /Kun for mentorer/);
 ok('admin_rtest: afleverede sæt med første svar pr. opgave (senere forsøg tæller ikke); mangler = ansøgere uden testen');
 
+console.log('samme opgave flere steder');
+await db.exec(`insert into r2_problems (id, topic, nr, source, text, opens_at, concept, numeric, ens) values
+  ('r2/k-ens-a/1', 'algebra', 1, 'A', '<p>ens</p>', now() - interval '1 day', 'ens-a', true, 'x'),
+  ('r2/k-ens-b/101', 'algebra', 1, 'B', '<p>ens</p>', now() - interval '1 day', 'ens-b', true, 'x'),
+  ('r2/k-ens-b/102', 'algebra', 2, 'B', '<p>alene</p>', now() - interval '1 day', 'ens-b', true, null),
+  ('r2/k-gammel/7', 'algebra', 7, 'G', '<p>ens</p>', now() - interval '1 day', 'arkiv-gammel', false, 'x');
+  insert into r2_keys (problem_id, idea, tal, loesning) values ('r2/k-ens-a/1', '-', '1', 'L'), ('r2/k-ens-b/101', '-', '1', 'L'), ('r2/k-ens-b/102', '-', '1', 'L'), ('r2/k-gammel/7', '-', null, 'L');`);
+await one('eva', `select r2_check('r2/k-ens-a/1', '2') as r`);
+assert.equal((await status('eva', 'r2/k-ens-b/101')).solved, false, 'et forkert svar smitter ikke');
+await one('eva', `select r2_check('r2/k-ens-a/1', '1') as r`);
+let eb = await status('eva', 'r2/k-ens-b/101');
+assert.deepEqual([eb.solved, eb.unlocked, eb.ens_fra], [true, true, 'r2/k-ens-a/1']);
+assert.equal((await status('eva', 'r2/k-ens-a/1')).ens_fra, null);
+assert.equal((await status('eva', 'r2/k-ens-b/102')).solved, false);
+assert.equal((await status('otto', 'r2/k-ens-b/101')).solved, false, 'kun for eleven selv');
+assert.equal(await one('eva', `select r2_loesning('r2/k-ens-b/101') as r`), 'L');
+await fails('eva', `select r2_loest_andetsteds('${users.eva}', 'r2/k-ens-b/101')`, [], /permission denied/);
+await db.query(`insert into r2_submissions (user_id, problem_id, images, verdict, reviewed_at) values ($1, 'r2/k-gammel/7', '{a.jpg}', 'loest', now())`, [users.otto]);
+assert.equal((await status('otto', 'r2/k-ens-b/101')).ens_fra, 'r2/k-gammel/7', 'en godkendt indsendelse på en arkiveret opgave tæller');
+const ak3 = await one('admin', `select admin_koncepter() as r`);
+assert.ok(ak3.users.find((u) => u.email === 'eva@example.dk').solved.includes('r2/k-ens-b/101'));
+assert.ok(!ak3.problems.some((p) => p.concept.startsWith('arkiv-')) && !ak3.users.some((u) => u.solved.includes('r2/k-gammel/7')));
+ok('løst ét sted = løst alle steder (rigtigt svar eller godkendt indsendelse); arkiverede opgaver tælles ikke i planerne');
+
 console.log(`\n${passed} tests bestået`);

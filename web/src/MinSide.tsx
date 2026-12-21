@@ -78,18 +78,19 @@ function Gruppe({ titel, tekst, rk, api, fremhaev }: { titel: string; tekst?: st
 }
 
 function Kort({ r, api }: { r: Raekke; api: Api }) {
-  const k = koncept(r.p.concept!);
+  const arkiv = r.p.concept!.startsWith('arkiv-'); // taget ud af træet, men løsning og feedback bliver her
+  const k = koncept(r.p.concept!.replace(/^arkiv-/, ''));
   const farve = k ? feltFarve(k.felt) : 'var(--color-tc)';
   const [aaben, setAaben] = useState(r.ny);
   const s = r.sidste;
-  const link = k ? `#koncept/${k.id}/opg/${r.nr}` : '#trae';
+  const link = k && !arkiv ? `#koncept/${k.id}/opg/${r.nr}` : '#trae';
   return (
     <div className={'rounded-2xl border bg-white p-4 shadow-sm ' + (r.ny ? 'border-tc' : 'border-slate-200')} style={{ borderLeft: `4px solid ${farve}` }}>
       <div className="flex items-start gap-3">
         {k && <div className="h-10 w-10 shrink-0" style={{ ['--c' as string]: farve }}>{KONCEPT_IKON[k.ikon]}</div>}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <a href={link} className="font-bold hover:underline" style={{ color: farve }}>{k?.navn ?? 'Opgave'} · Opgave {r.nr}</a>
+            <a href={link} className="font-bold hover:underline" style={{ color: farve }}>{k?.navn ?? 'Opgave'} · {arkiv ? 'tidligere opgave' : `Opgave ${r.nr}`}</a>
             {r.ny && <span className="rounded-full bg-tc px-2 py-0.5 text-[11px] font-bold text-white">Ny</span>}
             <span className="ml-auto"><StatusBadge status={statusOf(r.subs)} /></span>
           </div>

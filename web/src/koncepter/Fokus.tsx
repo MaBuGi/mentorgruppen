@@ -589,6 +589,18 @@ function Forhaand({ type, form, svar }: { type: 'udtryk' | 'loesninger'; form: s
   return <div className="mt-2 text-sm text-slate-600">Du har skrevet: <MathHtml html={`\\(${t}\\)`} inline /></div>;
 }
 
+// Samme opgave står også et andet sted i træet, og der har eleven løst den: den tæller som løst begge steder.
+function LoestFoer({ data, fra }: { data: KData; fra: string }) {
+  const q = data.problems.find((x) => x.id === fra);
+  const k = q?.concept ? koncept(q.concept) : undefined;
+  const nr = q && k ? data.problems.filter((x) => x.concept === q.concept).indexOf(q) + 1 : 0;
+  return (
+    <p className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200">
+      Den her opgave har du allerede løst{k ? <> i <a href={`#koncept/${k.id}/opg/${nr}`} className="font-semibold underline">{k.navn}, opgave {nr}</a></> : ' før'}, så den tæller som løst.
+    </p>
+  );
+}
+
 function Opgave({ api, data, p, n, subs, onAktiv }: {
   api: Api; data: KData; p: R2Problem; n: number; subs: R2Submission[]; onAktiv: (n: number) => void;
 }) {
@@ -707,6 +719,7 @@ function Opgave({ api, data, p, n, subs, onAktiv }: {
           <MathHtml html={p.text} className="space-y-3 text-[17px] leading-relaxed" />
           {p.figure && <Figur figure={p.figure} opgave={p.id} tilbage={`#koncept/${k.id}/opg/${n}`} imgClass="mt-4 max-h-64" geoClass="mt-4" />}
           <R2Video api={api} problem={p.id} kind="opgave" autoplay />
+          {st?.ens_fra && <LoestFoer data={data} fra={st.ens_fra} />}
 
           {p.numeric && (
             <form onSubmit={tjek} className="mt-6">
