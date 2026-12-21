@@ -6,9 +6,13 @@ import UserText from './UserText';
 import { compressImage, fmtBytes, MAX_PAGES } from './image';
 import { fmtDateTime } from './format';
 import Figur from './geo/Figur';
+import { TexBesvarelse } from './tex/TexBesvarelse';
+import TexFelt from './tex/TexFelt';
+import { gemKladde, hentKladde } from './tex/kladde';
+import { TEX_MAX } from './tex/tex';
 
 // Runde 2: åbne opgaver fra Abelkonkurrencens 2. runde og finale, ordnet efter emne. Eleven skriver en fuld løsning
-// på papir, uploader billeder af den, og en mentor giver en vurdering og skriftlig feedback.
+// på papir og uploader billeder af den, eller skriver den i LaTeX på siden (tex/), og en mentor giver en vurdering og skriftlig feedback.
 
 export const TOPICS: [Topic, string][] = [['algebra', 'Algebra'], ['kombinatorik', 'Kombinatorik'], ['talteori', 'Talteori'], ['geometri', 'Geometri']];
 export const VERDICT: Record<Verdict, { label: string; cls: string }> = {
@@ -81,8 +85,8 @@ export default function Runde2({ api, onUnseen }: { api: Api; onUnseen: (n: numb
         <h1 className="text-lg font-bold text-tc">Runde 2</h1>
         <p className="mt-1 text-sm leading-relaxed text-slate-600">
           Opgaver fra Abelkonkurrencens 2. runde og finale, ordnet efter emne. I Georg Mohr 2. runde skal du skrive
-          en <b>fuld løsning med begrundelser</b>, ikke kun svaret. Øv det her: skriv løsningen på papir, tag billeder af
-          siderne og indsend dem. En mentor læser den og giver dig feedback. Du kan altid indsende en ny version.
+          en <b>fuld løsning med begrundelser</b>, ikke kun svaret. Øv det her: skriv løsningen på papir og tag
+          billeder af siderne, eller skriv den i LaTeX her på siden. En mentor læser den og giver dig feedback. Du kan altid indsende en ny version.
         </p>
       </Card>
 
@@ -190,7 +194,7 @@ function R2Card({ api, problem, subs, unseen, reload }: {
           ))}
           {pending
             ? <p className="text-sm text-slate-500">Din løsning venter på feedback. Vil du rette den, kan du trække den tilbage og indsende en ny.</p>
-            : <UploadForm api={api} problem={problem} again={subs.length > 0} onDone={reload} />}
+            : <UploadForm api={api} problem={problem} subs={subs} onDone={reload} />}
         </div>
       )}
     </Card>
@@ -265,10 +269,11 @@ export function SubmissionView({ api, sub, label, onWithdraw }: { api: Api; sub:
     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
         <span className="font-semibold">{label}</span>
-        <span className="text-xs text-slate-500">indsendt {fmtDateTime(sub.created_at)} · {sub.images.length} {sub.images.length === 1 ? 'side' : 'sider'}</span>
+        <span className="text-xs text-slate-500">indsendt {fmtDateTime(sub.created_at)} · {sub.tex ? 'LaTeX' : `${sub.images.length} ${sub.images.length === 1 ? 'side' : 'sider'}`}</span>
         <span className="ml-auto"><StatusBadge status={sub.reviewed_at ? (sub.verdict as Verdict) : 'venter'} /></span>
       </div>
-      <Thumbs api={api} paths={sub.images} />
+      {sub.tex && <TexBesvarelse api={api} tex={sub.tex} images={sub.images} />}
+      {sub.images.length > 0 && <div className={sub.tex ? 'mt-2' : ''}><Thumbs api={api} paths={sub.images} /></div>}
       {sub.note && <div className="mt-2 text-sm text-slate-600"><span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Din kommentar</span><UserText text={sub.note} /></div>}
       {sub.reviewed_at ? (
         <div className="mt-3 rounded-lg border border-tc/40 bg-white p-3">
@@ -279,10 +284,10 @@ export function SubmissionView({ api, sub, label, onWithdraw }: { api: Api; sub:
         <div className="mt-2 flex items-center gap-2">
           {confirm ? (
             <>
-              <span className="text-xs text-slate-600">Træk løsningen tilbage og slet billederne?</span>
+              <span className="text-xs text-slate-600">{sub.tex ? `Træk løsningen tilbage? Din LaTeX gemmes som kladde${sub.images.length ? ', men billederne slettes' : ''}.` : 'Træk løsningen tilbage og slet billederne?'}</span>
               <button disabled={busy} onClick={async () => {
                 setBusy(true); setError(null);
-                try { await onWithdraw(); } catch (e) { setError((e as Error).message); setBusy(false); }
+                try { if (sub.tex) await gemKladde(api, sub.problem_id, sub.tex); await onWithdraw(); } catch (e) { setError((e as Error).message); setBusy(false); }
               }} className="rounded-md bg-rose-500 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50">Ja, træk tilbage</button>
               <button onClick={() => setConfirm(false)} className="rounded-md px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-100">Fortryd</button>
             </>
@@ -328,7 +333,31 @@ export function Thumbs({ api, paths, large }: { api: Api; paths: string[]; large
 
 type Page = { blob: Blob; url: string };
 
-export function UploadForm({ api, problem, again, onDone }: { api: Api; problem: R2Problem; again: boolean; onDone: () => Promise<void> }) {
+// Indsend en løsning: enten billeder af papiret eller LaTeX skrevet her med levende visning (og evt. figurer som billeder).
+// Kladden gemmes i browseren. Efter feedback starter LaTeX-feltet med den forrige version, så den kan rettes.
+const FORM_KEY = 'mentorgruppen-svarform'; // elevens seneste valg
+export function UploadForm({ api, problem, subs, onDone }: { api: Api; problem: R2Problem; subs: R2Submission[]; onDone: () => Promise<void> }) {
+  const again = subs.length > 0;
+  const sidste = subs[subs.length - 1];
+  const [form, setForm] = useState<'billeder' | 'tex'>(() => {
+    if (sidste) return sidste.tex ? 'tex' : 'billeder';
+    try { const v = localStorage.getItem(FORM_KEY); if (v === 'tex' || v === 'billeder') return v; } catch { /* ligegyldigt */ }
+    return !problem.numeric && matchMedia('(pointer: fine)').matches ? 'tex' : 'billeder';
+  });
+  const [tex, setTex] = useState<string | null>(null); // null: kladden er ikke hentet endnu
+  useEffect(() => {
+    let live = true;
+    void hentKladde(api, problem.id).then((k) => {
+      if (!live) return;
+      setTex(k ?? sidste?.tex ?? '');
+      if (k) setForm('tex');
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, problem.id]);
+  const skriv = (t: string) => { setTex(t); void gemKladde(api, problem.id, t); };
+  const vaelg = (f: 'billeder' | 'tex') => { setForm(f); try { localStorage.setItem(FORM_KEY, f); } catch { /* ligegyldigt */ } };
+  const erTex = form === 'tex';
   const [pages, setPages] = useState<Page[]>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -381,7 +410,8 @@ export function UploadForm({ api, problem, again, onDone }: { api: Api; problem:
     setBusy('Uploader …');
     setError(null);
     try {
-      await api.r2Submit(problem.id, pages.map((p) => p.blob), note);
+      await api.r2Submit(problem.id, pages.map((p) => p.blob), note, erTex ? tex ?? '' : undefined);
+      if (erTex) await gemKladde(api, problem.id, '');
       pages.forEach((p) => URL.revokeObjectURL(p.url));
       setPages([]);
       setNote('');
@@ -399,17 +429,31 @@ export function UploadForm({ api, problem, again, onDone }: { api: Api; problem:
     <div className="rounded-lg border border-dashed border-slate-300 p-4">
       <h3 className="font-semibold text-tc">{again ? 'Indsend en ny løsning' : 'Indsend din løsning'}</h3>
       {done && <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Tak! Din løsning er sendt. Du får besked her, når der er feedback.</p>}
-      <p className="mt-1 text-xs text-slate-500">
+      <div role="tablist" aria-label="Hvordan vil du indsende?" className="mt-3 inline-flex rounded-lg bg-slate-100 p-1 text-sm">
+        {([['billeder', 'Billeder af papir'], ['tex', 'Skriv i LaTeX']] as const).map(([f, label]) => (
+          <button key={f} role="tab" aria-selected={form === f} disabled={!!busy} onClick={() => vaelg(f)}
+            className={'rounded-md px-3 py-1.5 font-semibold ' + (form === f ? 'bg-tc text-white' : 'text-slate-600 hover:text-tc')}>{label}</button>
+        ))}
+      </div>
+      {erTex && (tex === null ? <Spinner /> : (
+        <TexFelt value={tex} onChange={skriv} billeder={pages.map((p) => p.url)} opgave={problem} disabled={!!busy} />
+      ))}
+      {erTex ? (
+        <p className="mt-4 text-xs text-slate-500">
+          Har du en figur? Vedhæft den her, og skriv <code>\includegraphics{'{billede1}'}</code>, hvor den skal stå. Tegninger fra
+          Tegnebrættet kan også sættes ind som TikZ (knappen LaTeX på brættet).
+        </p>
+      ) : <p className="mt-3 text-xs text-slate-500">
         Tag et skarpt billede af hver side ovenfra i godt lys (op til {MAX_PAGES} sider). Billederne bliver gjort mindre, før de sendes,
         og kun du og mentorerne kan se dem.
-      </p>
+      </p>}
       <div className="mt-3 flex flex-wrap gap-3">
         {pages.map((p, i) => (
           <div key={p.url} className="relative">
             <img src={p.url} alt={`Side ${i + 1}`} className="h-36 w-28 rounded-md object-cover object-top ring-1 ring-slate-300" />
             <div className="absolute inset-x-0 bottom-0 flex items-center justify-between rounded-b-md bg-black/70 px-1 py-0.5 text-xs text-[#e0e6ff]">
               <button onClick={() => move(i, -1)} disabled={i === 0} className="px-1 disabled:opacity-30" title="Flyt til venstre">◀</button>
-              <span>side {i + 1}</span>
+              <span>{erTex ? 'billede' : 'side'} {i + 1}</span>
               <button onClick={() => move(i, 1)} disabled={i === pages.length - 1} className="px-1 disabled:opacity-30" title="Flyt til højre">▶</button>
             </div>
             <button onClick={() => remove(i)} className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-rose-500 text-xs font-bold text-white" title="Fjern">✕</button>
@@ -418,7 +462,7 @@ export function UploadForm({ api, problem, again, onDone }: { api: Api; problem:
         {pages.length < MAX_PAGES && (
           <label className={'flex h-36 w-28 cursor-pointer flex-col items-center justify-center rounded-md border-2 border-dashed border-slate-300 text-center text-xs text-slate-500 hover:border-tc hover:text-tc ' + (busy ? 'pointer-events-none opacity-50' : '')}>
             <span className="text-3xl font-light leading-none">+</span>
-            {pages.length ? 'Tilføj side' : 'Vælg billeder eller tag et foto'}
+            {erTex ? 'Vedhæft figur' : pages.length ? 'Tilføj side' : 'Vælg billeder eller tag et foto'}
             <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(e) => void add(e.target.files)} />
           </label>
         )}
@@ -430,9 +474,9 @@ export function UploadForm({ api, problem, again, onDone }: { api: Api; problem:
           className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-tc focus:ring-2 focus:ring-tc/20" />
       </label>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button disabled={!pages.length || !!busy} onClick={send}
+        <button disabled={!!busy || (erTex ? !tex?.trim() || tex.length > TEX_MAX : !pages.length)} onClick={send}
           className="rounded-lg bg-tc px-4 py-2 text-sm font-semibold text-white hover:bg-tc-dark disabled:opacity-40">
-          {busy ?? (pages.length ? `Indsend løsning (${pages.length} ${pages.length === 1 ? 'side' : 'sider'})` : 'Vælg mindst ét billede')}
+          {busy ?? (erTex ? 'Indsend løsning' : pages.length ? `Indsend løsning (${pages.length} ${pages.length === 1 ? 'side' : 'sider'})` : 'Vælg mindst ét billede')}
         </button>
         {pages.length > 0 && <span className="text-xs text-slate-500">{fmtBytes(size)} i alt</span>}
       </div>

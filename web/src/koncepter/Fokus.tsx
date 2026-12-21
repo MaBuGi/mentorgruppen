@@ -725,7 +725,7 @@ function Opgave({ api, data, p, n, antal, subs, onNav }: {
               ))}
               {pending
                 ? <p className="text-sm text-slate-500">Din løsning venter på feedback. Vil du rette den, kan du trække den tilbage og indsende en ny.</p>
-                : <UploadForm api={api} problem={p} again={subs.length > 0} onDone={async () => { sendt(); await data.reload(); }} />}
+                : <UploadForm api={api} problem={p} subs={subs} onDone={async () => { sendt(); await data.reload(); }} />}
             </div>
           )}
         </div>

@@ -651,6 +651,8 @@ create table if not exists public.r2_submissions (
   reviewed_at timestamptz,
   seen_at     timestamptz                   -- hvornår eleven så den seneste feedback
 );
+-- tex: løsningen skrevet af eleven som LaTeX på siden (så er images evt. tomt, eller figurer til teksten).
+alter table public.r2_submissions add column if not exists tex text check (char_length(tex) <= 50000);
 -- latex: AI-transskription af billederne (knappen "LaTeX" hos admins/assistenter), gemt så den kun koster tokens én gang.
 alter table public.r2_submissions add column if not exists latex text check (char_length(latex) <= 100000);
 alter table public.r2_submissions add column if not exists latex_meta jsonb; -- {model, input_tokens, output_tokens, cost_usd, at}
@@ -734,8 +736,9 @@ create policy r2_delete on storage.objects for delete to authenticated
     and not exists (select 1 from public.r2_submissions s
                     where s.user_id = auth.uid() and s.reviewed_at is not null and storage.objects.name = any(s.images)))));
 
--- Indsend en løsning (billederne skal være uploadet først). Returnerer {id}.
-create or replace function public.r2_submit(p_problem text, p_images text[], p_note text) returns json
+-- Indsend en løsning: billeder (uploadet først) og/eller LaTeX skrevet på siden. Returnerer {id}.
+drop function if exists public.r2_submit(text, text[], text); -- før p_tex; ældre sider kalder stadig med tre argumenter
+create or replace function public.r2_submit(p_problem text, p_images text[], p_note text, p_tex text default null) returns json
 language plpgsql volatile security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
@@ -752,8 +755,13 @@ begin
   if not exists (select 1 from public.r2_problems where id = p_problem and opens_at <= now()) then
     raise exception 'Ukendt opgave.';
   end if;
-  if n < 1 or n > 6 then
-    raise exception 'Indsend 1–6 billeder.';
+  p_images := coalesce(p_images, '{}');
+  p_tex := nullif(btrim(coalesce(p_tex, ''), E' \t\r\n'), '');
+  if char_length(p_tex) > 50000 then
+    raise exception 'LaTeX-teksten er for lang (højst 50.000 tegn).';
+  end if;
+  if p_tex is null and n < 1 or n > 6 then
+    raise exception 'Indsend 1–6 billeder, eller skriv løsningen i LaTeX.';
   end if;
   if (select count(distinct x) from unnest(p_images) x) <> n then
     raise exception 'Det samme billede er med to gange.';
@@ -778,7 +786,7 @@ begin
   if exists (select 1 from public.r2_submissions s where s.images && p_images) then
     raise exception 'Billedet er allerede brugt.';
   end if;
-  insert into public.r2_submissions (user_id, problem_id, images, note) values (uid, p_problem, p_images, p_note)
+  insert into public.r2_submissions (user_id, problem_id, images, note, tex) values (uid, p_problem, p_images, p_note, p_tex)
     returning id into sid;
   return json_build_object('id', sid);
 end;
@@ -824,7 +832,7 @@ begin
                                         'name', pr.display_name, 'email', au.email, 'images', s.images, 'note', s.note,
                                         'created_at', s.created_at, 'verdict', s.verdict, 'feedback', s.feedback,
                                         'reviewed_by', s.reviewed_by, 'reviewed_at', s.reviewed_at, 'seen_at', s.seen_at,
-                                        'latex', s.latex, 'latex_meta', s.latex_meta,
+                                        'tex', s.tex, 'latex', s.latex, 'latex_meta', s.latex_meta,
                                         'latex_queue', (select json_build_object('requested_at', q.requested_at, 'error', q.error, 'claimed_at', q.claimed_at,
                                                                  'worker_seen', (select max(w.last_seen) from public.latex_worker w))
                                                         from public.r2_latex_queue q where q.submission_id = s.id),
@@ -888,10 +896,10 @@ begin
 end;
 $$;
 
-revoke all on function public.r2_submit(text, text[], text), public.r2_withdraw(bigint), public.r2_seen(text),
+revoke all on function public.r2_submit(text, text[], text, text), public.r2_withdraw(bigint), public.r2_seen(text),
   public.admin_r2(), public.admin_r2_storage(), public.admin_r2_feedback(bigint, text, text), public.admin_r2_delete(bigint)
   from public, anon;
-grant execute on function public.r2_submit(text, text[], text), public.r2_withdraw(bigint), public.r2_seen(text),
+grant execute on function public.r2_submit(text, text[], text, text), public.r2_withdraw(bigint), public.r2_seen(text),
   public.admin_r2(), public.admin_r2_storage(), public.admin_r2_feedback(bigint, text, text), public.admin_r2_delete(bigint)
   to authenticated;
 
@@ -1052,9 +1060,10 @@ language sql stable security definer set search_path = public as $$
     select json_agg(json_build_object(
       'to', per.email,
       'subject', format('Ny løsning: %s %s fra %s', initcap(s.topic), s.nr, coalesce(s.display_name, 'en elev')),
-      'text', format(E'%s har indsendt en løsning til %s · opgave %s (%s), %s %s.\n%s\nDu har nu %s %s at rette: %s.\n\nRet den her: https://mabugi.github.io/traeningsgym/#admin/r2/%s\n\n(Du får denne mail, fordi du er %s i Mentorgruppen. Du kan altid slå mails fra under Admin → Runde 2 eller med linket herunder.)',
+      'text', format(E'%s har indsendt en løsning til %s · opgave %s (%s), %s.\n%s\nDu har nu %s %s at rette: %s.\n\nRet den her: https://mabugi.github.io/traeningsgym/#admin/r2/%s\n\n(Du får denne mail, fordi du er %s i Mentorgruppen. Du kan altid slå mails fra under Admin → Runde 2 eller med linket herunder.)',
         coalesce(s.display_name, 'En elev'), initcap(s.topic), s.nr, s.source,
-        cardinality(s.images), case when cardinality(s.images) = 1 then 'side' else 'sider' end,
+        concat_ws(' + ', case when s.tex is not null then 'skrevet i LaTeX' end,
+                  case cardinality(s.images) when 0 then null when 1 then '1 side' else cardinality(s.images) || ' sider' end),
         case when s.note is null then '' else E'\nKommentar: "' || s.note || E'"\n' end,
         per.total, case when per.total = 1 then 'løsning' else 'løsninger' end, coalesce(per.list, 'ingen'),
         s.id, per.role)

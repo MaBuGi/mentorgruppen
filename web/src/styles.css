@@ -311,3 +311,38 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
   .geo-tegn, .geo-pop, .geo-skriv, .geo-fyld, .geo-ny { animation: none; stroke-dashoffset: 0; }
   .geo-tegn:not(.stiplet), .geo-ny:not(.stiplet) { stroke-dasharray: none; }
 }
+
+/* LaTeX-besvarelser (web/src/tex): den satte tekst. */
+.tex-vis { line-height: 1.6; overflow-wrap: break-word; }
+.tex-vis > * + *, .tex-vis div > p + p, .tex-vis li > div > * + *, .tex-bevis > * + *, .tex-saetning > * + * { margin-top: 0.7em; }
+.tex-vis .katex { font-size: 1.05em; }
+.tex-vis .katex-display { margin: 0.7em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.tex-vis .katex-display > .katex > .katex-html > .tag { right: 2px; } /* ellers 2 px for bred: rullebjælke */
+.tex-vis h2 { font-size: 1.35em; font-weight: 700; }
+.tex-vis h3 { font-size: 1.15em; font-weight: 700; }
+.tex-vis h4, .tex-vis h5 { font-weight: 700; }
+.tex-titel, .tex-midt { text-align: center; }
+.tex-saetning { font-style: italic; }
+.tex-saetning > p > b:first-child { font-style: normal; }
+.tex-saetning em { font-style: normal; }
+.tex-bevis { display: flow-root; }
+.tex-qed { float: right; }
+.tex-sc { font-variant: small-caps; }
+.tex-caption { font-size: 0.9em; }
+.tex-liste > li { display: flex; gap: 0.5em; }
+.tex-liste > li + li { margin-top: 0.3em; }
+.tex-liste > li > div { min-width: 0; flex: 1; }
+.tex-liste .tex-maerke { min-width: 1.5em; text-align: right; }
+.tex-vis blockquote { padding: 0 1.5em; }
+.tex-vis code, .tex-vis pre { font-family: var(--font-mono); font-size: 0.9em; }
+.tex-vis pre { white-space: pre-wrap; }
+.tex-tabel { overflow-x: auto; }
+.tex-tabel table { margin: 0 auto; border-collapse: collapse; }
+.tex-tabel td { border: 1px solid var(--color-slate-300); padding: 0.2em 0.6em; }
+.tex-vis img { display: inline-block; max-width: 100%; border-radius: 0.25rem; }
+.tex-tikz { position: relative; max-width: 100%; margin: 0.5em auto; }
+.tex-tikz svg { display: block; width: 100%; }
+.tex-tikz > span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; line-height: 1; }
+.tex-fejl { color: var(--color-rose-700); background: var(--color-rose-50); border-radius: 0.25rem; padding: 0 0.25em; white-space: pre-wrap; }
+.tex-fejl[data-blok] { display: block; margin: 0.5em 0; padding: 0.4em 0.6em; }
+.tex-mangler { display: inline-block; border: 1px dashed var(--color-slate-300); border-radius: 0.25rem; padding: 1.2em 2em; font-size: 0.85em; }

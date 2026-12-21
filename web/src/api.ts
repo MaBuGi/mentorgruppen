@@ -59,6 +59,7 @@ export type AdminKoncepter = {
 };
 export type R2Submission = {
   id: number; problem_id: string; images: string[]; note: string | null; created_at: string;
+  tex: string | null; // skrevet af eleven som LaTeX på siden (images er så evt. figurer)
   verdict: Verdict | null; feedback: string | null; reviewed_by: string | null; reviewed_at: string | null; seen_at: string | null;
 };
 export type LatexMeta = { model: string; pages?: number; input_tokens: number; output_tokens: number; cost_usd: number; at?: string };
@@ -163,7 +164,7 @@ export interface Api {
   adminContest(contest: number): Promise<AdminContest>;
   r2Problems(): Promise<R2Problem[]>;
   r2Mine(): Promise<R2Submission[]>; // egne indsendelser, ældste først
-  r2Submit(problem: string, images: Blob[], note: string): Promise<void>; // uploader billederne (JPEG) og indsender
+  r2Submit(problem: string, images: Blob[], note: string, tex?: string): Promise<void>; // uploader billederne (JPEG) og indsender; tex: løsningen som LaTeX
   r2Withdraw(id: number): Promise<void>;
   r2Seen(problem: string): Promise<void>;
   imageUrls(paths: string[]): Promise<Record<string, string>>; // midlertidige links til billederne
@@ -389,7 +390,7 @@ export function supabaseApi(url: string, key: string): Api {
       fail(error);
       return data ?? [];
     },
-    async r2Submit(problem, images, note) {
+    async r2Submit(problem, images, note, tex) {
       const { data: s } = await sb.auth.getSession();
       const uid = s.session?.user.id;
       if (!uid) throw new Error('Du er ikke logget ind.');
@@ -401,7 +402,7 @@ export function supabaseApi(url: string, key: string): Api {
           if (error) throw new Error(`Upload fejlede: ${error.message}`);
           paths.push(path);
         }
-        const { error } = await sb.rpc('r2_submit', { p_problem: problem, p_images: paths, p_note: note });
+        const { error } = await sb.rpc('r2_submit', { p_problem: problem, p_images: paths, p_note: note, ...(tex ? { p_tex: tex } : {}) });
         fail(error);
       } catch (e) {
         if (paths.length) await bucket().remove(paths); // ingen forældreløse filer

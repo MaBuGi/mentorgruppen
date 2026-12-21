@@ -142,6 +142,24 @@ assert.equal((await as('eva', `select * from r2_submissions`)).length, 1);
 assert.equal((await as('eva', `select * from storage.objects`)).length, 1);
 ok('admin kan slette en indsendelse og dens billeder');
 
+console.log('LaTeX skrevet af eleven');
+const tex = (u, pid, t, imgs = []) => one(u, `select r2_submit($1, $2, null, $3) as r`, [pid, imgs, t]);
+await fails('otto', `select r2_submit('stub/r2-t', '{}', null, E' \n ')`, [], /skriv løsningen i LaTeX/);
+await fails('otto', `select r2_submit('stub/r2-t', '{}', null)`, [], /Indsend 1–6 billeder/);
+await fails('otto', `select r2_submit('stub/r2-t', '{}', null, $1)`, ['x'.repeat(50001)], /for lang/);
+const { id: t1 } = await tex('otto', 'stub/r2-t', 'Lad $a=1$.\n');
+assert.deepEqual((await as('otto', `select tex, images, latex from r2_submissions where id = $1`, [t1]))[0], { tex: 'Lad $a=1$.', images: [], latex: null });
+assert.equal((await as('eva', `select * from r2_submissions where id = $1`, [t1])).length, 0);
+await fails('otto', `select r2_submit('stub/r2-t', '{}', null, 'igen')`, [], /venter på feedback/);
+assert.equal((await one('admin', `select admin_r2() as r`)).submissions.find((s) => s.id === t1).tex, 'Lad $a=1$.');
+const besked = (await db.query(`select r2_notification($1) as r`, [t1])).rows[0].r;
+assert.ok(JSON.stringify(besked).includes('skrevet i LaTeX') || besked.messages.length === 0);
+assert.deepEqual(await one('otto', `select r2_withdraw($1) as r`, [t1]), []);
+const { id: t2 } = await tex('otto', 'stub/r2-t', 'Se figuren.', [await upload('otto')]);
+await as('admin', `select admin_r2_feedback($1, 'delvis', 'Næsten')`, [t2]);
+await tex('otto', 'stub/r2-t', 'Ny version.');
+ok('LaTeX kan indsendes uden eller med billeder, ses af mentoren, trækkes tilbage og sendes igen efter feedback');
+
 const seedFile = new URL('../supabase/seed_runde2.sql', import.meta.url);
 if (existsSync(seedFile)) {
   console.log('seed_runde2.sql');

@@ -206,6 +206,11 @@ Opsætning (én gang):
    ```
 Test: indsend en løsning i testtilstand på den rigtige side og se `select * from net._http_response order by id desc limit 5;`.
 
+**Løsninger skrevet i LaTeX.** Under "Indsend løsning" vælger eleven mellem billeder af papir og "Skriv i LaTeX" med levende
+visning (`web/src/tex/`: tex.ts oversætter LaTeX til HTML med KaTeX i browseren, tikzvis.ts viser TikZ fra Tegnebrættet).
+Teksten gemmes i `r2_submissions.tex`, evt. med billeder som figurer (`\includegraphics{billede1}`). Kladden ligger i elevens
+browser. Test: `node --test test/tex.test.mjs`. Kør schema.sql før siden udrulles.
+
 **LaTeX-knappen.** Under hver løsning i Admin → Runde 2. Knappen sætter løsningen i kø (`r2_latex_queue`, med signerede
 billedlinks, gyldige en uge). LaTeX-workeren `tools/latex_worker.mjs` kører på en mentors PC, spørger hvert 15. sekund,
 transskriberer med Claude Code (`claude -p`, kun værktøjet Read, på mentorens Claude-abonnement: ingen API-nøgle, intet

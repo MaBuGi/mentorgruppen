@@ -5,6 +5,7 @@ import { Box } from './Admin';
 import MathHtml from './MathHtml';
 import UserText from './UserText';
 import LatexPanel from './LatexPanel';
+import { TexBesvarelse } from './tex/TexBesvarelse';
 import { StatusBadge, Thumbs, TOPICS, VERDICT } from './Runde2';
 import { fmtBytes } from './image';
 import { fmtDateTime } from './format';
@@ -153,7 +154,7 @@ export default function AdminRunde2({ api, staff, onPending }: { api: Api; staff
                       <div className="truncate text-sm font-medium">{s.name ?? s.email}</div>
                       <div className="truncate text-xs text-slate-500">{p ? (p.concept ? `Koncept · ${p.source} ${p.nr}` : `${TOPIC_SHORT[p.topic]} ${p.nr} · ${p.source}`) : s.problem_id}</div>
                       <div className="text-[11px] text-slate-500">
-                        {fmtDateTime(s.created_at)} · {s.images.length} s.{s.latex ? ' · LaTeX' : ''}{s.hint_at ? ' · brugte hint' : ''}{!s.reviewed_at ? ` · venter ${ago(s.created_at)}` : ''}
+                        {fmtDateTime(s.created_at)} · {s.tex ? 'skrevet i LaTeX' : `${s.images.length} s.${s.latex ? ' · LaTeX' : ''}`}{s.hint_at ? ' · brugte hint' : ''}{!s.reviewed_at ? ` · venter ${ago(s.created_at)}` : ''}
                       </div>
                     </div>
                     {filter !== 'venter' && <StatusBadge status={s.reviewed_at ? (s.verdict as Verdict) : 'venter'} />}
@@ -322,10 +323,12 @@ function Review({ api, data, sub, onSaved, onChanged, onDeleted }: {
             <UserText text={sub.note} />
           </div>
         )}
-        <Thumbs api={api} paths={sub.images} large />
+        {sub.tex && <TexBesvarelse api={api} tex={sub.tex} images={sub.images} titel={p ? `${p.source}, opgave ${p.nr}` : sub.problem_id} navn={sub.name ?? ''} />}
+        {sub.tex && sub.images.length > 0 && <div className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500">Vedhæftede billeder</div>}
+        {sub.images.length > 0 && <Thumbs api={api} paths={sub.images} large={!sub.tex} />}
       </Card>
 
-      <LatexPanel api={api} sub={sub} source={p?.source ?? sub.problem_id} onChange={onChanged} />
+      {!sub.tex && <LatexPanel api={api} sub={sub} source={p?.source ?? sub.problem_id} onChange={onChanged} />}
 
       {earlier.length > 0 && (
         <Card>
@@ -337,7 +340,8 @@ function Review({ api, data, sub, onSaved, onChanged, onDeleted }: {
                   <span className="text-xs text-slate-500">{fmtDateTime(s.created_at)}</span>
                   <span className="ml-auto"><StatusBadge status={s.reviewed_at ? (s.verdict as Verdict) : 'venter'} /></span>
                 </div>
-                <Thumbs api={api} paths={s.images} />
+                {s.tex && <TexBesvarelse api={api} tex={s.tex} images={s.images} navn={s.name ?? ''} />}
+                {s.images.length > 0 && <Thumbs api={api} paths={s.images} />}
                 {s.feedback && <UserText text={s.feedback} className="mt-2 text-slate-600" />}
               </div>
             ))}
@@ -368,7 +372,7 @@ function Review({ api, data, sub, onSaved, onChanged, onDeleted }: {
           <span className="ml-auto" />
           {confirmDelete ? (
             <>
-              <span className="text-xs text-slate-600">Slet løsningen og billederne for altid?</span>
+              <span className="text-xs text-slate-600">Slet løsningen for altid?</span>
               <button disabled={busy} onClick={async () => {
                 setBusy(true);
                 try { await api.adminR2Delete(sub.id); await onDeleted(); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); setBusy(false); }

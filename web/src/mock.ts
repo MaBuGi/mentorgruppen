@@ -176,7 +176,7 @@ export async function mockApi(): Promise<Api> {
     adminContest: (contest) => one(`select admin_contest($1) as r`, [contest]),
     r2Problems: () => q(`select * from r2_problems order by topic, nr`),
     r2Mine: () => q(`select * from r2_submissions order by created_at`),
-    async r2Submit(problem, images, note) {
+    async r2Submit(problem, images, note, tex) {
       const paths: string[] = [];
       try {
         for (const img of images) {
@@ -186,7 +186,7 @@ export async function mockApi(): Promise<Api> {
           await db.query(`insert into mock_blobs (name, data) values ($1, $2)`, [path, await dataUrl(img)]);
           paths.push(path);
         }
-        await q(`select r2_submit($1, $2, $3)`, [problem, paths, note]);
+        await q(`select r2_submit($1, $2, $3, $4)`, [problem, paths, note, tex ?? null]);
       } catch (e) {
         await removeFiles(paths);
         throw e;

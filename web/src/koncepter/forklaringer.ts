@@ -25,7 +25,7 @@ export const BEVIS: Laer[] = [
 <li><b>Slut</b> med det, der skulle vises, og \(\square\).</li>
 </ol>
 <p><b>Typiske fejl:</b> at regne baglæns fra konklusionen ("antag at påstanden er sand, så ..."), "det er oplagt", kun eksempler, og glemte tilfælde.</p>
-<p><b>LaTeX.</b> Du må gerne skrive i hånden, men med LaTeX bliver det pænt, og det er det, man bruger til matematik. Gratis i browseren: <a class="underline" href="https://www.overleaf.com" target="_blank" rel="noopener">Overleaf</a>. Hent skabelonen <a class="underline" href="${LATEX}besvarelse.tex" download>besvarelse.tex</a>, og vælg <em>New Project → Upload Project</em> i Overleaf. Der er en kort guide her: <a class="underline" href="${LATEX}latex_guide.pdf" target="_blank" rel="noopener">Sådan TeX'er du en besvarelse (PDF)</a>. Det vigtigste:</p>
+<p><b>LaTeX.</b> Du må gerne skrive i hånden, men med LaTeX bliver det pænt, og det er det, man bruger til matematik. Du kan skrive det direkte her på siden: Tryk <em>Indsend løsning</em> under opgaven, og vælg <em>Skriv i LaTeX</em>. Så ser du resultatet, mens du skriver. Der er en kort guide her: <a class="underline" href="${LATEX}latex_guide.pdf" target="_blank" rel="noopener">Sådan TeX'er du en besvarelse (PDF)</a>. Det vigtigste:</p>
 <pre class="whitespace-pre-wrap rounded bg-slate-100 p-2 text-sm">$x^2$  $a_n$  $\frac{a}{b}$  $\sqrt{2}$  $a \cdot b$  $\le$  $\ge$  $\ne$
 $3 \mid n$  $a \equiv 1 \pmod 4$  $\angle ABC = 90^\circ$  $\triangle ABC$
 
@@ -33,7 +33,7 @@ $3 \mid n$  $a \equiv 1 \pmod 4$  $\angle ABC = 90^\circ$  $\triangle ABC$
   (x-2)(y-2) &= 4 \\
   x - 2 &\in \{1, 2, 4\}
 \end{align*}</pre>
-<p>Tag et skærmbillede af den færdige PDF, og indsend det under opgaven, som du plejer.</p>
+<p>Vil du hellere arbejde i <a class="underline" href="https://www.overleaf.com" target="_blank" rel="noopener">Overleaf</a>, så hent skabelonen <a class="underline" href="${LATEX}besvarelse.tex" download>besvarelse.tex</a>. Når du er færdig, kan du kopiere hele dokumentet ind i LaTeX-feltet under opgaven og indsende det.</p>
 ` },
   { efter: 7, titel: 'Tilfælde, skuffer og ekstremer', html: s`
 <p><b>Opdeling i tilfælde.</b> Del problemet op i tilfælde, der tilsammen dækker <em>alt</em>, og vis påstanden i hvert tilfælde, fx \(n\) lige / \(n\) ulige, eller resten ved division med \(3\). Mere om det i konceptet <em>Opdeling i tilfælde</em>.</p>

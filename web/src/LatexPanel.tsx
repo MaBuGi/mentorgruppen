@@ -3,6 +3,7 @@ import renderMathInElement from 'katex/contrib/auto-render';
 import type { AdminR2Submission, Api, LatexMeta, LatexQueue } from './api';
 import { Card } from './App';
 import { fmtDateTime } from './format';
+import { hentTex, texDokument } from './tex/dokument';
 
 // Knappen "LaTeX": løsningen sættes i kø, og LaTeX-workeren (tools/latex_worker.mjs: Claude Code på en mentors PC,
 // på abonnementet, så det koster intet ekstra) læser billederne og skriver løsningen som LaTeX. Resultatet gemmes i
@@ -11,13 +12,6 @@ import { fmtDateTime } from './format';
 const PC_IDLE_MS = 2 * 60_000;
 const WORKER_DEAD_MS = 30 * 60_000;
 
-const PREAMBLE = `\\documentclass[11pt]{article}
-\\usepackage[utf8]{inputenc}
-\\usepackage[T1]{fontenc}
-\\usepackage[danish]{babel}
-\\usepackage{amsmath,amssymb,amsthm}
-\\usepackage[margin=2.5cm]{geometry}
-`;
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',')}k` : String(n));
 
 export default function LatexPanel({ api, sub, source, onChange }: {
@@ -76,13 +70,7 @@ export default function LatexPanel({ api, sub, source, onChange }: {
       setBusy(false);
     }
   }
-  const doc = () => `${PREAMBLE}\\title{${source}}\n\\author{${sub.name ?? ''}}\n\\date{}\n\\begin{document}\n\\maketitle\n\n${latex}\n\n\\end{document}\n`;
-  function download() {
-    const url = URL.createObjectURL(new Blob([doc()], { type: 'application/x-tex' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `runde2-${sub.id}-${(sub.name ?? 'elev').replace(/\W+/g, '_')}.tex` });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  const download = () => hentTex(texDokument(latex ?? '', source, sub.name ?? ''), `runde2-${sub.id}-${sub.name ?? 'elev'}`);
   async function copy() {
     try {
       await navigator.clipboard.writeText(latex ?? '');
