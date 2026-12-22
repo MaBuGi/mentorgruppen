@@ -3,7 +3,7 @@
 // (r2_problems.concept = id, se tools/build_koncepter.py). Et koncept uden opgaver vises som "kommer snart".
 import type { Niveau } from '../api';
 import { ANDENGRAD, BROEKER, KVADRAT, LIGNINGER, POTENSER, SYSTEMER } from './regneteknik';
-import { DELELIGHED, DIREKTE, INDUKTION, KONTRAPOSITION, MODSTRID, STORE_SYSTEMER, TILFAELDE, TRAEK, UTAG } from './forklaringer';
+import { DELELIGHED, DIREKTE, INDUKTION, KONTRAPOSITION, MODSTRID, STORE_SYSTEMER, TRAEK, UTAG } from './forklaringer';
 import KURATOR from './kurator.json';
 
 export type Felt = 'regneteknik' | 'bevisteknikker' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
@@ -66,7 +66,6 @@ export const GRUND: Koncept[] = [
   { ...k('bevisteknikker', 'induktion', 'Induktion', 'Den første brik vælter, og hver brik vælter den næste.', 'induktion'), laer: INDUKTION },
   { ...k('bevisteknikker', 'utag', 'Antag uden tab af generalitet', 'Spiller de ubekendte samme rolle, vælger du selv deres rækkefølge.', 'utag'), laer: UTAG },
 
-  { ...k('algebra', 'tilfaelde', 'Opdeling i tilfælde', 'Fortegn, rester og faktorpar: del op, og løs hvert tilfælde for sig.', 'tilfaelde'), laer: TILFAELDE },
   k('algebra', 'fortaelling-til-ligning', 'Fortælling til ligning', 'Kald det ukendte \\(x\\), og oversæt historien eller figuren til ligninger.', 'fortaelling'),
   { ...k('algebra', 'store-systemer', 'Store ligningssystemer', 'Tre ubekendte og symmetri: læg sammen, gang sammen, sum og produkt.', 'ligningssystemer'), laer: STORE_SYSTEMER },
   k('algebra', 'foelger', 'Følger', 'Mønstre, differenser og rekursive formler.', 'foelger'),
