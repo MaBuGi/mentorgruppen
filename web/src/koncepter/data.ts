@@ -62,6 +62,7 @@ export const GRUND: Koncept[] = [
   k('talteori', 'delelighed', 'Delelighed', 'Divisorer og delelighedsregler.', 'delelighed'),
   k('talteori', 'paritet', 'Paritet', 'Lige og ulige: det simpleste invariant.', 'paritet'),
   k('talteori', 'primtal', 'Primtalsfaktorisering', 'Hvert tal er et produkt af primtal på én måde.', 'primtal'),
+  k('talteori', 'faktorisering', 'Faktorisering', 'Skriv om til et produkt, og gennemgå de mulige faktorer.', 'faktorisering'),
   k('talteori', 'sfd', 'SFD og MFM', 'Største fælles divisor og Euklids algoritme.', 'sfd'),
   k('talteori', 'sidste-ciffer', 'Sidste ciffer', 'Sidste ciffer i store potenser går i ring.', 'sidsteciffer'),
   k('talteori', 'modulaer', 'Modulær aritmetik', 'Regn kun med resterne.', 'modulaer'),

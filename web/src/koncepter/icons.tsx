@@ -212,6 +212,15 @@ const paritet = (
     <circle cx="41" cy="23" r="2" className="w" /><circle cx="47" cy="25" r="2" className="w" />
   </Svg>
 );
+const faktorisering = (
+  <Svg>
+    <Box x={32} y={12} s={13} h={8} />
+    <path d="M24,28 L18,35 M40,28 L46,35" className="k" strokeWidth="2.5" strokeLinecap="round" />
+    <Box x={16} y={42} s={11} h={9} />
+    <Box x={48} y={42} s={11} h={9} />
+    <T x={32} y={50} s={14}>·</T>
+  </Svg>
+);
 const sfd = (
   <Svg>
     <Tile>
@@ -444,7 +453,7 @@ const felt_regne = (
 export const KONCEPT_IKON: Record<string, ReactNode> = {
   broeker, potenser, kvadratrod, procent, regnsmart,
   ligninger, fortaelling, ligningssystemer, andengrad, foelger, uligheder, polynomier, teleskop, funktional,
-  kvadratsaetninger, primtal, modulaer, delelighed, paritet, sfd, sidsteciffer, diofantisk,
+  kvadratsaetninger, primtal, faktorisering, modulaer, delelighed, paritet, sfd, sidsteciffer, diofantisk,
   arealer, trigonometri, vinkeljagt, inversion, pythagoras, ligedannet, cirkel, punktspotens, centre, indskrivelig, homoteti,
   taeldet, skuffe, pascal, binomial, graf, rekursion, invarianter, farve, spil,
   bevis, tilfaelde, traek,
