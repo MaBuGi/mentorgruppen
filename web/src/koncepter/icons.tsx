@@ -204,12 +204,10 @@ const delelighed = (
     <T x={50} y={14} s={12}>÷</T>
   </Svg>
 );
-const paritet = (
+const bjergtop = (
   <Svg>
-    <Box x={22} y={30} s={14} h={14} />
-    <Box x={44} y={24} s={12} h={12} />
-    <circle cx="22" cy="30" r="2.2" className="k" /><circle cx="15" cy="27" r="2.2" className="k" /><circle cx="29" cy="33" r="2.2" className="k" />
-    <circle cx="41" cy="23" r="2" className="w" /><circle cx="47" cy="25" r="2" className="w" />
+    <path d="M8,52 L26,24 L34,35 L42,20 L58,52 Z" className="k" fill="none" strokeWidth="3" strokeLinejoin="round" />
+    <path d="M42,20 L42,6 L53,10 L42,14" className="k" fill="none" strokeWidth="2.5" strokeLinejoin="round" />
   </Svg>
 );
 const faktorisering = (
@@ -492,7 +490,7 @@ const felt_regne = (
 export const KONCEPT_IKON: Record<string, ReactNode> = {
   broeker, potenser, kvadratrod, procent, regnsmart,
   ligninger, fortaelling, ligningssystemer, andengrad, foelger, uligheder, polynomier, teleskop, funktional,
-  kvadratsaetninger, primtal, faktorisering, modulaer, delelighed, paritet, sfd, sidsteciffer, diofantisk,
+  kvadratsaetninger, primtal, faktorisering, modulaer, delelighed, bjergtop, sfd, sidsteciffer, diofantisk,
   arealer, trigonometri, vinkeljagt, inversion, pythagoras, ligedannet, cirkel, punktspotens, centre, indskrivelig, homoteti,
   taeldet, skuffe, pascal, binomial, graf, rekursion, invarianter, farve, spil,
   bevis, modstrid, kontraposition, induktion, utag, forgrening, traek,

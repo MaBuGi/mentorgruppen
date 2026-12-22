@@ -78,7 +78,6 @@ export const GRUND: Koncept[] = [
   k('algebra', 'polynomier', 'Polynomier', 'Rødder, faktorer og Vietas formler.', 'polynomier'),
   k('algebra', 'funktionalligninger', 'Funktionalligninger', 'Find alle funktioner: sæt smarte værdier ind.', 'funktional'),
 
-  k('talteori', 'paritet', 'Paritet', 'Lige og ulige: det simpleste invariant.', 'paritet'),
   { ...k('talteori', 'delelighed', 'Delelighed', 'Divisorer og delelighedsregler.', 'delelighed'), laer: DELELIGHED },
   k('talteori', 'primtal', 'Primtalsfaktorisering', 'Hvert tal er et produkt af primtal på én måde.', 'primtal'),
   k('talteori', 'faktorisering', 'Faktorisering', 'Skriv om til et produkt, og gennemgå de mulige faktorer.', 'faktorisering'),
@@ -86,6 +85,7 @@ export const GRUND: Koncept[] = [
   k('talteori', 'sidste-ciffer', 'Sidste ciffer', 'Sidste ciffer i store potenser går i ring.', 'sidsteciffer'),
   k('talteori', 'modulaer', 'Modulær aritmetik', 'Regn kun med resterne.', 'modulaer'),
   k('talteori', 'diofantiske', 'Diofantiske ligninger', 'Ligninger, hvor løsningerne skal være heltal.', 'diofantisk'),
+  k('talteori', 'svaer-talteori', 'Svær talteori', 'Lige eller ulige? Sværere opgaver, hvor pariteten tit afgør det.', 'bjergtop'),
 
   k('geometri', 'arealer', 'Arealer', 'Del figuren op, og regn arealer på to måder.', 'arealer'),
   { ...k('geometri', 'vinkeljagten', 'Vinkeljagten', 'Find alle vinklerne: vinkelsum, topvinkler og parallelle linjer.', 'vinkeljagt'), laer: [
