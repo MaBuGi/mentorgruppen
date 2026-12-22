@@ -1,4 +1,4 @@
-// Klokken i topbjælken: gruppens lektier (Admin → Løs inden) og feedback, samlet til én notifikation. Kun på siden, ingen
+// Klokken i topbjælken: gruppens lektier (Admin → Løs inden), påmindelse om Regneteknik-testen og feedback, samlet til én notifikation. Kun på siden, ingen
 // mail. Tallet er de ulæste, siden klokken sidst blev åbnet; mere feedback, før eleven har set den første (Min side),
 // tæller ikke igen (se mine_notifikationer() i schema.sql).
 import { useEffect, useRef, useState } from 'react';
@@ -7,13 +7,14 @@ import { fmtDate } from './format';
 import { koncept } from './koncepter/data';
 import { IkonKlokke, IkonRunde2, IkonTrae } from './koncepter/icons';
 import type { KData } from './koncepter/state';
-import { lektieTitel } from './moeder';
+import { lektieTitel, testTitel } from './moeder';
 
 // Nøgle i sessionStorage og navn på hændelsen, der får træet til at fremhæve lektierne.
 export const VIS_LEKTIER = 'vis-lektier';
 
 const senere = (a: string, b: string | null) => !b || new Date(a).getTime() > new Date(b).getTime();
 const nyLektie = (l: NotifLektie, aabnet: string | null) => l.aktiv && senere(l.oprettet, aabnet);
+const nyTest = (n: Notifikationer, aabnet: string | null) => !!n.test && senere(n.test.oprettet, aabnet);
 const nyFeedback = (n: Notifikationer, aabnet: string | null) => !!n.feedback.fra && senere(n.feedback.fra, aabnet);
 
 export default function Klokke({ api, data }: { api: Api; data: KData }) {
@@ -32,7 +33,7 @@ export default function Klokke({ api, data }: { api: Api; data: KData }) {
     return () => { removeEventListener('mousedown', ud); removeEventListener('keydown', key); removeEventListener('hashchange', luk); };
   }, [open]);
 
-  const antal = n ? n.lektier.filter((l) => nyLektie(l, n.aabnet_at)).length + (nyFeedback(n, n.aabnet_at) ? 1 : 0) : 0;
+  const antal = n ? n.lektier.filter((l) => nyLektie(l, n.aabnet_at)).length + (nyTest(n, n.aabnet_at) ? 1 : 0) + (nyFeedback(n, n.aabnet_at) ? 1 : 0) : 0;
   const skift = () => {
     if (!open) {
       setFoer(n?.aabnet_at ?? null);
@@ -54,6 +55,12 @@ export default function Klokke({ api, data }: { api: Api; data: KData }) {
 
   const linjer = n ? [
     ...n.lektier.map((l) => ({ at: l.oprettet, el: <LektieLinje key={l.id} l={l} ny={nyLektie(l, foer)} onClick={l.aktiv ? tilLektier : undefined} /> })),
+    ...(n.test ? [{ at: n.test.oprettet, el: (
+      <Linje key="test" ikon={<IkonTest />} farve="var(--color-tc)" at={n.test.oprettet} ny={nyTest(n, foer)} titel={testTitel(n.test.moede_tid)}
+        onClick={() => { setOpen(false); location.hash = 'test'; }}>
+        Regneteknik-testen
+      </Linje>
+    ) }] : []),
     ...(n.feedback.seneste ? [{ at: n.feedback.seneste, el: (
       <Linje key="feedback" ikon={<IkonRunde2 />} farve="var(--color-emerald-600)" at={n.feedback.seneste} ny={nyFeedback(n, foer)} onClick={tilFeedback}
         titel={n.feedback.ny ? `Du har fået feedback på ${n.feedback.ny === 1 ? 'en opgave' : `${n.feedback.ny} opgaver`}` : 'Du har fået feedback på dine løsninger'}>
@@ -110,6 +117,12 @@ function Linje({ ikon, farve, titel, children, at, ny, onClick }: {
   const css = 'flex w-full items-start gap-3 rounded-lg p-2 text-left ' + (ny ? 'bg-tc-light ' : '');
   return onClick ? <button onClick={onClick} className={css + 'hover:bg-slate-100'}>{indhold}</button> : <div className={css}>{indhold}</div>;
 }
+
+const IkonTest = () => (
+  <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3l7 2.5v5.5c0 4.5-3 7.8-7 10-4-2.2-7-5.5-7-10V5.5z" /><path d="M9 11.5l2.2 2.2L15.2 9.5" />
+  </svg>
+);
 
 function sidenTekst(at: string) {
   const min = Math.floor((Date.now() - new Date(at).getTime()) / 60_000);

@@ -2420,9 +2420,17 @@ create table if not exists public.notif_laest (
   aabnet_at   timestamptz,
   feedback_at timestamptz
 );
+-- Påmindelse om Regneteknik-testen: "Lav testen senest inden <gruppens møde>". Én pr. elev (rækkerne indsættes i SQL
+-- Editor); mødetiden slås op i gruppen, og påmindelsen forsvinder, når testen er afleveret.
+create table if not exists public.test_beskeder (
+  application_id bigint primary key references public.applications(id) on delete cascade,
+  moede          text not null check (moede in ('1', '2', '3')),
+  oprettet       timestamptz not null default now()
+);
 alter table public.lektier enable row level security;
 alter table public.notif_laest enable row level security;
-revoke all on public.lektier, public.notif_laest from anon, authenticated;
+alter table public.test_beskeder enable row level security;
+revoke all on public.lektier, public.notif_laest, public.test_beskeder from anon, authenticated;
 -- Ingen policies: alt går gennem funktionerne nedenfor.
 
 create or replace function public.admin_lektier() returns json
@@ -2511,6 +2519,16 @@ begin
               join public.lektier l on l.gruppe_id = gr.id
              where lower(a.email) = lower(auth.jwt() ->> 'email')
              order by l.oprettet desc, l.id desc limit 10) x), '[]'::json),
+    'test', (
+      select json_build_object('oprettet', t.oprettet, 'moede_tid', gr.moeder ->> t.moede)
+        from public.applications a
+        join public.test_beskeder t on t.application_id = a.id
+        join public.gruppe_medlemmer m on m.application_id = a.id
+        join public.grupper gr on gr.id = m.gruppe_id
+       where lower(a.email) = lower(auth.jwt() ->> 'email')
+         and exists (select 1 from public.r2_problems p where p.concept = 'rtest-test' -- ikke afleveret (som admin_rtest)
+                       and not exists (select 1 from public.r2_opened o where o.problem_id = p.id and o.user_id = auth.uid()))
+       order by t.oprettet desc limit 1),
     'feedback', (
       select json_build_object(
         'ny', count(distinct s.problem_id) filter (where s.seen_at is null and s.reviewed_at > coalesce(n.feedback_at, '-infinity')),

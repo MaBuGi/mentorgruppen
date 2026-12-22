@@ -122,7 +122,9 @@ export type Lektie = { gruppe_id: number; koncepter: string[]; besked: string | 
 // Klokken. lektier: elevens egen gruppe, nyeste først (aktiv = de nuværende). feedback.ny = antal opgaver med feedback,
 // eleven ikke har set, siden Min side sidst blev åbnet; fra = den første af dem.
 export type NotifLektie = { id: number; koncepter: string[]; besked: string | null; aktiv: boolean; oprettet: string; moede_tid: string | null };
-export type Notifikationer = { aabnet_at: string | null; lektier: NotifLektie[]; feedback: { ny: number; fra: string | null; seneste: string | null } };
+export type Notifikationer = { aabnet_at: string | null; lektier: NotifLektie[];
+  test?: { oprettet: string; moede_tid: string | null } | null; // påmindelse om Regneteknik-testen, til den er afleveret
+  feedback: { ny: number; fra: string | null; seneste: string | null } };
 // Udbakken: personlige mails (fx mødetider), som siden laver færdige, og som Apps Script sender. application_id null = test.
 export type UdbakkeMail = { application_id: number | null; emne: string; html: string; tekst: string };
 export type UdbakkeStatus = { id: number; application_id: number | null; til: string; cc: string | null; oprettet: string;

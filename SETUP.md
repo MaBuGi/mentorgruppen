@@ -301,6 +301,8 @@ markere vinkler og tegne linjer, cirkler og vinkler med musen. Elevens tegninger
 Admin → **Løs inden** (`AdminLektier.tsx`, tabellen `lektier`): vælg koncepter, evt. en besked og hvilket møde det er til.
 Koncepterne lyser i guld i gruppens træ, og eleverne får en notifikation i klokken (`Notifikationer.tsx`); der sendes ingen
 mail. *Gem uden ny besked* retter i stilhed. Et gråt eller skjult koncept åbnes kun for den gruppe, der får det.
+Tabellen `test_beskeder` giver enkelte elever påmindelsen "Lav testen senest inden <gruppens møde>" (rækker indsættes i SQL
+Editor); den forsvinder, når Regneteknik-testen er afleveret.
 Feedback samles til én notifikation, indtil eleven har set den på Min side (`notif_laest`). Ordet "lektier" bruges kun i
 koden. Test: `test/lektier.test.mjs`.
 

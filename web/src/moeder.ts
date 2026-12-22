@@ -20,10 +20,15 @@ export function naeste(tider: string[], nu = Date.now()): string | null {
 // 'Løs inden lørdag 27. dec kl. 10.00', eller 'næste gang', når mødet ikke er valgt eller er begyndt. (Ordet "lektier"
 // bruges kun i koden; på siden hedder det "Løs inden …".)
 export function lektieTitel(tid: string | null, nu = Date.now()): string {
-  if (!tid || startMs(tid) <= nu) return 'Løs inden næste gang';
-  const dag = dagNavn(tid.slice(0, 10));
-  return `Løs inden ${dag[0].toLowerCase()}${dag.slice(1)} kl. ${kl(startMin(tid))}`;
+  return !tid || startMs(tid) <= nu ? 'Løs inden næste gang' : `Løs inden ${iSaetning(tid)}`;
 }
+// 'lørdag 26. dec kl. 13.00'
+function iSaetning(tid: string) {
+  const dag = dagNavn(tid.slice(0, 10));
+  return `${dag[0].toLowerCase()}${dag.slice(1)} kl. ${kl(startMin(tid))}`;
+}
+// Påmindelsen om Regneteknik-testen.
+export const testTitel = (tid: string | null) => `Lav testen senest inden ${tid ? iSaetning(tid) : 'næste gang'}`;
 
 // Til flaget i træet: 'Løs inden 27/12'.
 export const lektieFlag = (tid: string | null) =>

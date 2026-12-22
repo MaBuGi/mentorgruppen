@@ -96,6 +96,19 @@ assert.deepEqual((await mine('eva')).lektier.map((x) => x.aktiv), [false]);
 assert.deepEqual((await one('admin', `select admin_lektier() as r`)).map((x) => Number(x.gruppe_id)), [g[1]]);
 ok('nye lektier afløser de gamle og er ulæste; fjern');
 
+// Påmindelse om Regneteknik-testen
+await db.query(`insert into r2_problems (id, topic, nr, source, text, concept) select 'rtest-x' || i, topic, 900 + i, source, text, 'rtest-test' from r2_problems, generate_series(1, 2) i where id = (select min(id) from r2_problems)`);
+assert.equal((await mine('eva')).test, null);
+await db.query(`insert into test_beskeder (application_id, moede) values ($1, '2')`, [app.eva]);
+assert.equal((await mine('eva')).test.moede_tid, '2026-12-26T12:00');
+assert.equal((await mine('ole')).test, null);
+await fails('eva', `select * from test_beskeder`, [], /permission denied/);
+await db.query(`insert into r2_opened (user_id, problem_id) values ($1, 'rtest-x1')`, [users.eva]);
+assert.ok((await mine('eva')).test); // kun begyndt
+await db.query(`insert into r2_opened (user_id, problem_id) values ($1, 'rtest-x2')`, [users.eva]);
+assert.equal((await mine('eva')).test, null);
+ok('påmindelsen om testen ses kun af eleven selv, til testen er afleveret');
+
 // Feedback: én samlet notifikation
 const ps = (await db.query(`select id from r2_problems where concept is not null order by id limit 3`)).rows.map((x) => x.id);
 assert.equal(ps.length, 3);
