@@ -16,6 +16,7 @@ import { adgang, useKData } from './koncepter/state';
 import { IkonAdmin, IkonMig, IkonTegn, IkonTrae } from './koncepter/icons';
 import Tegnebraet from './geo/Tegnebraet';
 import { AABNER } from './koncepter/data';
+import Klokke from './Notifikationer';
 import MinSide from './MinSide';
 import Tider from './Tider';
 import Indstillinger, { Menu } from './Indstillinger';
@@ -187,6 +188,7 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
           {staff?.role === 'assistent' && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">Assistent</span>}
         </div>
       }
+      klokke={<Klokke api={api} data={kd} />}
       menu={<Menu name={name} onPassword={onPassword} onSignOut={() => api.signOut()} />}
       mock={api.mock}
     >
@@ -212,8 +214,8 @@ function KunTider({ api, name, email, onName }: { api: Api; name: string | null;
 
 type NavItem = { id: string; label: string; icon: React.ReactNode; badge?: number };
 
-function Shell({ children, nav, active, onNav, right, menu, mock }: {
-  children: React.ReactNode; nav?: NavItem[]; active?: string; onNav?: (id: string) => void; right?: React.ReactNode; menu?: React.ReactNode; mock?: boolean;
+function Shell({ children, nav, active, onNav, right, klokke, menu, mock }: {
+  children: React.ReactNode; nav?: NavItem[]; active?: string; onNav?: (id: string) => void; right?: React.ReactNode; klokke?: React.ReactNode; menu?: React.ReactNode; mock?: boolean;
 }) {
   return (
     <div className="flex min-h-screen flex-col">
@@ -227,7 +229,7 @@ function Shell({ children, nav, active, onNav, right, menu, mock }: {
             </div>
           </a>
           {nav && <TopNav items={nav} active={active!} onNav={onNav!} className="hidden h-full md:flex" />}
-          <div className="ml-auto flex items-center gap-2">{right}<ThemeToggle />{menu}</div>
+          <div className="ml-auto flex items-center gap-2">{right}{klokke}<ThemeToggle />{menu}</div>
         </div>
         {mock && <div className="bg-amber-400 px-4 py-1 text-center text-xs font-semibold text-amber-950">Testtilstand: data ligger kun i denne browser. Login-kode: 123456</div>}
       </header>

@@ -9,7 +9,7 @@ import seed from '../../supabase/seed.sql?raw';
 import konkStub from '../../test/konkurrence_stub.sql?raw';
 import r2Stub from '../../test/runde2_stub.sql?raw';
 import kStub from '../../test/koncepter_stub.sql?raw';
-import { r2Slug, type Api, type Gruppe, type ApplyResult, type LatexMeta, type LatexQueue, type User, type UdbakkeStatus } from './api';
+import { r2Slug, type Api, type Gruppe, type Lektie, type ApplyResult, type LatexMeta, type LatexQueue, type User, type UdbakkeStatus } from './api';
 
 // Konkurrencen: supabase/seed_konkurrence.sql, hvis den findes (gitignored), ellers en lille stub fra test/.
 const konkReal = import.meta.glob('../../supabase/seed_konkurrence.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -70,6 +70,10 @@ export async function mockApi(): Promise<Api> {
     await demoAssistant(db);
     if (!(await db.query(`select 1 from tider limit 1`)).rows.length) await demoTider(db);
     if (!(await db.query(`select 1 from grupper limit 1`)).rows.length) await demoGruppe(db);
+    if (!(await db.query(`select 1 from lektier limit 1`)).rows.length) {
+      await db.exec(`insert into lektier (gruppe_id, koncepter, besked, moede)
+        select id, '{delelighed,store-systemer}', 'Lav de grønne opgaver først, og send mindst ét bevis ind.', '2' from grupper where navn = 'Gruppe 1' limit 1`);
+    }
     if (!(await db.query(`select 1 from r2_opened o join r2_problems p on p.id = o.problem_id where p.concept like 'rtest-%' limit 1`)).rows.length) await demoRtest(db);
     localStorage.setItem(R2_KEY, r2Hash);
   }
@@ -175,7 +179,8 @@ export async function mockApi(): Promise<Api> {
     async revealContest(contest, revealed) { await q(`select reveal_contest($1, $2)`, [contest, revealed]); },
     adminContest: (contest) => one(`select admin_contest($1) as r`, [contest]),
     r2Problems: () => q(`select * from r2_problems order by topic, nr`),
-    r2Mine: () => q(`select * from r2_submissions order by created_at`),
+    // Tiderne som tekst, som fra Supabase (PGlite giver Date-objekter).
+    r2Mine: async () => JSON.parse(JSON.stringify(await q(`select * from r2_submissions order by created_at`))),
     async r2Submit(problem, images, note, tex) {
       const paths: string[] = [];
       try {
@@ -251,6 +256,11 @@ export async function mockApi(): Promise<Api> {
     adminGruppeNy: async (navn) => Number(await one(`select admin_gruppe_ny($1) as r`, [navn])),
     async adminGruppeGem(g) { await q(`select admin_gruppe_gem($1, $2, $3::jsonb, $4)`, [g.id, g.navn, JSON.stringify(g.moeder), g.note ?? '']); },
     async adminGruppeSlet(id) { await q(`select admin_gruppe_slet($1)`, [id]); },
+    adminLektier: async () => ((await one<Lektie[]>(`select admin_lektier() as r`)) ?? []).map((l) => ({ ...l, gruppe_id: Number(l.gruppe_id) })),
+    async adminLektieGem(l, ny) { await q(`select admin_lektie_gem($1, $2::text[], $3, $4, $5)`, [l.gruppe_id, l.koncepter, l.besked, l.moede, ny]); },
+    async adminLektieFjern(g) { await q(`select admin_lektie_fjern($1)`, [g]); },
+    notifikationer: () => one(`select mine_notifikationer() as r`),
+    async notifSet(f) { await q(`select notif_set($1)`, [f]); },
     adminRtest: () => one(`select admin_rtest() as r`),
     // Mails i udbakken "sendes" efter tre sekunder (Apps Script findes ikke i testtilstand).
     async adminUdbakkeSend(slags, mails, kopi) {

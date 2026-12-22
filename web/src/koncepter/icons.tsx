@@ -511,6 +511,7 @@ export const IkonLydTil = (p: { className?: string }) => <Line {...p}><path d="M
 export const IkonLydFra = (p: { className?: string }) => <Line {...p}><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M17 10l4 4M21 10l-4 4" /></Line>;
 export const IkonLaas = (p: { className?: string }) => <Line {...p}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Line>;
 export const IkonLaasOp = (p: { className?: string }) => <Line {...p}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 7.5-2" /></Line>;
+export const IkonKlokke = (p: { className?: string }) => <Line {...p}><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></Line>;
 export const IkonHint = IkonStrategi;
 export const IkonPlay = (p: { className?: string }) => <Line {...p}><path d="M7 4l13 8-13 8z" fill="currentColor" /></Line>;
 export const IkonKryds = (p: { className?: string }) => <Line {...p}><path d="M6 6l12 12M18 6L6 18" /></Line>;

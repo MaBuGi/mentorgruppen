@@ -296,6 +296,14 @@ markere vinkler og tegne linjer, cirkler og vinkler med musen. Elevens tegninger
 - Til videoer: `mgeo.to_manim(mgeo.load('fig.py'))` giver samme figur som manim-objekter i sidens farver.
 - Test: `node --test test/geo.test.mjs`.
 
+## Løs inden …: opgaver pr. gruppe og klokken
+
+Admin → **Løs inden** (`AdminLektier.tsx`, tabellen `lektier`): vælg koncepter, evt. en besked og hvilket møde det er til.
+Koncepterne lyser i guld i gruppens træ, og eleverne får en notifikation i klokken (`Notifikationer.tsx`); der sendes ingen
+mail. *Gem uden ny besked* retter i stilhed. Et gråt eller skjult koncept åbnes kun for den gruppe, der får det.
+Feedback samles til én notifikation, indtil eleven har set den på Min side (`notif_laest`). Ordet "lektier" bruges kun i
+koden. Test: `test/lektier.test.mjs`.
+
 ## Google Kalender: gruppernes møder
 
 Edge Function `kalender` (`supabase/functions/kalender`, deployet uden JWT-tjek) giver alle valgte mødetider som JSON

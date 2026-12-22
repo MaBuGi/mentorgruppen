@@ -181,8 +181,10 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
   --on-f: #16161e;            /* tekst på en feltfarvet knap */
   --ikon-lys: #ffffff;
   --ikon-moerk: #16161e;
+  --lektie-lys: #fff3d6;
 }
 :root.light {
+  --lektie-lys: #b45309;
   --f-regneteknik: #007197;
   --f-bevisteknikker: #118c74;
   --f-algebra: #2e7de9;
@@ -227,6 +229,22 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
 .knude:hover .piedestal .top, .knude.valgt .piedestal .top { box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--f) 70%, #000), 0 0 26px 2px color-mix(in srgb, var(--f) 55%, transparent); }
 .knude.graa-k:hover .piedestal .top { box-shadow: 0 0 18px 1px color-mix(in srgb, var(--f) 30%, transparent); }
 
+/* Gruppens lektier: guldlys, der løber fra stammen ud til koncepterne, ringe om piedestalen og et lille flag. */
+.lektie-kort { border: 2px solid var(--color-amber-400); background: linear-gradient(135deg, color-mix(in srgb, var(--color-amber-400) 20%, var(--color-white)), var(--color-white) 65%); }
+.lektie-skaer { fill: none; stroke: var(--color-amber-400); stroke-width: 12; stroke-linecap: round; opacity: .28; animation: lektie-ind 1s 1s ease-out both; }
+.lektie-lys { fill: none; stroke: var(--lektie-lys); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 2 26;
+  animation: lektie-lys 1.4s linear infinite, lektie-ind2 1s 1s ease-out both; }
+@keyframes lektie-lys { to { stroke-dashoffset: -28; } }
+@keyframes lektie-ind { from { opacity: 0; } }
+@keyframes lektie-ind2 { from { opacity: 0; } }
+.lektie-ring { position: absolute; left: -9px; right: -9px; top: -8px; height: 60px; border-radius: 50%; border: 3px solid var(--color-amber-400);
+  box-shadow: 0 0 18px 2px color-mix(in srgb, var(--color-amber-400) 60%, transparent); animation: lektie-ring 2.4s ease-out infinite; }
+.lektie-ring.to { animation-delay: 1.2s; }
+@keyframes lektie-ring { from { transform: scale(.85); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+.lektie-flag { position: absolute; left: 50%; top: -58px; transform: translateX(-50%); z-index: 2; border-radius: 999px; padding: 1px 9px;
+  background: var(--color-amber-400); color: #16161e; font-size: 11.5px; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 6px rgb(0 0 0 / .3); }
+.lektie-flag.klaret { background: var(--color-emerald-600); color: var(--on-f); }
+
 /* Træets grene tegnes op, og knuderne popper frem en efter en. */
 .gren { stroke-dasharray: 1; stroke-dashoffset: 1; animation: gren-tegn 1.1s ease-out forwards; }
 @keyframes gren-tegn { to { stroke-dashoffset: 0; } }
@@ -247,6 +265,8 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
 @media (prefers-reduced-motion: reduce) {
   .gren { animation: none; stroke-dashoffset: 0; }
   .pop-ind, .pop, .ryst, .svaev, .bliv-puls, .rigtig-glimt { animation: none; }
+  .lektie-skaer, .lektie-lys, .lektie-ring { animation: none; }
+  .lektie-ring.to { display: none; }
   .konfetti { display: none; }
 }
 

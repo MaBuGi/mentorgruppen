@@ -11,17 +11,18 @@ import AdminPlaner from './AdminPlaner';
 import AdminAnsog from './AdminAnsog';
 import AdminTider from './AdminTider';
 import AdminGrupper from './AdminGrupper';
+import AdminLektier from './AdminLektier';
 import AdminRtest from './AdminRtest';
 
 type Sort = 'point' | 'navn' | 'aktivitet';
-type Mode = 'gym' | 'planer' | 'rtest' | 'runde2' | 'ansog' | 'tider' | 'grupper' | 'konkurrence' | 'hold';
-const MODES: [Mode, string][] = [['planer', 'Træningsplaner'], ['rtest', 'Regneteknik-test'], ['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['ansog', 'Ansøgninger'], ['tider', 'Tider'], ['grupper', 'Grupper'], ['konkurrence', 'Konkurrence (arkiv)'], ['hold', 'Hold']];
+type Mode = 'gym' | 'planer' | 'rtest' | 'runde2' | 'ansog' | 'tider' | 'grupper' | 'lektier' | 'konkurrence' | 'hold';
+const MODES: [Mode, string][] = [['planer', 'Træningsplaner'], ['rtest', 'Regneteknik-test'], ['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['ansog', 'Ansøgninger'], ['tider', 'Tider'], ['grupper', 'Grupper'], ['lektier', 'Løs inden'], ['konkurrence', 'Konkurrence (arkiv)'], ['hold', 'Hold']];
 
 // Assistenter starter på Runde 2 (det er dem, der retter), og kun admins ser "Hold" (admins og assistenter).
 export default function Admin({ api, weeks, staff, onPending }: { api: Api; weeks: Week[]; staff: Staff; onPending?: (n: number) => void }) {
   const modes = MODES.filter(([m]) => m !== 'hold' || staff.role === 'admin');
-  // #admin/r2 og #admin/grupper åbner den fane (links fra notifikationer og Mødeplanen).
-  const fraHash = (): Mode | null => (location.hash.startsWith('#admin/r2') ? 'runde2' : location.hash.startsWith('#admin/grupper') ? 'grupper' : null);
+  // #admin/r2, #admin/grupper og #admin/loes-inden åbner den fane (links fra notifikationer og Mødeplanen).
+  const fraHash = (): Mode | null => (location.hash.startsWith('#admin/r2') ? 'runde2' : location.hash.startsWith('#admin/grupper') ? 'grupper' : location.hash.startsWith('#admin/loes-inden') ? 'lektier' : null);
   const [mode, setMode] = useState<Mode>(() => fraHash()
     ?? modes.find(([m]) => m === sessionStorageGet('admin-mode'))?.[0] ?? (staff.role === 'assistent' ? 'runde2' : 'gym'));
   const pick = (m: Mode) => { setMode(m); sessionStorageSet('admin-mode', m); };
@@ -32,7 +33,7 @@ export default function Admin({ api, weeks, staff, onPending }: { api: Api; week
   }, []);
   return (
     <div className="space-y-5">
-      <div className="inline-flex rounded-lg bg-white p-1 text-sm shadow-sm ring-1 ring-slate-200">
+      <div className="inline-flex flex-wrap rounded-lg bg-white p-1 text-sm shadow-sm ring-1 ring-slate-200">
         {modes.map(([k, label]) => (
           <button key={k} onClick={() => pick(k)}
             className={'rounded-md px-3 py-1.5 font-medium ' + (mode === k ? 'bg-tc text-white' : 'text-slate-600 hover:text-tc')}>{label}</button>
@@ -45,6 +46,7 @@ export default function Admin({ api, weeks, staff, onPending }: { api: Api; week
       {mode === 'ansog' && <AdminAnsog api={api} />}
       {mode === 'tider' && <AdminTider api={api} />}
       {mode === 'grupper' && <AdminGrupper api={api} />}
+      {mode === 'lektier' && <AdminLektier api={api} />}
       {mode === 'konkurrence' && <AdminKonkurrence api={api} />}
       {mode === 'hold' && staff.role === 'admin' && <AdminStaff api={api} />}
     </div>

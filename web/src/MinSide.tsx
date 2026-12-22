@@ -1,6 +1,6 @@
 // Min side: elevens indsendte løsninger, samlet pr. opgave. Øverst dem med ny feedback, så dem, der venter på
 // feedback, og til sidst dem, der allerede har fået feedback. Et klik åbner opgaven i fokus-tilstand.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Api, R2Problem, R2Submission } from './api';
 import DinGruppe from './DinGruppe';
 import Moedeplan from './Moedeplan';
@@ -16,6 +16,13 @@ type Raekke = { p: R2Problem; nr: number; subs: R2Submission[]; sidste: R2Submis
 
 // staff: mentorer ser også Mødeplanen (alle gruppers mødetider).
 export default function MinSide({ api, data, name, staff }: { api: Api; data: KData; name: string; staff?: boolean }) {
+  // Siden viser al ny feedback, så notifikationen i klokken er set; den næste feedback giver en ny.
+  const set = useRef(false);
+  useEffect(() => {
+    if (!data.loaded || set.current) return;
+    set.current = true;
+    if (data.notif?.feedback.ny) void api.notifSet(true).then(data.reloadNotif).catch(() => {});
+  }, [api, data]);
   const raekker: Raekke[] = [];
   for (const p of data.problems) {
     const subs = data.subs.filter((s) => s.problem_id === p.id);

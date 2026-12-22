@@ -2398,3 +2398,144 @@ revoke all on function public.admin_udbakke_send(text, jsonb, boolean), public.a
   public.udbakke_koe(text), public.udbakke_sendt(text, bigint, text) from public, anon, authenticated;
 grant execute on function public.admin_udbakke_send(text, jsonb, boolean), public.admin_udbakke(text) to authenticated;
 grant execute on function public.udbakke_koe(text), public.udbakke_sendt(text, bigint, text) to anon, authenticated;
+
+-- ================================================================== Lektier og notifikationer
+-- Admin → Løs inden: mentoren vælger, hvilke koncepter i træet en gruppe skal arbejde med til næste gang, evt. med en
+-- besked. Lektierne fremhæves i gruppens træ og giver en notifikation på siden (klokken; der sendes ingen mail).
+-- Højst én aktiv række pr. gruppe; de tidligere bliver stående (aktiv = false) som historik i klokken.
+create table if not exists public.lektier (
+  id        bigint generated always as identity primary key,
+  gruppe_id bigint not null references public.grupper(id) on delete cascade,
+  koncepter text[] not null default '{}',   -- koncepternes id'er (web/src/koncepter/data.ts)
+  besked    text check (char_length(besked) <= 1000),
+  moede     text check (moede in ('1', '2', '3')), -- hvilket af gruppens møder lektierne er til; null = "næste gang"
+  aktiv     boolean not null default true,
+  oprettet  timestamptz not null default now(),     -- notifikationens tidspunkt
+  rettet    timestamptz
+);
+create unique index if not exists lektier_aktiv_idx on public.lektier (gruppe_id) where aktiv;
+-- aabnet_at: klokken er sidst åbnet. feedback_at: eleven har sidst set sin feedback (Min side).
+create table if not exists public.notif_laest (
+  user_id     uuid primary key references auth.users(id) on delete cascade,
+  aabnet_at   timestamptz,
+  feedback_at timestamptz
+);
+alter table public.lektier enable row level security;
+alter table public.notif_laest enable row level security;
+revoke all on public.lektier, public.notif_laest from anon, authenticated;
+-- Ingen policies: alt går gennem funktionerne nedenfor.
+
+create or replace function public.admin_lektier() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('gruppe_id', l.gruppe_id, 'koncepter', l.koncepter, 'besked', l.besked,
+                                      'moede', l.moede, 'oprettet', l.oprettet, 'rettet', l.rettet) order by l.gruppe_id)
+    from public.lektier l where l.aktiv), '[]'::json);
+end;
+$$;
+
+-- p_giv_besked: nye lektier (eleverne får en notifikation). Ellers rettes de nuværende i stilhed.
+create or replace function public.admin_lektie_gem(p_gruppe bigint, p_koncepter text[], p_besked text, p_moede text, p_giv_besked boolean) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  p_koncepter := coalesce(p_koncepter, '{}');
+  p_besked := nullif(btrim(coalesce(p_besked, '')), '');
+  p_moede := nullif(p_moede, '');
+  if cardinality(p_koncepter) = 0 and p_besked is null then
+    raise exception 'Vælg mindst ét koncept, eller skriv en besked.';
+  end if;
+  if cardinality(p_koncepter) > 60 or exists (select 1 from unnest(p_koncepter) k where k is null or k !~ '^[a-z0-9-]{1,60}$') then
+    raise exception 'Ugyldigt koncept.';
+  end if;
+  if char_length(p_besked) > 1000 then
+    raise exception 'Beskeden er for lang (højst 1000 tegn).';
+  end if;
+  if p_moede is not null and p_moede not in ('1', '2', '3') then
+    raise exception 'Ugyldigt møde.';
+  end if;
+  perform 1 from public.grupper where id = p_gruppe for update; -- to mentorer, der gemmer samtidig, venter på hinanden
+  if not found then
+    raise exception 'Gruppen findes ikke.';
+  end if;
+  if not coalesce(p_giv_besked, true) then
+    update public.lektier set koncepter = p_koncepter, besked = p_besked, moede = p_moede, rettet = now()
+     where gruppe_id = p_gruppe and aktiv;
+    if found then
+      return;
+    end if;
+  end if;
+  update public.lektier set aktiv = false where gruppe_id = p_gruppe and aktiv;
+  insert into public.lektier (gruppe_id, koncepter, besked, moede) values (p_gruppe, p_koncepter, p_besked, p_moede);
+end;
+$$;
+
+-- Fjern gruppens nuværende lektier (og notifikationen om dem).
+create or replace function public.admin_lektie_fjern(p_gruppe bigint) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  delete from public.lektier where gruppe_id = p_gruppe and aktiv;
+end;
+$$;
+
+-- Klokken: lektierne for elevens egen gruppe (nyeste først) og feedbacken samlet til én notifikation. ny = antal opgaver
+-- med feedback, eleven ikke har set, siden Min side sidst blev åbnet; fra = den første af dem. Klokken tæller dem kun
+-- som ulæst, når fra er senere end aabnet_at, så mere feedback i samme bunke giver ikke endnu en notifikation.
+create or replace function public.mine_notifikationer() returns json
+language plpgsql stable security definer set search_path = public as $$
+declare
+  n public.notif_laest;
+begin
+  if auth.uid() is null then
+    raise exception 'Log ind først.';
+  end if;
+  select * into n from public.notif_laest where user_id = auth.uid();
+  return json_build_object(
+    'aabnet_at', n.aabnet_at,
+    'lektier', coalesce((
+      select json_agg(json_build_object('id', x.id, 'koncepter', x.koncepter, 'besked', x.besked, 'aktiv', x.aktiv,
+                                        'oprettet', x.oprettet, 'moede_tid', x.tid) order by x.oprettet desc, x.id desc)
+      from (select l.*, gr.moeder ->> l.moede as tid
+              from public.applications a
+              join public.gruppe_medlemmer m on m.application_id = a.id
+              join public.grupper gr on gr.id = m.gruppe_id
+              join public.lektier l on l.gruppe_id = gr.id
+             where lower(a.email) = lower(auth.jwt() ->> 'email')
+             order by l.oprettet desc, l.id desc limit 10) x), '[]'::json),
+    'feedback', (
+      select json_build_object(
+        'ny', count(distinct s.problem_id) filter (where s.seen_at is null and s.reviewed_at > coalesce(n.feedback_at, '-infinity')),
+        'fra', min(s.reviewed_at) filter (where s.seen_at is null and s.reviewed_at > coalesce(n.feedback_at, '-infinity')),
+        'seneste', max(s.reviewed_at))
+      from public.r2_submissions s join public.r2_problems p on p.id = s.problem_id and p.concept is not null
+      where s.user_id = auth.uid() and s.reviewed_at is not null));
+end;
+$$;
+
+-- Klokken er åbnet (p_feedback = false), eller eleven har set sin feedback på Min side (true).
+create or replace function public.notif_set(p_feedback boolean) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Log ind først.';
+  end if;
+  insert into public.notif_laest as x (user_id, aabnet_at, feedback_at)
+  values (auth.uid(), case when p_feedback then null else now() end, case when p_feedback then now() end)
+  on conflict (user_id) do update set aabnet_at = coalesce(excluded.aabnet_at, x.aabnet_at),
+                                      feedback_at = coalesce(excluded.feedback_at, x.feedback_at);
+end;
+$$;
+
+revoke all on function public.admin_lektier(), public.admin_lektie_gem(bigint, text[], text, text, boolean),
+  public.admin_lektie_fjern(bigint), public.mine_notifikationer(), public.notif_set(boolean) from public, anon;
+grant execute on function public.admin_lektier(), public.admin_lektie_gem(bigint, text[], text, text, boolean),
+  public.admin_lektie_fjern(bigint), public.mine_notifikationer(), public.notif_set(boolean) to authenticated;

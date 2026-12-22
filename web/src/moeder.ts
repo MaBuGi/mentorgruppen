@@ -17,6 +17,18 @@ export function naeste(tider: string[], nu = Date.now()): string | null {
   return [...tider].sort().find((t) => slutMs(t) > nu) ?? null;
 }
 
+// 'Løs inden lørdag 27. dec kl. 10.00', eller 'næste gang', når mødet ikke er valgt eller er begyndt. (Ordet "lektier"
+// bruges kun i koden; på siden hedder det "Løs inden …".)
+export function lektieTitel(tid: string | null, nu = Date.now()): string {
+  if (!tid || startMs(tid) <= nu) return 'Løs inden næste gang';
+  const dag = dagNavn(tid.slice(0, 10));
+  return `Løs inden ${dag[0].toLowerCase()}${dag.slice(1)} kl. ${kl(startMin(tid))}`;
+}
+
+// Til flaget i træet: 'Løs inden 27/12'.
+export const lektieFlag = (tid: string | null) =>
+  !tid || startMs(tid) <= Date.now() ? 'Løs inden næste gang' : `Løs inden ${Number(tid.slice(8, 10))}/${Number(tid.slice(5, 7))}`;
+
 // Download en .ics-fil med møderne (virker i Google Kalender, Outlook og Apple Kalender).
 export function downloadIcs(filnavn: string, moeder: { t: string; titel: string; tekst?: string }[]) {
   const utc = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';

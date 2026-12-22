@@ -117,6 +117,12 @@ export type MinGruppe = { ansoegt: boolean;
 // trods1..3 = de elever (ansøgningernes id), som mentoren har valgt mødet på trods af, at de ikke kan.
 export type Gruppe = { id: number; navn: string; moeder: Partial<Record<'1' | '2' | '3', string> & Record<'trods1' | 'trods2' | 'trods3', number[]>>;
   note: string | null; medlemmer: number[] };
+// Lektier (Admin → Løs inden): gruppens koncepter til næste gang. moede = hvilket af gruppens møder de er til.
+export type Lektie = { gruppe_id: number; koncepter: string[]; besked: string | null; moede: '1' | '2' | '3' | null; oprettet: string; rettet: string | null };
+// Klokken. lektier: elevens egen gruppe, nyeste først (aktiv = de nuværende). feedback.ny = antal opgaver med feedback,
+// eleven ikke har set, siden Min side sidst blev åbnet; fra = den første af dem.
+export type NotifLektie = { id: number; koncepter: string[]; besked: string | null; aktiv: boolean; oprettet: string; moede_tid: string | null };
+export type Notifikationer = { aabnet_at: string | null; lektier: NotifLektie[]; feedback: { ny: number; fra: string | null; seneste: string | null } };
 // Udbakken: personlige mails (fx mødetider), som siden laver færdige, og som Apps Script sender. application_id null = test.
 export type UdbakkeMail = { application_id: number | null; emne: string; html: string; tekst: string };
 export type UdbakkeStatus = { id: number; application_id: number | null; til: string; cc: string | null; oprettet: string;
@@ -200,6 +206,11 @@ export interface Api {
   adminGruppeGem(g: Gruppe): Promise<void>;
   adminGruppeSlet(id: number): Promise<void>;
   adminGruppeFlyt(application: number, gruppe: number | null): Promise<void>;
+  adminLektier(): Promise<Lektie[]>;
+  adminLektieGem(l: Pick<Lektie, 'gruppe_id' | 'koncepter' | 'besked' | 'moede'>, givBesked: boolean): Promise<void>; // false: ret i stilhed
+  adminLektieFjern(gruppe: number): Promise<void>;
+  notifikationer(): Promise<Notifikationer>;
+  notifSet(feedback: boolean): Promise<void>; // false: klokken er åbnet, true: eleven har set sin feedback
   adminRtest(): Promise<AdminRtest>;
   adminUdbakkeSend(slags: string, mails: UdbakkeMail[], kopi: boolean): Promise<number>; // kopi: til forælderen
   adminUdbakke(slags: string): Promise<UdbakkeStatus[]>;
@@ -509,6 +520,25 @@ export function supabaseApi(url: string, key: string): Api {
     },
     async adminGruppeFlyt(application, gruppe) {
       fail((await sb.rpc('admin_gruppe_flyt', { p_application: application, p_gruppe: gruppe })).error);
+    },
+    async adminLektier() {
+      const { data, error } = await sb.rpc('admin_lektier');
+      fail(error);
+      return ((data as Lektie[]) ?? []).map((l) => ({ ...l, gruppe_id: Number(l.gruppe_id) }));
+    },
+    async adminLektieGem(l, givBesked) {
+      fail((await sb.rpc('admin_lektie_gem', { p_gruppe: l.gruppe_id, p_koncepter: l.koncepter, p_besked: l.besked, p_moede: l.moede, p_giv_besked: givBesked })).error);
+    },
+    async adminLektieFjern(gruppe) {
+      fail((await sb.rpc('admin_lektie_fjern', { p_gruppe: gruppe })).error);
+    },
+    async notifikationer() {
+      const { data, error } = await sb.rpc('mine_notifikationer');
+      fail(error);
+      return data as Notifikationer;
+    },
+    async notifSet(feedback) {
+      fail((await sb.rpc('notif_set', { p_feedback: feedback })).error);
     },
     async adminRtest() {
       const { data, error } = await sb.rpc('admin_rtest');
