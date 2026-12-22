@@ -3,10 +3,10 @@ import type { Api, R2Problem, R2Submission } from '../api';
 import MathHtml from '../MathHtml';
 import { Spinner } from '../App';
 import { R2Video, StatusBadge, SubmissionView, UploadForm, statusOf } from '../Runde2';
-import { AABNER, NIVEAU, feltFarve, feltNavn, koncept, laast, type Koncept, type Laer, type Trin } from './data';
+import { NIVEAU, feltFarve, feltNavn, koncept, type Koncept, type Laer, type Trin } from './data';
 import { SvarFejl, forbered } from './udtryk';
 import { IkonHint, IkonKamera, IkonKryds, IkonLaas, IkonLaasOp, IkonLydFra, IkonLydTil, IkonPlay, KONCEPT_IKON } from './icons';
-import { fremdrift, type KData } from './state';
+import { fremdrift, type Adgang, type KData } from './state';
 import { fanfare, forkert, klik, rigtig, saetLyd, sendt, useLyd } from './lyd';
 import Forlad from './Forlad';
 import { Bar } from './Trae';
@@ -41,7 +41,7 @@ export function sektion(laer: Laer[] | undefined, antal: number, n: number): { f
 // App spørger vagten, før hashen skifter væk fra en uløst opgave. true = blokeret (vagten viser "Er du sikker?").
 export const vagt: { fn: ((to: string) => boolean) | null } = { fn: null };
 
-export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData; sti: FokusSti; staff: boolean }) {
+export default function Fokus({ api, data, sti, adg }: { api: Api; data: KData; sti: FokusSti; adg: Adgang }) {
   const k = koncept(sti.id)!;
   const farve = feltFarve(k.felt);
   const probs = useMemo(() => data.problems.filter((p) => p.concept === k.id), [data.problems, k.id]);
@@ -140,12 +140,15 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
   const foersteUloeste = Math.max(1, probs.findIndex((x) => !loest(x)) + 1);
   // Starter konceptet med en forklaring (efter: 0), og er intet løst endnu, begynder man dér.
   const tilStart = () => gaa(!f.loest && k.laer?.some((l) => l.efter === 0) ? `koncept/${k.id}/laer/0` : `koncept/${k.id}/opg/${foersteUloeste}`);
-  if (laast(k, staff)) {
+  // Har eleven allerede indsendt en løsning her, kan konceptet stadig åbnes fra Min side (fx for at se feedback).
+  const laas = probs.some((x) => data.subs.some((s) => s.problem_id === x.id)) ? null : adg.laas(k);
+  if (laas && !data.loaded) return <div className="flex min-h-screen items-center justify-center text-slate-500">Henter …</div>;
+  if (laas) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center" style={{ ['--f' as string]: farve }}>
         <div className="h-32 w-32 opacity-50 grayscale">{KONCEPT_IKON[k.ikon]}</div>
         <h1 className="text-2xl font-bold">{k.navn}</h1>
-        <p className="flex items-center gap-2 font-semibold text-slate-600"><IkonLaas className="h-5 w-5" /> {AABNER.tekst}</p>
+        <p className="flex items-center gap-2 font-semibold text-slate-600"><IkonLaas className="h-5 w-5" /> {laas}</p>
         <a href="#trae" className="mt-2 rounded-xl px-5 py-2.5 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50">← Tilbage til træet</a>
       </div>
     );

@@ -122,7 +122,7 @@ export function TestKort({ data }: { data: KData }) {
       <div className="text-lg font-bold">Regneteknik-test</div>
       <p className="mt-1 text-sm text-slate-600">30 opgaver: fem i hvert af de seks emner i Regneteknik. Du har to forsøg.</p>
       {sc !== null ? <p className="mt-2 text-sm font-semibold">Dit resultat: {sc} af {MAKS} point{sc >= BESTAAET ? ' · bestået ★' : ` (${BESTAAET} for at bestå)`}</p>
-        : <p className="mt-2 text-xs font-semibold text-slate-500">Tag den, når du har trænet rødderne. Består du, åbner hele træet.</p>}
+        : <p className="mt-2 text-xs font-semibold text-slate-500">Tag den, når du har trænet rødderne.</p>}
       <a href={aktiv ? '#test' : `#test/${seneste?.id}/resultat`} onClick={() => klik()}
         className="mt-4 block w-full rounded-xl px-4 py-2.5 font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
         style={knapStil()}>{!aktiv ? 'Se resultatet' : igang ? 'Fortsæt testen' : aktiv.id === TEST2.id ? 'Tag 2. forsøg' : 'Tag testen'}</a>
@@ -173,8 +173,8 @@ function Forside({ data, f }: { data: KData; f: typeof TEST }) {
           <Emner />
           <p className="mt-3 text-sm text-slate-500">Brug ca. en time. Lommeregner er ikke tilladt; papir og blyant er.</p>
           <p className="mt-1 text-sm font-semibold text-slate-600">{andet
-            ? 'Det er dit sidste forsøg: øv dig gerne på øvesættene først. Består du, åbner hele træet med det samme.'
-            : 'Består du, får du adgang til hele træet med det samme. Du har to forsøg; efter det første åbner otte øvesæt.'}</p>
+            ? 'Det er dit sidste forsøg: øv dig gerne på øvesættene først.'
+            : 'Du har to forsøg; efter det første åbner otte øvesæt.'}</p>
           <a href={`#test/${f.id}`} onClick={() => klik()} className="mt-6 rounded-2xl px-8 py-3 text-lg font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
             style={knapStil()}>{k ? `Fortsæt testen (${besvaret} af 30 besvaret)` : andet ? 'Start 2. forsøg' : 'Start testen'}</a>
           {andet && <a href="#test/oevesaet" className="mt-3 text-sm font-semibold underline">Til øvesættene</a>}
@@ -442,12 +442,12 @@ function ResultatSide({ api, data, id, res }: { api: Api; data: KData; id: strin
           </span>
           {erTest && !bestaaet && !(testScore(data)! >= BESTAAET) && (
             <span className="mt-2 text-sm font-semibold text-slate-600">
-              {nyt ? 'Du har ét forsøg mere, med nye opgaver. Øv dig på øvesættene først.' : 'Du har brugt begge forsøg. Hele træet åbner 20. december.'}
+              {nyt ? 'Du har ét forsøg mere, med nye opgaver. Øv dig på øvesættene først.' : 'Du har brugt begge forsøg.'}
             </span>
           )}
           <p className="mt-1 text-slate-600">
             {sc === MAKS ? 'Fuldt hus! Regneteknikken sidder lige i skabet.'
-              : sc >= BESTAAET ? (erTest ? 'Flot! Du har nu adgang til hele træet: Kombinatorik, Geometri, Talteori og Algebra.' : 'Flot! Regneteknikken sidder. Kig på dem, der drillede.')
+              : sc >= BESTAAET ? (erTest ? 'Flot! Regneteknikken sidder, så du er klar til resten af træet.' : 'Flot! Regneteknikken sidder. Kig på dem, der drillede.')
               : sc >= MAKS / 2 ? `Godt på vej. Træn de emner, der trækker ned, og øv dig på ${erTest ? 'øvesættene' : 'det næste øvesæt'}.`
               : `Det er derfor, vi træner. Start med emnerne nedenfor, og øv dig på ${erTest ? 'øvesættene' : 'det næste øvesæt'} bagefter.`}
             {res.sek > 0 && <> Du brugte {fmtTid(res.sek)}.</>}

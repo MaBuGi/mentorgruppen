@@ -27,6 +27,14 @@ export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon
 export const AABNER = { dato: '2026-12-20T00:00:00+01:00', tekst: 'Åbner 20. december – eller så snart du består Regneteknik-testen' };
 export const laast = (k: Koncept, staff = false) => !staff && k.felt !== 'regneteknik' && Date.now() < new Date(AABNER.dato).getTime();
 
+// Koncepter, der ikke er tjekket endnu: grå i træet og lukkede for eleverne. Er et koncept tjekket, så slet det her.
+export const IKKE_TJEKKET = new Set(['foelger', 'teleskopsummer', 'uligheder', 'polynomier', 'sfd', 'sidste-ciffer', 'modulaer']);
+// Grene, eleverne først ser, når de har løst nok opgaver i de felter, der står i krav (alle krav skal være opfyldt).
+export const SKJULTE_GRENE: { felter: Felt[]; krav: { felt: Felt; antal: number }[] } = {
+  felter: ['kombinatorik', 'geometri'],
+  krav: [{ felt: 'talteori', antal: 10 }, { felt: 'algebra', antal: 10 }],
+};
+
 export const FELTER: { id: Felt; navn: string; tegn: string }[] = [
   { id: 'regneteknik', navn: 'Regneteknik', tegn: '√' },
   { id: 'bevisteknikker', navn: 'Bevisteknikker', tegn: '∴' },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Api, KStatus, R2Problem, R2Submission } from '../api';
-import { KONCEPTER, laast } from './data';
+import { AABNER, IKKE_TJEKKET, KONCEPTER, SKJULTE_GRENE, feltNavn, koncept, laast, type Felt, type Koncept } from './data';
 
 // Alt, træet og fokus-tilstanden skal bruge: koncept-opgaverne, elevens status og indsendelser.
 export type KData = {
@@ -51,6 +51,41 @@ export function fremdrift(d: KData, concept: string): Fremdrift {
 }
 
 // Det første koncept med opgaver, som ikke er klaret endnu (forslaget øverst på forsiden).
-export function naeste(d: KData, staff = false) {
-  return KONCEPTER.find((c) => { const f = fremdrift(d, c.id); return !laast(c, staff) && f.total > 0 && f.loest < f.total; });
+export function naeste(d: KData, adg: Adgang) {
+  return KONCEPTER.find((c) => { const f = fremdrift(d, c.id); return !adg.laas(c) && f.total > 0 && f.loest < f.total; });
+}
+
+// Hvad eleven kan se og åbne i træet. alt = mentorer og Alpha-testere (kan åbne alt); foer = må åbne de andre felter end
+// Regneteknik før AABNER.dato. Skjulte grene vises slet ikke i træet; grå koncepter vises, men er lukkede for elever.
+export type Adgang = {
+  alt: boolean;
+  krav: { felt: Felt; antal: number; loest: number }[]; // elevens vej til de skjulte grene
+  skjult: (f: Felt) => boolean;
+  graa: (k: Koncept) => boolean;
+  laas: (k: Koncept) => string | null;                  // hvorfor konceptet er lukket, eller null
+};
+export const kravTekst = () => {
+  const [a, ...b] = SKJULTE_GRENE.krav;
+  return [`${a.antal} opgaver i ${feltNavn(a.felt)}`, ...b.map((x) => `${x.antal} i ${feltNavn(x.felt)}`)].join(' og ');
+};
+// Antal forskellige løste opgaver i et felt. Samme opgave kan ligge i flere koncepter (løst ét sted = løst alle steder);
+// ens_fra peger på en af dem, der er løst, så opgave() giver samme id for dem alle, og den tæller kun én gang.
+function loestIFelt(d: KData, felt: Felt) {
+  const opgave = (id: string) => {
+    const q = d.status[id]?.ens_fra, r = q && d.status[q]?.ens_fra;
+    return !q ? id : !r ? q : q < r ? q : r;
+  };
+  const ids = d.problems.filter((p) => koncept(p.concept!)?.felt === felt && d.status[p.id]?.solved).map((p) => opgave(p.id));
+  return new Set(ids).size;
+}
+export function adgang(d: KData, alt: boolean, foer: boolean): Adgang {
+  const krav = SKJULTE_GRENE.krav.map((x) => ({ ...x, loest: loestIFelt(d, x.felt) }));
+  const aabnet = alt || krav.every((x) => x.loest >= x.antal);
+  const skjult = (f: Felt) => !aabnet && SKJULTE_GRENE.felter.includes(f);
+  const graa = (k: Koncept) => IKKE_TJEKKET.has(k.id);
+  return {
+    alt, krav, skjult, graa,
+    laas: (k) => alt ? null : skjult(k.felt) ? `Åbner, når du har løst ${kravTekst()}`
+      : graa(k) ? 'Kommer snart' : laast(k, foer) ? AABNER.tekst : null,
+  };
 }

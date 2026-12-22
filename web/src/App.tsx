@@ -12,7 +12,7 @@ import Trae from './koncepter/Trae';
 import Fokus, { parseFokus, vagt } from './koncepter/Fokus';
 import Test from './koncepter/Test';
 import { BESTAAET, parseTest, testScore } from './koncepter/test';
-import { useKData } from './koncepter/state';
+import { adgang, useKData } from './koncepter/state';
 import { IkonAdmin, IkonMig, IkonTegn, IkonTrae } from './koncepter/icons';
 import Tegnebraet from './geo/Tegnebraet';
 import { AABNER } from './koncepter/data';
@@ -158,13 +158,14 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
   // (uanset hvornår). Ingen admin-adgang.
   const ts = testScore(kd);
   const helTrae = admin || alpha || (ts !== null && ts >= BESTAAET);
+  const adg = adgang(kd, admin || alpha, helTrae); // skjulte grene og grå koncepter gælder også dem, der har bestået testen
   const kIds = new Set(kd.problems.map((p) => p.id));
   const nye = kd.subs.filter((s) => s.reviewed_at && !s.seen_at);
   const unseenK = nye.filter((s) => kIds.has(s.problem_id)).length;
   const go = (t: Tab) => { location.hash = t; };
 
   const sti = tab === 'koncept' ? parseFokus(hash) : null;
-  if (sti) return <Fokus api={api} data={kd} sti={sti} staff={helTrae} />;
+  if (sti) return <Fokus api={api} data={kd} sti={sti} adg={adg} />;
   if (tab === 'test') return <Test api={api} data={kd} sti={parseTest(hash)} />; // Regneteknik-testen (fuld skærm)
 
   // Tegnebrættet hører til geometrien: elever ser det først, når de andre felter end Regneteknik åbner (20/12).
@@ -189,7 +190,7 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
       menu={<Menu name={name} onPassword={onPassword} onSignOut={() => api.signOut()} />}
       mock={api.mock}
     >
-      {shown === 'trae' && <Trae data={kd} staff={helTrae} />}
+      {shown === 'trae' && <Trae data={kd} adg={adg} />}
       {shown === 'tegn' && <Tegnebraet />}
       {shown === 'min' && (hash.startsWith('#min/tider') ? <Tider api={api} name={name} staff={admin} /> : <MinSide api={api} data={kd} name={name} staff={admin} />)}
       {shown === 'ansog' && <Ansog api={api} loggedIn email={email} />}
