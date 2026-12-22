@@ -1,4 +1,4 @@
-// Forklaringssider til forløbenes nye koncepter (Bevisteknikker, Opdeling i tilfælde, Store ligningssystemer, Serie
+// Forklaringssider til forløbenes nye koncepter (Bevisteknikker, Store ligningssystemer, Serie
 // af træk). Hver side står mellem to opgaver (efter = opgavens nr.; 0 = før den første). Opgaverne og løsningerne
 // ligger i content/koncepter/<id>.txt (gitignored); kilden er ~/TC/GM/forloeb/koncepter og GM/opgavebank/koncepttag.
 import type { Laer } from './data';
@@ -78,31 +78,6 @@ Nu er der kun få tilfælde: \(a=1\) er umuligt, \(a=2\) giver \(\frac1b+\frac1c
 <li>Husk til sidst at tage alle rækkefølger med, hvis der spørges om tripler \((a,b,c)\).</li>
 </ul>
 <p><b>Pas på:</b> rollerne skal være helt symmetriske. I \(a^2b+b^2c+c^2a\) må du kun "rotere" \(a\to b\to c\to a\), så her kan du antage, at \(a\) er størst, men ikke at \(a\ge b\ge c\).</p>
-` },
-];
-
-export const TILFAELDE: Laer[] = [
-  { efter: 0, titel: 'Del op i tilfælde', html: s`
-<p>Når en opgave er svær "på én gang", så del den op i tilfælde, der tilsammen dækker alle muligheder, og løs hvert tilfælde for sig. Typiske opdelinger:</p>
-<ul class="list-disc space-y-1 pl-6">
-<li><b>Fortegn:</b> \(|x-a|\) er \(x-a\) for \(x\ge a\) og \(a-x\) for \(x<a\).</li>
-<li><b>Rester:</b> \(n\) lige/ulige; \(n\equiv0,1,2\pmod3\); sidste ciffer \(0,\dots,9\).</li>
-<li><b>Små værdier for sig:</b> \(p=2\) eller \(p=3\) og "alle andre primtal".</li>
-<li><b>Faktorpar:</b> er \((x-2)(y-2)=4\), gennemgår man alle måder at skrive \(4\) som et produkt, også negative.</li>
-</ul>
-<p><b>Eksempel.</b> Løs \(|x-1|+|x+2|=5\). Tallene \(-2\) og \(1\) deler tallinjen i tre:</p>
-<ul class="list-disc space-y-1 pl-6">
-<li>\(x<-2\): \(-(x-1)-(x+2)=-2x-1=5\), så \(x=-3\). Det er \(<-2\), så det tæller.</li>
-<li>\(-2\le x\le1\): \(-(x-1)+(x+2)=3\ne5\). Ingen løsning.</li>
-<li>\(x>1\): \(2x+1=5\), så \(x=2\).</li>
-</ul>
-<p>Løsningerne er \(-3\) og \(2\). Husk at tjekke, at en løsning ligger i det tilfælde, den kom fra.</p>
-` },
-  { efter: 2, titel: 'Tilfælde efter rester', html: s`
-<p><b>Eksempel.</b> Find alle primtal \(p\), så både \(p+10\) og \(p+14\) er primtal.</p>
-<p>Prøv små tal: \(p=2\) giver \(12\), \(p=3\) giver \(13\) og \(17\) (virker!), \(p=5\) giver \(15\), \(p=7\) giver \(21\). Mistanke: \(3\) går op i et af dem, når \(p\ne3\).</p>
-<p>Tilfælde efter resten ved division med \(3\): giver \(p\) resten \(1\), giver \(p+14\) resten \(15\equiv0\); giver \(p\) resten \(2\), giver \(p+10\) resten \(12\equiv0\). I begge tilfælde er et af tallene deleligt med \(3\) og større end \(3\). Resten \(0\) betyder \(p=3\). Svaret er \(p=3\).</p>
-<p><b>Nyttige fakta:</b> et kvadrattal giver resten \(0\) eller \(1\) ved division med \(3\) og med \(4\), og \(0\), \(1\) eller \(4\) ved division med \(8\) og med \(5\).</p>
 ` },
 ];
 
