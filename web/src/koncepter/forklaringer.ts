@@ -163,8 +163,9 @@ export const DELELIGHED: Laer[] = [
   ]),
 ];
 
+// Slidesene fra ~/TC/GM/forloeb/slides/store_systemer.tex. Eksemplerne løses på selve slidesene.
 export const STORE_SYSTEMER: Laer[] = [
-  { efter: 0, titel: 'Tre ubekendte og symmetri', html: s`
+  slides(0, 'symmetri', 'Tre ubekendte og symmetri', [], s`
 <p>Substitutionsmetoden fra Regneteknik virker altid, men i 2. runde er der som regel en genvej. Se efter <em>symmetri</em>:</p>
 <ul class="list-disc space-y-1 pl-6">
 <li><b>Læg alle ligningerne sammen:</b> \(x+y=3,\ y+z=5,\ z+x=6\) giver \(2(x+y+z)=14\), så \(x+y+z=7\), og \(z=7-3=4\) osv.</li>
@@ -173,12 +174,12 @@ export const STORE_SYSTEMER: Laer[] = [
 <li><b>Sum og produkt:</b> sæt \(s=x+y\) og \(p=xy\). Så er \(x^2+y^2=s^2-2p\), og \(x,y\) er rødderne i \(t^2-st+p\).</li>
 </ul>
 <p>Skriv altid løsningerne som talsæt, fx \((1,2,3)\), og tjek dem ved indsættelse.</p>
-` },
-  { efter: 5, titel: 'Vietas formler med tre ubekendte', html: s`
+`),
+  slides(5, 'vieta', 'Vietas formler med tre ubekendte', [], s`
 <p>\((t-x)(t-y)(t-z)=t^3-(x+y+z)\,t^2+(xy+yz+zx)\,t-xyz\).</p>
 <p>Kender du \(x+y+z\), \(xy+yz+zx\) og \(xyz\), er \(x,y,z\) altså rødderne i et tredjegradspolynomium. Gæt en rod (prøv divisorerne i konstantleddet), og faktorisér.</p>
 <p>Og husk: \(x^2+y^2+z^2=(x+y+z)^2-2(xy+yz+zx)\).</p>
-` },
+`),
 ];
 
 export const TRAEK: Laer[] = [
