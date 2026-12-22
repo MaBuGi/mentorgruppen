@@ -33,6 +33,10 @@ export const IKKE_TJEKKET = new Set([
   'sfd', 'sidste-ciffer', 'modulaer', 'diofantiske',
   'svaer-kombinatorik',
 ]);
+// Koncepter, der ikke vises i træet for nogen (heller ikke mentorer), medmindre de er valgt til gruppen i Admin → Løs inden.
+export const SKJULTE_KONCEPTER = new Set(['svaer-kombinatorik', 'svaer-talteori']);
+// Så mange lukkede koncepter ser eleverne højst på hver gren; resten af de lukkede er skjult.
+export const LUKKEDE_VIST = 2;
 // Grene, eleverne først ser, når de har løst nok opgaver i de felter, der står i krav (alle krav skal være opfyldt).
 export const SKJULTE_GRENE: { felter: Felt[]; krav: { felt: Felt; antal: number }[] } = {
   felter: ['kombinatorik', 'geometri'],

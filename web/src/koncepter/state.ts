@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Api, KStatus, Notifikationer, R2Problem, R2Submission } from '../api';
-import { AABNER, IKKE_TJEKKET, KONCEPTER, SKJULTE_GRENE, feltNavn, koncept, laast, type Felt, type Koncept } from './data';
+import { AABNER, IKKE_TJEKKET, KONCEPTER, LUKKEDE_VIST, SKJULTE_GRENE, SKJULTE_KONCEPTER, feltNavn, koncept, laast, type Felt, type Koncept } from './data';
 
 // Alt, træet og fokus-tilstanden skal bruge: koncept-opgaverne, elevens status og indsendelser.
 export type KData = {
@@ -61,7 +61,7 @@ export function fremdrift(d: KData, concept: string): Fremdrift {
 
 // Det første koncept med opgaver, som ikke er klaret endnu (forslaget øverst på forsiden).
 export function naeste(d: KData, adg: Adgang) {
-  return KONCEPTER.find((c) => { const f = fremdrift(d, c.id); return !adg.laas(c) && f.total > 0 && f.loest < f.total; });
+  return adg.koncepter.find((c) => { const f = fremdrift(d, c.id); return !adg.laas(c) && f.total > 0 && f.loest < f.total; });
 }
 
 // Hvad eleven kan se og åbne i træet. alt = mentorer og Alpha-testere (kan åbne alt); foer = må åbne de andre felter end
@@ -71,6 +71,7 @@ export type Adgang = {
   krav: { felt: Felt; antal: number; loest: number }[]; // elevens vej til de skjulte grene
   skjult: (f: Felt) => boolean;
   graa: (k: Koncept) => boolean;
+  koncepter: Koncept[];                                 // dem, der vises i træet: højst LUKKEDE_VIST lukkede pr. gren
   laas: (k: Koncept) => string | null;                  // hvorfor konceptet er lukket, eller null
 };
 export const kravTekst = () => {
@@ -96,9 +97,14 @@ export function adgang(d: KData, alt: boolean, foer: boolean): Adgang {
   const lukket = (f: Felt) => !aabnet && SKJULTE_GRENE.felter.includes(f);
   const skjult = (f: Felt) => lukket(f) && !KONCEPTER.some((k) => k.felt === f && lektier.has(k.id));
   const graa = (k: Koncept) => IKKE_TJEKKET.has(k.id) && !lektier.has(k.id);
-  return {
-    alt, krav, skjult, graa,
-    laas: (k) => alt || lektier.has(k.id) ? null : lukket(k.felt) ? `Åbner, når du har løst ${kravTekst()}`
-      : graa(k) ? 'Kommer snart' : laast(k, foer) ? AABNER.tekst : null,
-  };
+  const laas = (k: Koncept) => alt || lektier.has(k.id) ? null : lukket(k.felt) ? `Åbner, når du har løst ${kravTekst()}`
+      : graa(k) ? 'Kommer snart' : laast(k, foer) ? AABNER.tekst : null;
+  const lukkede: Partial<Record<Felt, number>> = {};
+  const koncepter = KONCEPTER.filter((k) => {
+    if (SKJULTE_KONCEPTER.has(k.id) && !lektier.has(k.id)) return false;
+    if (!laas(k)) return true;
+    lukkede[k.felt] = (lukkede[k.felt] ?? 0) + 1;
+    return lukkede[k.felt]! <= LUKKEDE_VIST;
+  });
+  return { alt, krav, skjult, graa, laas, koncepter };
 }

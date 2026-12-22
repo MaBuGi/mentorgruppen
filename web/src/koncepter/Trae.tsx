@@ -3,7 +3,7 @@ import type { NotifLektie } from '../api';
 import MathHtml from '../MathHtml';
 import { VIS_LEKTIER } from '../Notifikationer';
 import { lektieFlag, lektieTitel } from '../moeder';
-import { FELTER, KONCEPTER, SKJULTE_GRENE, feltFarve, feltNavn, koncept, type Felt, type Koncept } from './data';
+import { FELTER, SKJULTE_GRENE, feltFarve, feltNavn, koncept, type Felt, type Koncept } from './data';
 import { KONCEPT_IKON, IkonLaas } from './icons';
 import { fremdrift, kravTekst, lektieNu, naeste, type Adgang, type Fremdrift, type KData } from './state';
 import { klik } from './lyd';
@@ -21,18 +21,18 @@ const TRIN = 98, TOP_Y = 110;
 const W = 1280, MIDT = W / 2;
 type Pos = { x: number; y: number };
 
-function layout(grene: Felt[]) {
-  const laengst = Math.max(...grene.map((f) => KONCEPTER.filter((c) => c.felt === f).length));
+function layout(grene: Felt[], alle: Koncept[]) {
+  const laengst = Math.max(...grene.map((f) => alle.filter((c) => c.felt === f).length));
   const DY = Math.max(0, TOP_Y + 140 + (laengst - 1) * TRIN - 930);
   const H = 1450 + DY, HUB_Y = 930 + DY, REGNE_Y = 1200 + DY;
   const TEST_Y = 1080 + DY; // Regneteknik-testen på stammen
   const KOL = Object.fromEntries(grene.map((f, i) => [f, MIDT + (i - (grene.length - 1) / 2) * 250])) as Record<Felt, number>;
   const pos: Record<string, Pos> = {};
   const hubs = { regneteknik: { x: MIDT, y: REGNE_Y }, ...Object.fromEntries(grene.map((f) => [f, { x: KOL[f], y: HUB_Y }])) } as Record<Felt, Pos>;
-  const regne = KONCEPTER.filter((c) => c.felt === 'regneteknik');
+  const regne = alle.filter((c) => c.felt === 'regneteknik');
   regne.forEach((c, i) => { pos[c.id] = { x: MIDT + (i - (regne.length - 1) / 2) * 135, y: REGNE_Y + 150 + (i % 2) * 40 }; });
   for (const f of grene) {
-    KONCEPTER.filter((c) => c.felt === f).forEach((c, i) => { pos[c.id] = { x: KOL[f] + (i % 2 ? 58 : -58), y: HUB_Y - 140 - i * TRIN }; });
+    alle.filter((c) => c.felt === f).forEach((c, i) => { pos[c.id] = { x: KOL[f] + (i % 2 ? 58 : -58), y: HUB_Y - 140 - i * TRIN }; });
   }
   return { pos, hubs, KOL, H, HUB_Y, REGNE_Y, TEST_Y };
 }
@@ -68,11 +68,10 @@ export default function Trae({ data, adg }: { data: KData; adg: Adgang }) {
   const forslag = naeste(data, adg);
   const lektie = lektieNu(data);
   const lek = useMemo(() => new Set(lektie?.koncepter.filter((id) => koncept(id))), [lektie]);
-  // "Vis i træet" (og klokken): alt andet end lektierne dæmpes, og siden ruller hen til dem.
-  const [spot, setSpot] = useState(false);
+  // "Vis i træet" (og klokken): siden ruller hen til dem.
   const visLektier = () => {
     if (!lek.size) return;
-    setFelt(null); setValgt(null); setSpot(true);
+    setFelt(null); setValgt(null);
     setTimeout(() => [...lek].flatMap((id) => document.getElementById(`koncept-${id}`) ?? [])
       .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
   };
@@ -89,7 +88,6 @@ export default function Trae({ data, adg }: { data: KData; adg: Adgang }) {
   const vaelgFelt = (f: Felt) => {
     const ny = felt === f ? null : f;
     setFelt(ny);
-    setSpot(false);
     setValgt(null);
     if (ny) document.getElementById(`felt-${ny}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
@@ -103,7 +101,7 @@ export default function Trae({ data, adg }: { data: KData; adg: Adgang }) {
         </div>
       </div>
 
-      {lektie && <LektieKort l={lektie} data={data} spot={spot} onSpot={() => (spot ? setSpot(false) : visLektier())} />}
+      {lektie && <LektieKort l={lektie} data={data} onVis={visLektier} />}
       {forslag && <Forslag k={forslag} f={fremdrift(data, forslag.id)} />}
 
       {/* Felterne som chips (som emnerne øverst hos Brilliant). */}
@@ -122,13 +120,13 @@ export default function Trae({ data, adg }: { data: KData; adg: Adgang }) {
       {nogetSkjult && data.loaded && <NyeGrene adg={adg} />}
       {adg.alt && (
         <p className="text-sm text-slate-500">
-          For eleverne er {SKJULTE_GRENE.felter.map(feltNavn).join(' og ')} skjult, indtil de har løst {kravTekst()}. De grå koncepter er ikke tjekket endnu og er lukkede for eleverne.
+          For eleverne er {SKJULTE_GRENE.felter.map(feltNavn).join(' og ')} skjult, indtil de har løst {kravTekst()}. De grå koncepter er ikke tjekket endnu og er lukkede for eleverne, som højst ser to af dem på hver gren.
         </p>
       )}
 
       {/* Elever: vent på status, så de skjulte grene ikke springer ind, når den er hentet. */}
       {!data.loaded && !adg.alt ? <div className="py-24 text-center text-slate-500">Henter …</div>
-        : smal ? <Sti data={data} adg={adg} lek={lek} spot={spot} valgt={valgt} setValgt={setValgt} /> : <Laerred data={data} adg={adg} lek={lek} spot={spot} felt={felt} valgt={valgt} setValgt={setValgt} />}
+        : smal ? <Sti data={data} adg={adg} lek={lek} valgt={valgt} setValgt={setValgt} /> : <Laerred data={data} adg={adg} lek={lek} felt={felt} valgt={valgt} setValgt={setValgt} />}
     </div>
   );
 }
@@ -150,16 +148,16 @@ function NyeGrene({ adg }: { adg: Adgang }) {
 }
 
 // Gruppens lektier: hvornår, mentorens besked og hvert koncept med fremdrift.
-function LektieKort({ l, data, spot, onSpot }: { l: NotifLektie; data: KData; spot: boolean; onSpot: () => void }) {
+function LektieKort({ l, data, onVis }: { l: NotifLektie; data: KData; onVis: () => void }) {
   const ks = l.koncepter.map(koncept).filter((k): k is Koncept => !!k);
   return (
     <section className="lektie-kort rounded-2xl p-4 shadow-sm sm:p-5" aria-label="Løs inden næste møde">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="text-lg font-bold">{lektieTitel(l.moede_tid)}</h2>
         {ks.length > 0 && (
-          <button onClick={() => { klik(); onSpot(); }} aria-pressed={spot}
+          <button onClick={() => { klik(); onVis(); }}
             className="ml-auto rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-amber-400 transition hover:bg-amber-100">
-            {spot ? 'Vis hele træet' : 'Vis i træet'}
+            Vis i træet
           </button>
         )}
       </div>
@@ -218,7 +216,7 @@ export function Bar({ f, farve, className = '' }: { f: Fremdrift; farve: string;
 }
 
 // ------------------------------------------------------------------ Bred skærm: hele træet på ét lærred
-function Laerred({ data, adg, lek, spot, felt, valgt, setValgt }: { data: KData; adg: Adgang; lek: Set<string>; spot: boolean; felt: Felt | null; valgt: string | null; setValgt: (id: string | null) => void }) {
+function Laerred({ data, adg, lek, felt, valgt, setValgt }: { data: KData; adg: Adgang; lek: Set<string>; felt: Felt | null; valgt: string | null; setValgt: (id: string | null) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [s, setS] = useState(1);
   useLayoutEffect(() => {
@@ -228,12 +226,12 @@ function Laerred({ data, adg, lek, spot, felt, valgt, setValgt }: { data: KData;
     return () => ro.disconnect();
   }, []);
   const vist = GRENE.filter((f) => !adg.skjult(f));
+  const alle = adg.koncepter;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { pos, hubs, KOL, H, HUB_Y, REGNE_Y, TEST_Y } = useMemo(() => layout(vist), [vist.join()]);
-  const koncepter = KONCEPTER.filter((c) => pos[c.id]);
-  const dim = (f: Felt) => (spot || (felt && felt !== f) ? 0.22 : 1);
-  const dimK = (c: Koncept) => (spot && lek.has(c.id) ? 1 : dim(c.felt));
-  const fr = useMemo(() => Object.fromEntries(KONCEPTER.map((c) => [c.id, fremdrift(data, c.id)])), [data]);
+  const { pos, hubs, KOL, H, HUB_Y, REGNE_Y, TEST_Y } = useMemo(() => layout(vist, alle), [vist.join(), alle.map((c) => c.id).join()]);
+  const koncepter = alle.filter((c) => pos[c.id]);
+  const dim = (f: Felt) => (felt && felt !== f ? 0.22 : 1);
+  const fr = useMemo(() => Object.fromEntries(alle.map((c) => [c.id, fremdrift(data, c.id)])), [data]);
   const klaret = (id: string) => fr[id].total > 0 && fr[id].loest === fr[id].total;
   // Grenen op til et koncept lyser, når det forrige er klaret (de grå springes over).
   const lyser = (cs: Koncept[], i: number) => { const foer = cs.slice(0, i).filter((c) => !adg.graa(c)).pop(); return !foer || klaret(foer.id); };
@@ -244,20 +242,20 @@ function Laerred({ data, adg, lek, spot, felt, valgt, setValgt }: { data: KData;
   grene.push({ d: `M${MIDT},${REGNE_Y - 30} L${MIDT},${stammeTop.y}`, f: 'regneteknik', w: 26, delay: 0, lys: true });
   for (const f of vist) {
     grene.push({ d: kurve(stammeTop, { x: KOL[f], y: HUB_Y + 30 }), f, w: 16, delay: 0.35, lys: true });
-    const cs = KONCEPTER.filter((c) => c.felt === f);
+    const cs = alle.filter((c) => c.felt === f);
     cs.forEach((c, i) => {
       const fra = i === 0 ? { x: KOL[f], y: HUB_Y - 30 } : pos[cs[i - 1].id];
       grene.push({ d: kurve(fra, pos[c.id]), f, w: 7, delay: 0.75 + i * 0.1, lys: lyser(cs, i) });
     });
   }
-  KONCEPTER.filter((c) => c.felt === 'regneteknik').forEach((c, i) => {
+  alle.filter((c) => c.felt === 'regneteknik').forEach((c, i) => {
     grene.push({ d: kurve({ x: MIDT, y: REGNE_Y + 30 }, pos[c.id]), f: 'regneteknik', w: 7, delay: 0.2 + i * 0.08, lys: true });
   });
 
   // Guldlyset: fra stammen, op ad grenen og ud til det yderste lektie-koncept på hver gren.
   const lys: string[] = [];
   for (const f of ['regneteknik', ...vist] as Felt[]) {
-    const cs = KONCEPTER.filter((c) => c.felt === f);
+    const cs = alle.filter((c) => c.felt === f);
     const sidste = Math.max(...cs.map((c, i) => (lek.has(c.id) ? i : -1)));
     if (sidste < 0) continue;
     if (f === 'regneteknik') { cs.filter((c) => lek.has(c.id)).forEach((c) => lys.push(kurve({ x: MIDT, y: REGNE_Y + 30 }, pos[c.id]))); continue; }
@@ -265,7 +263,7 @@ function Laerred({ data, adg, lek, spot, felt, valgt, setValgt }: { data: KData;
     for (let i = 0; i <= sidste; i++) lys.push(kurve(i ? pos[cs[i - 1].id] : { x: KOL[f], y: HUB_Y - 30 }, pos[cs[i].id]));
   }
 
-  const v = valgt ? KONCEPTER.find((c) => c.id === valgt)! : null;
+  const v = valgt ? alle.find((c) => c.id === valgt)! : null;
   return (
     <div ref={box} className="relative w-full" style={{ height: H * s, overflowX: 'clip', overflowY: 'visible' }} onClick={() => setValgt(null)}>
       <div className="absolute left-0 top-0 origin-top-left" style={{ width: W, height: H, transform: `scale(${s})` }}>
@@ -291,9 +289,9 @@ function Laerred({ data, adg, lek, spot, felt, valgt, setValgt }: { data: KData;
 
         {koncepter.map((c) => {
           const p = pos[c.id];
-          const delay = c.felt === 'regneteknik' ? 0.3 + KONCEPTER.indexOf(c) * 0.06 : 0.85 + (KONCEPTER.filter((x) => x.felt === c.felt).indexOf(c)) * 0.1;
+          const delay = c.felt === 'regneteknik' ? 0.3 + alle.indexOf(c) * 0.06 : 0.85 + (alle.filter((x) => x.felt === c.felt).indexOf(c)) * 0.1;
           return (
-            <div key={c.id} id={`koncept-${c.id}`} className="absolute" style={{ left: p.x - 60, top: p.y - 30, width: 120, opacity: dimK(c), transition: 'opacity .3s' }}>
+            <div key={c.id} id={`koncept-${c.id}`} className="absolute" style={{ left: p.x - 60, top: p.y - 30, width: 120, opacity: dim(c.felt), transition: 'opacity .3s' }}>
               <Knude k={c} f={fr[c.id]} laas={!!adg.laas(c)} graa={adg.graa(c)} lektie={lek.has(c.id) ? lektieFlag(lektieNu(data)!.moede_tid) : null} valgt={valgt === c.id} delay={delay}
                 onClick={(e) => { e.stopPropagation(); klik(); setValgt(valgt === c.id ? null : c.id); }} />
             </div>
@@ -395,7 +393,7 @@ function KortPop({ k, f, laas, graa }: { k: Koncept; f: Fremdrift; laas: string 
 }
 
 // ------------------------------------------------------------------ Smal skærm: én snoet sti pr. felt
-function Sti({ data, adg, lek, spot, valgt, setValgt }: { data: KData; adg: Adgang; lek: Set<string>; spot: boolean; valgt: string | null; setValgt: (id: string | null) => void }) {
+function Sti({ data, adg, lek, valgt, setValgt }: { data: KData; adg: Adgang; lek: Set<string>; valgt: string | null; setValgt: (id: string | null) => void }) {
   const ryk = [0, 56, 84, 56, 0, -56, -84, -56];
   return (
     <div className="space-y-6">
@@ -406,10 +404,10 @@ function Sti({ data, adg, lek, spot, valgt, setValgt }: { data: KData; adg: Adga
             <div className="font-bold">{f.navn}</div>
           </div>
           <div className="mt-4 flex flex-col items-center gap-4">
-            {KONCEPTER.filter((c) => c.felt === f.id).map((c, i) => {
+            {adg.koncepter.filter((c) => c.felt === f.id).map((c, i) => {
               const fr = fremdrift(data, c.id);
               return (
-                <div key={c.id} id={`koncept-${c.id}`} className={'flex w-full flex-col items-center transition-opacity ' + (lek.has(c.id) ? 'pt-6' : spot ? 'opacity-25' : '')}>
+                <div key={c.id} id={`koncept-${c.id}`} className={'flex w-full flex-col items-center ' + (lek.has(c.id) ? 'pt-6' : '')}>
                   <div style={{ transform: `translateX(${ryk[i % ryk.length]}px)`, width: 120 }}>
                     <Knude k={c} f={fr} laas={!!adg.laas(c)} graa={adg.graa(c)} lektie={lek.has(c.id) ? lektieFlag(lektieNu(data)!.moede_tid) : null} valgt={valgt === c.id} delay={i * 0.06} onClick={() => { klik(); setValgt(valgt === c.id ? null : c.id); }} />
                   </div>
