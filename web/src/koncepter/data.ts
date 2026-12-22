@@ -28,7 +28,10 @@ export const AABNER = { dato: '2026-12-20T00:00:00+01:00', tekst: 'Åbner 20. de
 export const laast = (k: Koncept, staff = false) => !staff && k.felt !== 'regneteknik' && Date.now() < new Date(AABNER.dato).getTime();
 
 // Koncepter, der ikke er tjekket endnu: grå i træet og lukkede for eleverne. Er et koncept tjekket, så slet det her.
-export const IKKE_TJEKKET = new Set(['foelger', 'teleskopsummer', 'uligheder', 'polynomier', 'sfd', 'sidste-ciffer', 'modulaer']);
+export const IKKE_TJEKKET = new Set([
+  'foelger', 'teleskopsummer', 'uligheder', 'polynomier', 'funktionalligninger',
+  'sfd', 'sidste-ciffer', 'modulaer', 'diofantiske',
+]);
 // Grene, eleverne først ser, når de har løst nok opgaver i de felter, der står i krav (alle krav skal være opfyldt).
 export const SKJULTE_GRENE: { felter: Felt[]; krav: { felt: Felt; antal: number }[] } = {
   felter: ['kombinatorik', 'geometri'],
