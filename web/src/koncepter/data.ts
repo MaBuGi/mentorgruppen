@@ -31,6 +31,7 @@ export const laast = (k: Koncept, staff = false) => !staff && k.felt !== 'regnet
 export const IKKE_TJEKKET = new Set([
   'foelger', 'teleskopsummer', 'uligheder', 'polynomier', 'funktionalligninger',
   'sfd', 'sidste-ciffer', 'modulaer', 'diofantiske',
+  'svaer-kombinatorik',
 ]);
 // Grene, eleverne først ser, når de har løst nok opgaver i de felter, der står i krav (alle krav skal være opfyldt).
 export const SKJULTE_GRENE: { felter: Felt[]; krav: { felt: Felt; antal: number }[] } = {
@@ -156,6 +157,7 @@ export const GRUND: Koncept[] = [
   k('kombinatorik', 'invarianter', 'Invarianter', 'Find det, der aldrig ændrer sig.', 'invarianter'),
   k('kombinatorik', 'skuffeprincippet', 'Skuffeprincippet', 'Flere duer end huller: to må dele.', 'skuffe'),
   k('kombinatorik', 'farvelaegning', 'Farvelægning', 'Farv brættet, og se, hvad der er umuligt.', 'farve'),
+  k('kombinatorik', 'svaer-kombinatorik', 'Svær kombinatorik', 'Del op i tilfælde, og udeluk dem ét for ét.', 'forgrening'),
 ];
 
 // Kuratorens valg pr. koncept: teori-delenes (laer) placering, titel, og om de er skjult. En del genkendes på sin

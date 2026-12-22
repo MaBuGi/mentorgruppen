@@ -465,6 +465,12 @@ const utag = (
     <Box x={51} y={20} s={9} h={30} label="c" />
   </Svg>
 );
+const forgrening = (
+  <Svg>
+    <path d="M32,54 L32,36 M32,36 L16,22 M32,36 L48,22 M32,36 L32,18" className="k" fill="none" strokeWidth="3" />
+    <Ball x={16} y={18} r={6} /><Ball x={32} y={14} r={6} /><Ball x={48} y={18} r={6} />
+  </Svg>
+);
 const traek = (
   <Svg>
     <Box x={14} y={38} s={8} h={8} /><Box x={32} y={30} s={8} h={14} /><Box x={50} y={22} s={8} h={20} />
@@ -489,7 +495,7 @@ export const KONCEPT_IKON: Record<string, ReactNode> = {
   kvadratsaetninger, primtal, faktorisering, modulaer, delelighed, paritet, sfd, sidsteciffer, diofantisk,
   arealer, trigonometri, vinkeljagt, inversion, pythagoras, ligedannet, cirkel, punktspotens, centre, indskrivelig, homoteti,
   taeldet, skuffe, pascal, binomial, graf, rekursion, invarianter, farve, spil,
-  bevis, modstrid, kontraposition, induktion, utag, traek,
+  bevis, modstrid, kontraposition, induktion, utag, forgrening, traek,
   felt_regne,
 };
 
