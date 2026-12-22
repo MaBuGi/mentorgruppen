@@ -3,7 +3,7 @@
 // (r2_problems.concept = id, se tools/build_koncepter.py). Et koncept uden opgaver vises som "kommer snart".
 import type { Niveau } from '../api';
 import { ANDENGRAD, BROEKER, KVADRAT, LIGNINGER, POTENSER, SYSTEMER } from './regneteknik';
-import { DELELIGHED, DIREKTE, INDUKTION, KONTRAPOSITION, MODSTRID, STORE_SYSTEMER, TRAEK, UTAG } from './forklaringer';
+import { DELELIGHED, DIREKTE, FAKTORISERING, FORTAELLING, INDUKTION, KONTRAPOSITION, MODSTRID, STORE_SYSTEMER, TRAEK, UTAG } from './forklaringer';
 import KURATOR from './kurator.json';
 
 export type Felt = 'regneteknik' | 'bevisteknikker' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
@@ -70,7 +70,7 @@ export const GRUND: Koncept[] = [
   { ...k('bevisteknikker', 'induktion', 'Induktion', 'Den første brik vælter, og hver brik vælter den næste.', 'induktion'), laer: INDUKTION },
   { ...k('bevisteknikker', 'utag', 'Antag uden tab af generalitet', 'Spiller de ubekendte samme rolle, vælger du selv deres rækkefølge.', 'utag'), laer: UTAG },
 
-  k('algebra', 'fortaelling-til-ligning', 'Fortælling til ligning', 'Kald det ukendte \\(x\\), og oversæt historien eller figuren til ligninger.', 'fortaelling'),
+  { ...k('algebra', 'fortaelling-til-ligning', 'Fortælling til ligning', 'Kald det ukendte \\(x\\), og oversæt historien eller figuren til ligninger.', 'fortaelling'), laer: FORTAELLING },
   { ...k('algebra', 'store-systemer', 'Store ligningssystemer', 'Tre ubekendte og symmetri: læg sammen, gang sammen, sum og produkt.', 'ligningssystemer'), laer: STORE_SYSTEMER },
   k('algebra', 'foelger', 'Følger', 'Mønstre, differenser og rekursive formler.', 'foelger'),
   k('algebra', 'teleskopsummer', 'Teleskopsummer', 'Summer, hvor næsten alt går ud.', 'teleskop'),
@@ -80,7 +80,7 @@ export const GRUND: Koncept[] = [
 
   { ...k('talteori', 'delelighed', 'Delelighed', 'Divisorer og delelighedsregler.', 'delelighed'), laer: DELELIGHED },
   k('talteori', 'primtal', 'Primtalsfaktorisering', 'Hvert tal er et produkt af primtal på én måde.', 'primtal'),
-  k('talteori', 'faktorisering', 'Faktorisering', 'Skriv om til et produkt, og gennemgå de mulige faktorer.', 'faktorisering'),
+  { ...k('talteori', 'faktorisering', 'Faktorisering', 'Skriv om til et produkt, og gennemgå de mulige faktorer.', 'faktorisering'), laer: FAKTORISERING },
   k('talteori', 'sfd', 'SFD og MFM', 'Største fælles divisor og Euklids algoritme.', 'sfd'),
   k('talteori', 'sidste-ciffer', 'Sidste ciffer', 'Sidste ciffer i store potenser går i ring.', 'sidsteciffer'),
   k('talteori', 'modulaer', 'Modulær aritmetik', 'Regn kun med resterne.', 'modulaer'),

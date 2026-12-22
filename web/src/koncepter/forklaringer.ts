@@ -163,6 +163,10 @@ export const DELELIGHED: Laer[] = [
   ]),
 ];
 
+// Ét eksempel før den første opgave: ~/TC/GM/forloeb/slides/fortaelling_til_ligning.tex og faktorisering.tex.
+export const FORTAELLING: Laer[] = [slides(0, 'oversaet', 'Fra fortælling til ligning', [])];
+export const FAKTORISERING: Laer[] = [slides(0, 'faktorer', 'Skriv om til et produkt', [])];
+
 // Slidesene fra ~/TC/GM/forloeb/slides/store_systemer.tex. Eksemplerne løses på selve slidesene.
 export const STORE_SYSTEMER: Laer[] = [
   slides(0, 'symmetri', 'Tre ubekendte og symmetri', [], s`
