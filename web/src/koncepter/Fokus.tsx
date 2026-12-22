@@ -16,13 +16,16 @@ import Figur from '../geo/Figur';
 // #koncept/<id>          start: ikon, titel, "Se video" og "Gå direkte til opgaver"
 // #koncept/<id>/video    videoen
 // #koncept/<id>/opg/<n>  siden med opgave n: alle opgaverne mellem to dele af oplægget står på samme side
-// #koncept/<id>/laer/<n> den del af oplægget, der står efter opgave n
+// #koncept/<id>/laer/<n> den del af oplægget, der står efter opgave n (…/laer/<n>/<m>: del nr. m, hvis der er flere)
 
-export type FokusSti = { id: string; stage: 'start' | 'video' | 'opg' | 'laer'; n: number };
+export type FokusSti = { id: string; stage: 'start' | 'video' | 'opg' | 'laer'; n: number; del: number };
+// Koncepter, der er delt op eller omdøbt: gamle links går til det nye sted.
+const FLYTTET: Record<string, string> = { bevisteknikker: 'direkte-bevis' };
 export function parseFokus(hash: string): FokusSti | null {
-  const m = /^#?koncept\/([a-z0-9-]+)(?:\/(video|opg|laer)(?:\/(\d+))?)?$/.exec(hash);
+  const m = /^#?koncept\/([a-z0-9-]+)(?:\/(video|opg|laer)(?:\/(\d+)(?:\/(\d+))?)?)?$/.exec(hash);
+  if (m && FLYTTET[m[1]]) return { id: FLYTTET[m[1]], stage: 'start', n: 1, del: 1 };
   if (!m || !koncept(m[1])) return null;
-  return { id: m[1], stage: (m[2] as FokusSti['stage']) ?? 'start', n: Math.max(m[2] === 'laer' ? 0 : 1, Number(m[3] ?? 1)) };
+  return { id: m[1], stage: (m[2] as FokusSti['stage']) ?? 'start', n: Math.max(m[2] === 'laer' ? 0 : 1, Number(m[3] ?? 1)), del: Math.max(1, Number(m[4] ?? 1)) };
 }
 
 // Siden med opgave n: opgaverne fra+1 … til, dvs. dem mellem to dele af oplægget (forklaringssider eller klip).
@@ -54,7 +57,16 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
   const [fest, setFest] = useState<'lille' | 'stor' | null>(null);
 
   const gaa = useCallback((to: string) => { location.hash = to; }, []);
-  const laer = sti.stage === 'laer' ? k.laer?.find((l) => l.efter === sti.n) : undefined;
+  // Delene af oplægget efter opgave e, og vejen hen til en af dem.
+  const delene = (e: number) => k.laer?.filter((l) => l.efter === e) ?? [];
+  const gaaLaer = (l: Laer) => {
+    const i = delene(l.efter).indexOf(l);
+    gaa(`koncept/${k.id}/laer/${l.efter}${i > 0 ? `/${i + 1}` : ''}`);
+  };
+  const laerDele = sti.stage === 'laer' ? delene(sti.n) : [];
+  const laerNr = Math.min(sti.del, laerDele.length) - 1;
+  const laer = laerDele[laerNr] as Laer | undefined;
+  const laerNaeste = laerDele[laerNr + 1] as Laer | undefined;
   // Hen til opgave m på siden (og skrivemærket i svarfeltet, når der er en mus/et tastatur).
   const visOpg = useCallback((m: number, foerste: boolean, blidt: boolean) => {
     setAktiv(m);
@@ -74,12 +86,13 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
     if (sek && m === sti.n) visOpg(m, m === sek.fra + 1, true); // hashen ændrer sig ikke
     else gaa(`koncept/${k.id}/opg/${m}`);
   };
-  const harLaer = (e: number) => !!k.laer?.some((l) => l.efter === e);
+  const foerSiden = sek ? delene(sek.fra) : [];
+  const efterSiden = sek ? delene(sek.til) : [];
   const tilbage = !sek ? undefined
-    : harLaer(sek.fra) ? () => gaa(`koncept/${k.id}/laer/${sek.fra}`)
+    : foerSiden.length ? () => gaaLaer(foerSiden[foerSiden.length - 1])
     : sek.fra > 0 ? () => tilOpg(sek.fra) : undefined;
   const videre = !sek ? undefined
-    : harLaer(sek.til) ? () => gaa(`koncept/${k.id}/laer/${sek.til}`)
+    : efterSiden.length ? () => gaaLaer(efterSiden[0])
     : sek.til < probs.length ? () => tilOpg(sek.til + 1) : undefined;
   const sideLoest = !!sek && probs.slice(sek.fra, sek.til).every((x) => loest(x));
   // Er den aktive opgave løst, går Enter videre til den næste (ikke når man skriver i et felt, står på en knap
@@ -144,8 +157,8 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
           <button onClick={luk} title="Tilbage til træet (Esc)" aria-label="Luk" className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-fg">
             <IkonKryds className="h-6 w-6" />
           </button>
-          <Segmenter probs={probs} data={data} aktiv={p?.id} farve={farve} laer={k.laer} aktivLaer={laer?.efter}
-            onPick={tilOpg} onLaer={(n) => gaa(`koncept/${k.id}/laer/${n}`)} />
+          <Segmenter probs={probs} data={data} aktiv={p?.id} farve={farve} laer={k.laer} aktivLaer={laer}
+            onPick={tilOpg} onLaer={gaaLaer} />
           <LydKnap />
         </div>
       </header>
@@ -153,12 +166,22 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
         {sti.stage === 'start' && <Start k={k} f={f} harOpg={probs.length > 0}
           onVideo={() => gaa(`koncept/${k.id}/video`)} onOpg={() => gaa(`koncept/${k.id}/opg/${foersteUloeste}`)}
-          onLaer={k.laer?.some((l) => 'html' in l) ? tilStart : undefined} />}
+          onLaer={k.laer?.some((l) => 'html' in l || !k.video) ? tilStart : undefined} />}
         {sti.stage === 'video' && <VideoTrin api={api} k={k} harOpg={probs.length > 0} onOpg={() => gaa(`koncept/${k.id}/opg/${foersteUloeste}`)} />}
         {sti.stage === 'opg' && !data.loaded && <div className="py-20 text-center text-slate-500">Henter …</div>}
         {sti.stage === 'opg' && data.loaded && !p && <Tom k={k} />}
         {sek && p && (
           <div className="space-y-6">
+            {foerSiden.some((l) => 'fil' in l) && (
+              <div className="flex flex-wrap gap-2">
+                {foerSiden.filter((l) => 'fil' in l).map((l) => (
+                  <button key={l.titel} onClick={() => gaaLaer(l)} title="Se slidesene til opgaverne her igen"
+                    className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-semibold text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50">
+                    <IkonPlay className="h-3.5 w-3.5" /> Slides: {l.titel}
+                  </button>
+                ))}
+              </div>
+            )}
             {probs.slice(sek.fra, sek.til).map((x, i) => (
               <Opgave key={x.id} api={api} data={data} p={x} n={sek.fra + i + 1} onAktiv={setAktiv}
                 subs={data.subs.filter((s) => s.problem_id === x.id)} />
@@ -173,8 +196,9 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
           </div>
         )}
         {sti.stage === 'laer' && (laer
-          ? <LaerTrin key={laer.efter} api={api} k={k} l={laer} farve={farve} sidst={laer.efter >= probs.length}
-              onVidere={() => gaa(laer.efter >= probs.length ? 'trae' : `koncept/${k.id}/opg/${laer.efter + 1}`)} />
+          ? <LaerTrin key={`${laer.efter}/${laerNr}`} api={api} k={k} l={laer} farve={farve}
+              til={laerNaeste ? `Videre: ${laerNaeste.titel}` : laer.efter >= probs.length ? 'Tilbage til træet' : 'Til opgaverne'}
+              onVidere={() => (laerNaeste ? gaaLaer(laerNaeste) : gaa(laer.efter >= probs.length ? 'trae' : `koncept/${k.id}/opg/${laer.efter + 1}`))} />
           : <Tom k={k} />)}
       </main>
 
@@ -190,26 +214,24 @@ export default function Fokus({ api, data, sti, staff }: { api: Api; data: KData
 // streg i sværhedsgradens farve. Den aktive opgave er markeret.
 function Segmenter({ probs, data, aktiv, farve, onPick, laer, aktivLaer, onLaer }: {
   probs: R2Problem[]; data: KData; aktiv?: string; farve: string; onPick: (n: number) => void;
-  laer?: Laer[]; aktivLaer?: number; onLaer: (n: number) => void;
+  laer?: Laer[]; aktivLaer?: Laer; onLaer: (l: Laer) => void;
 }) {
   if (!probs.length) return <div className="flex-1" />;
   const prik = (l: Laer) => (
-    <button onClick={() => onLaer(l.efter)} title={l.titel} aria-label={`${'html' in l ? 'Forklaring' : 'Oplæg'}: ${l.titel}`}
-      className={'grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 transition hover:scale-125 ' + (aktivLaer === l.efter ? 'scale-125' : '')}
-      style={{ borderColor: farve, background: aktivLaer === l.efter ? farve : 'transparent' }}>
-      <span className="text-[7px] leading-none" style={{ color: aktivLaer === l.efter ? 'var(--color-night)' : farve }}>{'html' in l ? '¶' : '▶'}</span>
+    <button key={`${l.efter} ${l.titel}`} onClick={() => onLaer(l)} title={l.titel} aria-label={`${'html' in l ? 'Forklaring' : 'Oplæg'}: ${l.titel}`}
+      className={'grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 transition hover:scale-125 ' + (aktivLaer === l ? 'scale-125' : '')}
+      style={{ borderColor: farve, background: aktivLaer === l ? farve : 'transparent' }}>
+      <span className="text-[7px] leading-none" style={{ color: aktivLaer === l ? 'var(--color-night)' : farve }}>{'html' in l ? '¶' : '▶'}</span>
     </button>
   );
-  const nul = laer?.find((x) => x.efter === 0);
   return (
     <div className="flex flex-1 items-center gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={probs.length}
       aria-valuenow={probs.filter((p) => data.status[p.id]?.solved).length}>
-      {nul && prik(nul)}
+      {laer?.filter((x) => x.efter === 0).map(prik)}
       {probs.map((p, i) => {
         const st = data.status[p.id];
         const niv = NIVEAU[p.niveau ?? '1-2'];
         const fyld = st?.solved ? 100 : st?.pending ? 50 : 0;
-        const l = laer?.find((x) => x.efter === i + 1);
         return (
           <Fragment key={p.id}>
           <button onClick={() => onPick(i + 1)} title={`Opgave ${i + 1}${GM_NIV(p) ? ` · ${niv.navn}` : ''}${st?.solved ? ' · løst' : ''}`}
@@ -218,7 +240,7 @@ function Segmenter({ probs, data, aktiv, farve, onPick, laer, aktivLaer, onLaer 
             <span className="fyld absolute inset-y-0 left-0 rounded-full" style={{ width: `${fyld}%`, background: farve }} />
             <span className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: niv.farve, opacity: st?.solved ? 0 : 0.9 }} />
           </button>
-          {l && prik(l)}
+          {laer?.filter((x) => x.efter === i + 1).map(prik)}
           </Fragment>
         );
       })}
@@ -502,7 +524,9 @@ function Gennemgang({ hent, klip, farve, styr, onFaerdig }: {
 }
 
 // En del af oplægget mellem to opgaver: trinvis gennemgang; Enter = næste klip, og efter sidste klip videre.
-function LaerTrin({ api, k, l, farve, sidst, onVidere }: { api: Api; k: Koncept; l: Laer; farve: string; sidst: boolean; onVidere: () => void }) {
+function LaerTrin({ api, k, l, farve, til, onVidere }: {
+  api: Api; k: Koncept; l: Laer; farve: string; til: string; onVidere: () => void;
+}) {
   const styr = useRef<(() => void) | null>(null);
   useEffect(() => {
     const tast = (e: KeyboardEvent) => {
@@ -522,7 +546,7 @@ function LaerTrin({ api, k, l, farve, sidst, onVidere }: { api: Api; k: Koncept;
         <h1 className="mb-4 text-2xl font-bold">{l.titel}</h1>
         <MathHtml html={l.html} className="forklaring space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-[17px] leading-relaxed shadow-sm" />
         <div className="mt-5 flex justify-end">
-          <Knap primær farve={farve} onClick={onVidere}>{sidst ? 'Tilbage til træet' : 'Til opgaverne'} →</Knap>
+          <Knap primær farve={farve} onClick={onVidere}>{til} →</Knap>
         </div>
       </div>
     );
@@ -535,9 +559,47 @@ function LaerTrin({ api, k, l, farve, sidst, onVidere }: { api: Api; k: Koncept;
         hent={(n) => api.kVideo(`koncept/${k.id}/${l.fil}_${String(n + 1).padStart(2, '0')}.mp4`)} />
       <div className="mt-4 flex justify-end">
         <button onClick={onVidere} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50">
-          {sidst ? 'Tilbage til træet' : 'Spring over: videre til opgaverne'} →
+          {til === 'Til opgaverne' ? 'Spring over: videre til opgaverne' : til} →
         </button>
       </div>
+      {!!l.eksempler?.length && (
+        <section className="mt-8">
+          <h2 className="text-lg font-bold">Eksemplerne</h2>
+          <p className="mt-1 text-sm text-slate-600">Prøv selv, når eksemplet kommer på slidesene, og se så beviset.</p>
+          <div className="mt-3 space-y-3">
+            {l.eksempler.map((e, i) => (
+              <Fold key={i} farve={farve} etiket={l.eksempler!.length > 1 ? `Eksempel ${i + 1}` : 'Eksempel'} titel={e.paastand}
+                html={e.bevis} hvor={e.hvor ?? 'opgaverne'} />
+            ))}
+          </div>
+        </section>
+      )}
+      {l.tekst && (
+        <section className="mt-8">
+          <h2 className="mb-3 text-lg font-bold">Kort fortalt</h2>
+          <MathHtml html={l.tekst} className="forklaring space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-[17px] leading-relaxed shadow-sm" />
+        </section>
+      )}
+    </div>
+  );
+}
+
+// Et eksempel fra slidesene: påstanden, og beviset, når man selv folder det ud.
+function Fold({ etiket, titel, html, hvor, farve }: { etiket: string; titel: string; html: string | null; hvor: string; farve: string }) {
+  const [aaben, setAaben] = useState(false);
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-64">
+          <div className="text-xs font-bold uppercase tracking-widest" style={{ color: farve }}>{etiket}</div>
+          <MathHtml html={titel} className="mt-1 leading-relaxed" />
+        </div>
+        {html
+          ? <button onClick={() => setAaben(!aaben)} aria-expanded={aaben}
+              className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50">{aaben ? 'Skjul bevis' : 'Se bevis'}</button>
+          : <span className="shrink-0 py-1.5 text-sm text-slate-500">Det beviser du selv i {hvor}</span>}
+      </div>
+      {aaben && html && <MathHtml html={html} className="pop-ind mt-3 space-y-2 border-t border-slate-200 pt-3 leading-relaxed" />}
     </div>
   );
 }

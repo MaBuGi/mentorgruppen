@@ -426,6 +426,45 @@ const bevis = (
     <rect x="40" y="34" width="8" height="8" className="d" transform="skewY(-26.5)" style={{ transformOrigin: '44px 38px' }} />
   </Svg>
 );
+// Modstrid: to pile, der støder sammen.
+const modstrid = (
+  <Svg>
+    <Tile y={6} />
+    <path d="M6,26 H26 M58,26 H38" className="k" strokeWidth="5" strokeLinecap="round" />
+    <path d="M20,18 L28,26 L20,34 M44,18 L36,26 L44,34" className="k" fill="none" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M32,4 V12 M23,7 L26,13 M41,7 L38,13" className="s" strokeWidth="2.5" strokeLinecap="round" />
+  </Svg>
+);
+// Kontraposition: p => q vendes om til ikke q => ikke p.
+const kontraposition = (
+  <Svg>
+    <Box x={16} y={36} s={12} h={14} label="p" />
+    <Box x={48} y={36} s={12} h={14} label="q" />
+    <path d="M18,22 Q32,8 46,20" className="k" fill="none" strokeWidth="3" strokeLinecap="round" />
+    <polygon points="50,24 40,21 47,14" className="k" />
+    <path d="M46,60 H20" className="k" strokeWidth="3" strokeLinecap="round" />
+    <polygon points="14,60 22,55 22,65" className="k" />
+  </Svg>
+);
+// Induktion: dominobrikker, der vælter hinanden.
+const induktion = (
+  <Svg>
+    <ellipse cx="32" cy="54" rx="28" ry="7" className="d" />
+    <g transform="rotate(48 14 52)"><rect x="10" y="22" width="8" height="30" rx="1.5" className="l" /><rect x="15" y="22" width="3" height="30" className="d" /></g>
+    <g transform="rotate(26 28 52)"><rect x="24" y="22" width="8" height="30" rx="1.5" className="l" /><rect x="29" y="22" width="3" height="30" className="d" /></g>
+    <g><rect x="42" y="22" width="8" height="30" rx="1.5" className="l" /><rect x="47" y="22" width="3" height="30" className="d" /></g>
+    <path d="M10,14 Q22,4 34,12" className="k" fill="none" strokeWidth="2.5" strokeLinecap="round" />
+    <polygon points="38,16 29,14 35,8" className="k" />
+  </Svg>
+);
+// Antag uden tab af generalitet: a <= b <= c.
+const utag = (
+  <Svg>
+    <Box x={13} y={42} s={9} h={8} label="a" />
+    <Box x={32} y={32} s={9} h={18} label="b" />
+    <Box x={51} y={20} s={9} h={30} label="c" />
+  </Svg>
+);
 const tilfaelde = (
   <Svg>
     <path d="M32,54 L32,36 M32,36 L16,22 M32,36 L48,22 M32,36 L32,18" className="k" fill="none" strokeWidth="3" />
@@ -456,7 +495,7 @@ export const KONCEPT_IKON: Record<string, ReactNode> = {
   kvadratsaetninger, primtal, faktorisering, modulaer, delelighed, paritet, sfd, sidsteciffer, diofantisk,
   arealer, trigonometri, vinkeljagt, inversion, pythagoras, ligedannet, cirkel, punktspotens, centre, indskrivelig, homoteti,
   taeldet, skuffe, pascal, binomial, graf, rekursion, invarianter, farve, spil,
-  bevis, tilfaelde, traek,
+  bevis, modstrid, kontraposition, induktion, utag, tilfaelde, traek,
   felt_regne,
 };
 

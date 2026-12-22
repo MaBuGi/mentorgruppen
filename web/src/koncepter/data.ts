@@ -3,10 +3,10 @@
 // (r2_problems.concept = id, se tools/build_koncepter.py). Et koncept uden opgaver vises som "kommer snart".
 import type { Niveau } from '../api';
 import { ANDENGRAD, BROEKER, KVADRAT, LIGNINGER, POTENSER, SYSTEMER } from './regneteknik';
-import { BEVIS, STORE_SYSTEMER, TILFAELDE, TRAEK } from './forklaringer';
+import { DELELIGHED, DIREKTE, INDUKTION, KONTRAPOSITION, MODSTRID, STORE_SYSTEMER, TILFAELDE, TRAEK, UTAG } from './forklaringer';
 import KURATOR from './kurator.json';
 
-export type Felt = 'regneteknik' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
+export type Felt = 'regneteknik' | 'bevisteknikker' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
 // Et trin i et video-forløb: en video (fil i bucket 'r2_media' under koncept/<id>/) eller en opgave at tænke over
 // før næste video.
 export type Trin = { fil: string; titel: string } | { opgave: string }
@@ -17,8 +17,10 @@ export type Trin = { fil: string; titel: string } | { opgave: string }
 export type Video = { r2: string } | { forloeb: Trin[] };
 // En del af et oplæg, vist mellem to opgaver (efter opgave `efter`; 0 = før den første opgave): enten klippene
 // koncept/<id>/<fil>_01.mp4 … i trin, eller en forklaringsside (HTML med \\( \\), som Regneteknik fra
-// "Grundlæggende regneteknik", se regneteknik/).
-export type Laer = { efter: number; titel: string } & ({ fil: string; klip: number } | { html: string });
+// "Grundlæggende regneteknik", se regneteknik/). Har flere dele samme `efter`, kommer de efter hinanden.
+// Under klippene kan der stå beviserne for eksemplerne på slidesene (foldet sammen) og en kort tekstudgave.
+export type Laer = { efter: number; titel: string } & ({ fil: string; klip: number; eksempler?: Eksempel[]; tekst?: string } | { html: string });
+export type Eksempel = { paastand: string; bevis: string | null; hvor?: string }; // null: det er en opgave (hvor: i et andet koncept), så beviset vises ikke
 export type Koncept = { id: string; felt: Felt; navn: string; kort: string; ikon: string; video?: Video; laer?: Laer[] };
 
 // Indtil mentorforløbet starter, er kun Regneteknik åben for eleverne (mentorer kan altid åbne alt).
@@ -27,6 +29,7 @@ export const laast = (k: Koncept, staff = false) => !staff && k.felt !== 'regnet
 
 export const FELTER: { id: Felt; navn: string; tegn: string }[] = [
   { id: 'regneteknik', navn: 'Regneteknik', tegn: '√' },
+  { id: 'bevisteknikker', navn: 'Bevisteknikker', tegn: '∴' },
   { id: 'kombinatorik', navn: 'Kombinatorik', tegn: 'n!' },
   { id: 'geometri', navn: 'Geometri', tegn: '△' },
   { id: 'talteori', navn: 'Talteori', tegn: 'p' },
@@ -49,7 +52,12 @@ export const GRUND: Koncept[] = [
   r('kvadratsaetninger', 'Kvadratsætninger', '\\((a+b)^2\\), \\((a-b)^2\\), \\((a+b)(a-b)\\) og kvadratkomplementering.', 'kvadratsaetninger', KVADRAT),
   r('ligningssystemer', 'Ligningssystemer', 'Kvadratiske ligningssystemer løst med substitutionsmetoden.', 'ligningssystemer', SYSTEMER),
 
-  { ...k('algebra', 'bevisteknikker', 'Bevisteknikker', 'Direkte bevis, kontraposition, modstrid, induktion og antag uden tab af generalitet. Og sådan skriver du en besvarelse.', 'bevis'), laer: BEVIS },
+  { ...k('bevisteknikker', 'direkte-bevis', 'Direkte bevis', 'Fra det, vi ved, til det, vi vil vise. Og sådan skriver du en besvarelse.', 'bevis'), laer: DIREKTE },
+  { ...k('bevisteknikker', 'modstrid', 'Modstridsbevis', 'Antag det modsatte, og find noget, der er umuligt.', 'modstrid'), laer: MODSTRID },
+  { ...k('bevisteknikker', 'kontraposition', 'Kontraposition', 'Vis i stedet: hvis ikke \\(q\\), så ikke \\(p\\).', 'kontraposition'), laer: KONTRAPOSITION },
+  { ...k('bevisteknikker', 'induktion', 'Induktion', 'Den første brik vælter, og hver brik vælter den næste.', 'induktion'), laer: INDUKTION },
+  { ...k('bevisteknikker', 'utag', 'Antag uden tab af generalitet', 'Spiller de ubekendte samme rolle, vælger du selv deres rækkefølge.', 'utag'), laer: UTAG },
+
   { ...k('algebra', 'tilfaelde', 'Opdeling i tilfælde', 'Fortegn, rester og faktorpar: del op, og løs hvert tilfælde for sig.', 'tilfaelde'), laer: TILFAELDE },
   k('algebra', 'fortaelling-til-ligning', 'Fortælling til ligning', 'Kald det ukendte \\(x\\), og oversæt historien eller figuren til ligninger.', 'fortaelling'),
   { ...k('algebra', 'store-systemer', 'Store ligningssystemer', 'Tre ubekendte og symmetri: læg sammen, gang sammen, sum og produkt.', 'ligningssystemer'), laer: STORE_SYSTEMER },
@@ -59,8 +67,8 @@ export const GRUND: Koncept[] = [
   k('algebra', 'polynomier', 'Polynomier', 'Rødder, faktorer og Vietas formler.', 'polynomier'),
   k('algebra', 'funktionalligninger', 'Funktionalligninger', 'Find alle funktioner: sæt smarte værdier ind.', 'funktional'),
 
-  k('talteori', 'delelighed', 'Delelighed', 'Divisorer og delelighedsregler.', 'delelighed'),
   k('talteori', 'paritet', 'Paritet', 'Lige og ulige: det simpleste invariant.', 'paritet'),
+  { ...k('talteori', 'delelighed', 'Delelighed', 'Divisorer og delelighedsregler.', 'delelighed'), laer: DELELIGHED },
   k('talteori', 'primtal', 'Primtalsfaktorisering', 'Hvert tal er et produkt af primtal på én måde.', 'primtal'),
   k('talteori', 'faktorisering', 'Faktorisering', 'Skriv om til et produkt, og gennemgå de mulige faktorer.', 'faktorisering'),
   k('talteori', 'sfd', 'SFD og MFM', 'Største fælles divisor og Euklids algoritme.', 'sfd'),

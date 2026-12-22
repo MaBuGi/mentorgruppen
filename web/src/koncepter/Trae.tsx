@@ -6,25 +6,25 @@ import { fremdrift, naeste, type Fremdrift, type KData } from './state';
 import { klik } from './lyd';
 import { TestKnude, TestKort } from './Test';
 
-// Forsiden: træet. Regneteknik er rødderne og stammen; den deler sig i fire grene (Kombinatorik, Geometri,
-// Talteori, Algebra), og koncepterne sidder op ad hver gren, fra grundlæggende til avanceret. Klik på et koncept
+// Forsiden: træet. Regneteknik er rødderne og stammen; den deler sig i fem grene (Kombinatorik, Geometri,
+// Bevisteknikker, Talteori, Algebra), og koncepterne sidder op ad hver gren, fra grundlæggende til avanceret. Klik på et koncept
 // for at se et lille kort med "Start". På smalle skærme vises felterne i stedet under hinanden som en snoet sti.
 
-const KOL: Record<Exclude<Felt, 'regneteknik'>, number> = { kombinatorik: 150, geometri: 450, talteori: 750, algebra: 1050 };
+const KOL: Record<Exclude<Felt, 'regneteknik'>, number> = { kombinatorik: 140, geometri: 390, bevisteknikker: 640, talteori: 890, algebra: 1140 };
 // Lærredet vokser med den længste gren, så det øverste koncept altid har plads (ikonet stikker op over piedestalen)
 // og aldrig lægger sig oven på kortet "Fortsæt hvor du slap" og felt-knapperne.
 const TRIN = 98, TOP_Y = 110;
 const LAENGST = Math.max(...Object.keys(KOL).map((f) => KONCEPTER.filter((c) => c.felt === f).length));
 const DY = Math.max(0, TOP_Y + 140 + (LAENGST - 1) * TRIN - 930);
-const W = 1200, H = 1400 + DY, HUB_Y = 930 + DY, REGNE_Y = 1150 + DY;
-const TEST_Y = 1035 + DY; // Regneteknik-testen på stammen
+const W = 1280, MIDT = W / 2, H = 1450 + DY, HUB_Y = 930 + DY, REGNE_Y = 1200 + DY;
+const TEST_Y = 1080 + DY; // Regneteknik-testen på stammen
 type Pos = { x: number; y: number };
 
 function layout() {
   const pos: Record<string, Pos> = {};
-  const hubs: Record<Felt, Pos> = { regneteknik: { x: 600, y: REGNE_Y }, ...Object.fromEntries(Object.entries(KOL).map(([f, x]) => [f, { x, y: HUB_Y }])) } as Record<Felt, Pos>;
+  const hubs: Record<Felt, Pos> = { regneteknik: { x: MIDT, y: REGNE_Y }, ...Object.fromEntries(Object.entries(KOL).map(([f, x]) => [f, { x, y: HUB_Y }])) } as Record<Felt, Pos>;
   const regne = KONCEPTER.filter((c) => c.felt === 'regneteknik');
-  regne.forEach((c, i) => { pos[c.id] = { x: 600 + (i - (regne.length - 1) / 2) * 135, y: REGNE_Y + 150 + (i % 2) * 40 }; });
+  regne.forEach((c, i) => { pos[c.id] = { x: MIDT + (i - (regne.length - 1) / 2) * 135, y: REGNE_Y + 150 + (i % 2) * 40 }; });
   for (const f of Object.keys(KOL) as (keyof typeof KOL)[]) {
     KONCEPTER.filter((c) => c.felt === f).forEach((c, i) => { pos[c.id] = { x: KOL[f] + (i % 2 ? 58 : -58), y: HUB_Y - 140 - i * TRIN }; });
   }
@@ -140,10 +140,10 @@ function Laerred({ data, staff, felt, valgt, setValgt }: { data: KData; staff: b
   const fr = useMemo(() => Object.fromEntries(KONCEPTER.map((c) => [c.id, fremdrift(data, c.id)])), [data]);
   const klaret = (id: string) => fr[id].total > 0 && fr[id].loest === fr[id].total;
 
-  // Grenene: stamme, fire grene, kæderne op ad hver gren og rødderne under Regneteknik.
+  // Grenene: stamme, fem grene, kæderne op ad hver gren og rødderne under Regneteknik.
   const grene: { d: string; f: Felt; w: number; delay: number; lys: boolean }[] = [];
-  const stammeTop = { x: 600, y: HUB_Y + 120 };
-  grene.push({ d: `M600,${REGNE_Y - 30} L600,${stammeTop.y}`, f: 'regneteknik', w: 26, delay: 0, lys: true });
+  const stammeTop = { x: MIDT, y: HUB_Y + 120 };
+  grene.push({ d: `M${MIDT},${REGNE_Y - 30} L${MIDT},${stammeTop.y}`, f: 'regneteknik', w: 26, delay: 0, lys: true });
   for (const f of Object.keys(KOL) as (keyof typeof KOL)[]) {
     grene.push({ d: kurve(stammeTop, { x: KOL[f], y: HUB_Y + 30 }), f, w: 16, delay: 0.35, lys: true });
     const cs = KONCEPTER.filter((c) => c.felt === f);
@@ -153,7 +153,7 @@ function Laerred({ data, staff, felt, valgt, setValgt }: { data: KData; staff: b
     });
   }
   KONCEPTER.filter((c) => c.felt === 'regneteknik').forEach((c, i) => {
-    grene.push({ d: kurve({ x: 600, y: REGNE_Y + 30 }, pos[c.id]), f: 'regneteknik', w: 7, delay: 0.2 + i * 0.08, lys: true });
+    grene.push({ d: kurve({ x: MIDT, y: REGNE_Y + 30 }, pos[c.id]), f: 'regneteknik', w: 7, delay: 0.2 + i * 0.08, lys: true });
   });
 
   const v = valgt ? KONCEPTER.find((c) => c.id === valgt)! : null;
@@ -167,7 +167,7 @@ function Laerred({ data, staff, felt, valgt, setValgt }: { data: KData; staff: b
               <stop offset="100%" stopColor="var(--f-regneteknik)" stopOpacity="0" />
             </radialGradient>
           </defs>
-          <ellipse cx={600} cy={REGNE_Y + 160} rx={470} ry={150} fill="url(#jord)" />
+          <ellipse cx={MIDT} cy={REGNE_Y + 160} rx={470} ry={150} fill="url(#jord)" />
           {grene.map((g, i) => (
             <path key={i} d={g.d} pathLength={1} className="gren" fill="none" strokeLinecap="round"
               stroke={feltFarve(g.f)} strokeWidth={g.w}
@@ -191,11 +191,11 @@ function Laerred({ data, staff, felt, valgt, setValgt }: { data: KData; staff: b
         })}
 
         {/* Regneteknik-testen sidder på stammen, hvor rødderne bliver til grenene (se Test.tsx). */}
-        <div className="absolute" style={{ left: 600 - 60, top: TEST_Y - 40, width: 120, opacity: felt && felt !== 'regneteknik' ? 0.22 : 1, transition: 'opacity .3s' }}>
+        <div className="absolute" style={{ left: MIDT - 60, top: TEST_Y - 40, width: 120, opacity: felt && felt !== 'regneteknik' ? 0.22 : 1, transition: 'opacity .3s' }}>
           <TestKnude data={data} valgt={valgt === 'test'} onClick={(e) => { e.stopPropagation(); klik(); setValgt(valgt === 'test' ? null : 'test'); }} />
         </div>
         {valgt === 'test' && (
-          <div className="absolute z-20" style={{ left: 600 + 75, top: TEST_Y - 70, width: 280 }} onClick={(e) => e.stopPropagation()}>
+          <div className="absolute z-20" style={{ left: MIDT + 75, top: TEST_Y - 70, width: 280 }} onClick={(e) => e.stopPropagation()}>
             <TestKort data={data} />
           </div>
         )}
@@ -214,7 +214,7 @@ function Laerred({ data, staff, felt, valgt, setValgt }: { data: KData; staff: b
 function Hub({ id, navn, tegn, pos, opacity, delay }: { id: Felt; navn: string; tegn: string; pos: Pos; opacity: number; delay: number }) {
   return (
     <div id={`felt-${id}`} className="pop-ind absolute flex items-center gap-3 rounded-2xl border-2 bg-white px-4 py-2.5 shadow-lg"
-      style={{ left: pos.x - 100, top: pos.y - 30, width: 200, borderColor: feltFarve(id), opacity, animationDelay: `${delay}s`,
+      style={{ left: pos.x - 108, top: pos.y - 30, width: 216, borderColor: feltFarve(id), opacity, animationDelay: `${delay}s`,
         boxShadow: `0 6px 0 color-mix(in srgb, ${feltFarve(id)} 45%, #000)`, transition: 'opacity .3s' }}>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg font-black text-on-f" style={{ background: feltFarve(id) }}>{tegn}</span>
       <span className="text-lg font-bold">{navn}</span>

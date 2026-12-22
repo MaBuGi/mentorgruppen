@@ -47,6 +47,8 @@ Udskiftes alle opgaver i et koncept, skrives "id-fra: 100" i hovedet: opgave n f
 Flyttes opgaver væk fra midten af et koncept, skrives numrene i id'erne i hovedet: "id-er: 1-36, 47-48" betyder, at
 opgave 1-36 beholder deres id'er, og at nr. 37 og 38 i filen er r2/k-<koncept>/47 og /48. Så følger elevernes svar med
 de opgaver, der bliver. Opgaver efter listens slutning får de næste numre efter det største (her 49, 50 …).
+Er opgaverne flyttet hertil fra et andet koncept, skrives det foran numrene: "id-er: bevisteknikker/2, bevisteknikker/4-7,
+101-118" (nye opgaver får stadig konceptets eget navn, her nr. 119, 120 …).
 
 Samme opgave flere steder: står præcis samme tekst (og figur) to steder i træet, eller i træet og blandt de almindelige
 Runde 2-opgaver, får de samme r2_problems.ens. Er den løst det ene sted, tæller den som løst det andet
@@ -236,13 +238,13 @@ def num_ok(s):
             or re.fullmatch(r'[+-]?\d+(\^\d+)?([*·×]\d+(\^\d+)?)*([+-]\d+(\^\d+)?([*·×]\d+(\^\d+)?)*)*', s))
 
 
-def id_liste(s, navn):
-    """'1-36, 47' -> [1, …, 36, 47]"""
+def id_liste(s, navn, concept):
+    """'1-36, bevisteknikker/47' -> [(concept, 1), …, (concept, 36), ('bevisteknikker', 47)]"""
     ud = []
     for d in s.split(','):
-        m = re.fullmatch(r'\s*(\d+)(?:\s*[-–]\s*(\d+))?\s*', d)
+        m = re.fullmatch(r'\s*(?:([a-z0-9-]+)/)?(\d+)(?:\s*[-–]\s*(\d+))?\s*', d)
         assert m, f'{navn}: kan ikke læse "id-er: {s}"'
-        ud += range(int(m.group(1)), int(m.group(2) or m.group(1)) + 1)
+        ud += [(m.group(1) or concept, n) for n in range(int(m.group(2)), int(m.group(3) or m.group(2)) + 1)]
     assert len(ud) == len(set(ud)), f'{navn}: samme nummer to gange i "id-er: {s}"'
     return ud
 
@@ -260,7 +262,8 @@ def parse(path):
     m = re.search(r'^id-fra:\s*(\d+)\s*$', '\n'.join(lines), re.M)
     id_fra = int(m.group(1)) if m else 0
     m = re.search(r'^id-er:\s*(.+?)\s*$', '\n'.join(lines), re.M)
-    id_er = id_liste(m.group(1), path.name) if m else []
+    id_er = id_liste(m.group(1), path.name, concept) if m else []
+    egne = max([n for c, n in id_er if c == concept], default=0)
     assert not (id_fra and id_er), f'{path.name}: brug enten id-fra eller id-er'
     out = []
     for block in re.split(r'^@ ', '\n'.join(lines), flags=re.M)[1:]:
@@ -281,7 +284,7 @@ def parse(path):
                 sys.exit(f'{path.name}: ukendt tilvalg "| {o}"')
         assert lvl in ('1-2', '3', '4-5'), f'{path.name}: ukendt niveau "{lvl}"'
         nr = len(out) + 1
-        id_nr = id_fra + nr if not id_er else id_er[nr - 1] if nr <= len(id_er) else max(id_er) + nr - len(id_er)
+        id_navn, id_nr = (concept, id_fra + nr) if not id_er else id_er[nr - 1] if nr <= len(id_er) else (concept, egne + nr - len(id_er))
         where = f'{path.name} opg. {nr}'
         svartype, vaerdier, tal = 'tal', None, None
         if head.startswith('tal:'):
@@ -328,8 +331,8 @@ def parse(path):
                 fac = sym(tal) if svartype == 'tal' else sym(head[7:])
                 d = sp.simplify(sym(k) - fac)
                 assert d == 0 or all(abs(x) < 1e-9 for x in i_punkter(d, where)), f'{where}: facit passer ikke med kontrollen (forskel {d})'
-        klip = len(list((MEDIA / f'k-{concept}_{id_nr}').glob('loesning_[0-9][0-9].mp4')))
-        out.append(dict(id=f'r2/k-{concept}/{id_nr}', ens=ens, concept=concept, name=name, topic=topic, nr=nr, niveau=lvl, text=html(text), tal=tal, fig=fig, klip=klip,
+        klip = len(list((MEDIA / f'k-{id_navn}_{id_nr}').glob('loesning_[0-9][0-9].mp4')))
+        out.append(dict(id=f'r2/k-{id_navn}/{id_nr}', ens=ens, concept=concept, name=name, topic=topic, nr=nr, niveau=lvl, text=html(text), tal=tal, fig=fig, klip=klip,
                         svartype=svartype, form=form, vaerdier=vaerdier, numeric=bool(tal) or svartype != 'tal',
                         hint=html(fields['Hint'], inline=True) if 'Hint' in fields else None,
                         loesning=html(fields['Løsning']) if 'Løsning' in fields else None))
@@ -340,6 +343,8 @@ def parse(path):
 def main():
     probs = [p for f in sorted(SRC.glob('*.txt')) for p in parse(f)]
     ids = [p['id'] for p in probs]
+    dobbelt = {i for i in ids if ids.count(i) > 1}
+    assert not dobbelt, f'samme id to gange: {sorted(dobbelt)}'
     ens = find_ens(probs, runde2_opgaver())
     rows = ',\n'.join(
         f"  ({lit(i)}, '{p['topic']}', {p['nr']}, {lit(p['name'])}, {lit(p['text'])}, {lit(p['fig'])}, '{OPENS}', {lit(p['concept'])}, {'true' if p['numeric'] else 'false'}, '{p['niveau']}', {p['klip']}, '{p['svartype']}', {lit(p['form'])}, {lit(ens.get(i))})"

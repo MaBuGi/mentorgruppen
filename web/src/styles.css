@@ -170,6 +170,7 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
    Feltfarver (Tokyo Night / Tokyo Night Day) og sværhedsgrader (som GM 2. runde opg. 1–2, 3, 4–5). */
 :root {
   --f-regneteknik: #7dcfff;
+  --f-bevisteknikker: #73daca;
   --f-algebra: #7aa2f7;
   --f-talteori: #bb9af7;
   --f-geometri: #9ece6a;
@@ -183,6 +184,7 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
 }
 :root.light {
   --f-regneteknik: #007197;
+  --f-bevisteknikker: #118c74;
   --f-algebra: #2e7de9;
   --f-talteori: #9854f1;
   --f-geometri: #587539;
