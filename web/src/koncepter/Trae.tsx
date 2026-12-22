@@ -23,7 +23,7 @@ type Pos = { x: number; y: number };
 
 function layout(grene: Felt[], alle: Koncept[]) {
   const laengst = Math.max(...grene.map((f) => alle.filter((c) => c.felt === f).length));
-  const DY = Math.max(0, TOP_Y + 140 + (laengst - 1) * TRIN - 930);
+  const DY = TOP_Y + 140 + (laengst - 1) * TRIN - 930; // negativ, når grenene er korte: ingen tom plads over træet
   const H = 1450 + DY, HUB_Y = 930 + DY, REGNE_Y = 1200 + DY;
   const TEST_Y = 1080 + DY; // Regneteknik-testen på stammen
   const KOL = Object.fromEntries(grene.map((f, i) => [f, MIDT + (i - (grene.length - 1) / 2) * 250])) as Record<Felt, number>;
