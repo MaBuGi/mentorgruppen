@@ -382,9 +382,14 @@ export function supabaseApi(url: string, key: string): Api {
       return data as AdminContest;
     },
     async r2Problems() {
-      const { data, error } = await sb.from('r2_problems').select('*').order('topic').order('nr');
-      fail(error);
-      return data ?? [];
+      // Supabase giver højst 1000 rækker ad gangen, og der er flere opgaver end det: hent dem side for side.
+      const alle: R2Problem[] = [];
+      for (;;) {
+        const { data, error } = await sb.from('r2_problems').select('*').order('topic').order('nr').order('id').range(alle.length, alle.length + 999);
+        fail(error);
+        alle.push(...(data ?? []));
+        if ((data?.length ?? 0) < 1000) return alle;
+      }
     },
     async r2Mine() {
       const { data, error } = await sb.from('r2_submissions').select('*').order('created_at');
