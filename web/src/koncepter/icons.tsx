@@ -104,6 +104,14 @@ const ligninger = (
     <Ball x={56} y={25} r={4.5} />
   </Svg>
 );
+const fortaelling = (
+  <Svg>
+    <path d="M10,6 h38 a5,5 0 0 1 5,5 v17 a5,5 0 0 1 -5,5 h-20 l-10,9 v-9 h-8 a5,5 0 0 1 -5,-5 v-17 a5,5 0 0 1 5,-5 z" className="d" transform="translate(3 4)" />
+    <path d="M10,6 h38 a5,5 0 0 1 5,5 v17 a5,5 0 0 1 -5,5 h-20 l-10,9 v-9 h-8 a5,5 0 0 1 -5,-5 v-17 a5,5 0 0 1 5,-5 z" className="l" />
+    <path d="M13,15 h32 M13,23 h20" className="k" fill="none" strokeWidth="3" strokeLinecap="round" />
+    <T x={43} y={59} s={16}>x =</T>
+  </Svg>
+);
 const ligningssystemer = (
   <Svg>
     <Tile><path d="M2,34 L38,4" className="s" strokeWidth="3" /><path d="M2,8 L38,32" className="k" strokeWidth="3" /><circle cx="21" cy="19" r="3.5" className="w" /></Tile>
@@ -435,7 +443,7 @@ const felt_regne = (
 
 export const KONCEPT_IKON: Record<string, ReactNode> = {
   broeker, potenser, kvadratrod, procent, regnsmart,
-  ligninger, ligningssystemer, andengrad, foelger, uligheder, polynomier, teleskop, funktional,
+  ligninger, fortaelling, ligningssystemer, andengrad, foelger, uligheder, polynomier, teleskop, funktional,
   kvadratsaetninger, primtal, modulaer, delelighed, paritet, sfd, sidsteciffer, diofantisk,
   arealer, trigonometri, vinkeljagt, inversion, pythagoras, ligedannet, cirkel, punktspotens, centre, indskrivelig, homoteti,
   taeldet, skuffe, pascal, binomial, graf, rekursion, invarianter, farve, spil,

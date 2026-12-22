@@ -117,7 +117,7 @@ export const STORE_SYSTEMER: Laer[] = [
 </ul>
 <p>Skriv altid løsningerne som talsæt, fx \((1,2,3)\), og tjek dem ved indsættelse.</p>
 ` },
-  { efter: 7, titel: 'Vietas formler med tre ubekendte', html: s`
+  { efter: 1, titel: 'Vietas formler med tre ubekendte', html: s`
 <p>\((t-x)(t-y)(t-z)=t^3-(x+y+z)\,t^2+(xy+yz+zx)\,t-xyz\).</p>
 <p>Kender du \(x+y+z\), \(xy+yz+zx\) og \(xyz\), er \(x,y,z\) altså rødderne i et tredjegradspolynomium. Gæt en rod (prøv divisorerne i konstantleddet), og faktorisér.</p>
 <p>Og husk: \(x^2+y^2+z^2=(x+y+z)^2-2(xy+yz+zx)\).</p>

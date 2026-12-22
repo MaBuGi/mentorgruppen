@@ -51,6 +51,7 @@ export const GRUND: Koncept[] = [
 
   { ...k('algebra', 'bevisteknikker', 'Bevisteknikker', 'Direkte bevis, kontraposition, modstrid, induktion og antag uden tab af generalitet. Og sådan skriver du en besvarelse.', 'bevis'), laer: BEVIS },
   { ...k('algebra', 'tilfaelde', 'Opdeling i tilfælde', 'Fortegn, rester og faktorpar: del op, og løs hvert tilfælde for sig.', 'tilfaelde'), laer: TILFAELDE },
+  k('algebra', 'fortaelling-til-ligning', 'Fortælling til ligning', 'Kald det ukendte \\(x\\), og oversæt historien eller figuren til ligninger.', 'fortaelling'),
   { ...k('algebra', 'store-systemer', 'Store ligningssystemer', 'Tre ubekendte og symmetri: læg sammen, gang sammen, sum og produkt.', 'ligningssystemer'), laer: STORE_SYSTEMER },
   k('algebra', 'foelger', 'Følger', 'Mønstre, differenser og rekursive formler.', 'foelger'),
   k('algebra', 'teleskopsummer', 'Teleskopsummer', 'Summer, hvor næsten alt går ud.', 'teleskop'),
