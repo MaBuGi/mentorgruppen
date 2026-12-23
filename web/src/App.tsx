@@ -22,7 +22,7 @@ import Tider from './Tider';
 import Indstillinger, { Menu } from './Indstillinger';
 
 // Forsiden er træet med koncepterne (#trae); et koncept åbnes i fokus-tilstand (#koncept/<id>…, uden menuen).
-// Konkurrence-fanen er lukket (holdkonkurrencen var 15/11); resultatet kan stadig ses under Admin → Konkurrence.
+// Konkurrence-fanen er lukket (holdkonkurrencen var 15/11); resultatet kan stadig ses på #admin/konkurrence (skjult i menuen).
 // Opgaver-fanen (1. runde, ugeopgaverne) er lukket nu, hvor 1. runde er overstået; administratorerne kan stadig se
 // ugeopgaverne og elevernes fremskridt under Admin → Ugeopgaver. Gamle links til #opgaver åbner Runde 2.
 // Strategier-fanen (indlejrede YouTube-videoer) er fjernet: YouTube viste reklamer. Ingen YouTube på siden.

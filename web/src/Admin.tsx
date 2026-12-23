@@ -17,13 +17,14 @@ import AdminRtest from './AdminRtest';
 
 type Sort = 'point' | 'navn' | 'aktivitet';
 type Mode = 'gym' | 'planer' | 'rtest' | 'runde2' | 'ansog' | 'tider' | 'grupper' | 'lektier' | 'notif' | 'konkurrence' | 'hold';
-const MODES: [Mode, string][] = [['planer', 'Træningsplaner'], ['rtest', 'Regneteknik-test'], ['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['ansog', 'Ansøgninger'], ['tider', 'Tider'], ['grupper', 'Grupper'], ['lektier', 'Løs inden'], ['notif', 'Notifikationer'], ['konkurrence', 'Konkurrence (arkiv)'], ['hold', 'Hold']];
+// Konkurrence (arkiv) er skjult i menuen, men findes stadig på #admin/konkurrence. Vis den igen: tilføj ['konkurrence', 'Konkurrence (arkiv)'] her.
+const MODES: [Mode, string][] = [['planer', 'Træningsplaner'], ['rtest', 'Regneteknik-test'], ['gym', 'Ugeopgaver'], ['runde2', 'Runde 2'], ['ansog', 'Ansøgninger'], ['tider', 'Tider'], ['grupper', 'Grupper'], ['lektier', 'Løs inden'], ['notif', 'Notifikationer'], ['hold', 'Hold']];
 
 // Assistenter starter på Runde 2 (det er dem, der retter), og kun admins ser "Hold" (admins og assistenter).
 export default function Admin({ api, weeks, staff, onPending }: { api: Api; weeks: Week[]; staff: Staff; onPending?: (n: number) => void }) {
   const modes = MODES.filter(([m]) => m !== 'hold' || staff.role === 'admin');
   // #admin/r2, #admin/grupper, #admin/loes-inden og #admin/notifikationer åbner den fane (links fra notifikationer og Mødeplanen).
-  const fraHash = (): Mode | null => (location.hash.startsWith('#admin/r2') ? 'runde2' : location.hash.startsWith('#admin/grupper') ? 'grupper' : location.hash.startsWith('#admin/loes-inden') ? 'lektier' : location.hash.startsWith('#admin/notifikationer') ? 'notif' : null);
+  const fraHash = (): Mode | null => (location.hash.startsWith('#admin/r2') ? 'runde2' : location.hash.startsWith('#admin/grupper') ? 'grupper' : location.hash.startsWith('#admin/loes-inden') ? 'lektier' : location.hash.startsWith('#admin/notifikationer') ? 'notif' : location.hash.startsWith('#admin/konkurrence') ? 'konkurrence' : null);
   const [mode, setMode] = useState<Mode>(() => fraHash()
     ?? modes.find(([m]) => m === sessionStorageGet('admin-mode'))?.[0] ?? (staff.role === 'assistent' ? 'runde2' : 'gym'));
   const pick = (m: Mode) => { setMode(m); sessionStorageSet('admin-mode', m); };
