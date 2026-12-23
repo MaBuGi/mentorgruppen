@@ -3,7 +3,7 @@
 // (r2_problems.concept = id, se tools/build_koncepter.py). Et koncept uden opgaver vises som "kommer snart".
 import type { Niveau } from '../api';
 import { ANDENGRAD, BROEKER, KVADRAT, LIGNINGER, POTENSER, SYSTEMER } from './regneteknik';
-import { DELELIGHED, DIREKTE, FAKTORISERING, FORTAELLING, INDUKTION, KONTRAPOSITION, MODSTRID, STORE_SYSTEMER, TRAEK, UTAG } from './forklaringer';
+import { DELELIGHED, DIREKTE, FAKTORISERING, FORTAELLING, INDUKTION, KONTRAPOSITION, MODSTRID, MODULAER, STORE_SYSTEMER, TRAEK, UTAG } from './forklaringer';
 import KURATOR from './kurator.json';
 
 export type Felt = 'regneteknik' | 'bevisteknikker' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
@@ -87,7 +87,7 @@ export const GRUND: Koncept[] = [
   { ...k('talteori', 'faktorisering', 'Faktorisering', 'Skriv om til et produkt, og gennemgå de mulige faktorer.', 'faktorisering'), laer: FAKTORISERING },
   k('talteori', 'sfd', 'SFD og MFM', 'Største fælles divisor og Euklids algoritme.', 'sfd'),
   k('talteori', 'sidste-ciffer', 'Sidste ciffer', 'Sidste ciffer i store potenser går i ring.', 'sidsteciffer'),
-  k('talteori', 'modulaer', 'Modulær aritmetik', 'Regn kun med resterne.', 'modulaer'),
+  { ...k('talteori', 'modulaer', 'Modulær aritmetik', 'Regn kun med resterne.', 'modulaer'), laer: MODULAER },
   k('talteori', 'diofantiske', 'Diofantiske ligninger', 'Ligninger, hvor løsningerne skal være heltal.', 'diofantisk'),
   k('talteori', 'svaer-talteori', 'Svær talteori', 'Lige eller ulige? Sværere opgaver, hvor pariteten tit afgør det.', 'bjergtop'),
 
