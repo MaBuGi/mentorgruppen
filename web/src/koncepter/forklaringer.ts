@@ -167,13 +167,12 @@ export const DELELIGHED: Laer[] = [
 export const FORTAELLING: Laer[] = [slides(0, 'oversaet', 'Fra fortælling til ligning', [])];
 export const FAKTORISERING: Laer[] = [slides(0, 'faktorer', 'Skriv om til et produkt', [])];
 
-// Oplægget ~/TC/GM/forloeb/slides/modulaer_slides.py (klip: byg_modulaer.py --platform). GM-opgaverne står i Træet under
-// Invarianter, Spilstrategier og Sidste ciffer, så her vises kun opgaven og tegningen, ikke løsningen.
+// Oplægget ~/TC/GM/forloeb/slides/modulaer_slides.py (klip: byg_modulaer.py --platform). Dets tre GM-opgaver er opgave 1-3
+// i konceptet, og slidesene til dem ligger som løsningsklip i r2_media.
 export const MODULAER: Laer[] = [
   slides(0, 'kongruens', 'Kongruens', []),
   slides(0, 'regneregler', 'Regnereglerne', []),
   slides(0, 'primtalslemma', 'Primtalslemmaet', []),
-  slides(0, 'gmopgaver', 'Tre opgaver fra Georg Mohr', []),
 ];
 
 // Slidesene fra ~/TC/GM/forloeb/slides/store_systemer.tex. Eksemplerne løses på selve slidesene.
