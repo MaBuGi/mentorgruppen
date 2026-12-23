@@ -1662,7 +1662,7 @@ end;
 $$;
 revoke all on function public.har_ansoegt(text) from public, anon, authenticated;
 
--- Admin → Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne (kun administratorer og assistenter).
+-- Admin → Overblik og Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne (kun administratorer og assistenter).
 -- Elever = alle med en profil, som har ansøgt om 2. runde og ikke er på holdet (admins-tabellen).
 create or replace function public.admin_koncepter() returns json
 language plpgsql stable security definer set search_path = public as $$
@@ -1672,7 +1672,7 @@ begin
   end if;
   return json_build_object(
     'problems', coalesce((select json_agg(json_build_object('id', p.id, 'concept', p.concept, 'niveau', p.niveau,
-                                                            'nr', p.nr, 'numeric', p.numeric) order by p.concept, p.nr)
+                                                            'nr', p.nr, 'numeric', p.numeric, 'ens', p.ens) order by p.concept, p.nr)
                           from public.r2_problems p where p.concept is not null and p.concept not like 'arkiv-%'), '[]'::json),
     -- Præcis dem, der har ansøgt om 2. runde (én række pr. ansøgning), også dem uden konto endnu (has_account = false).
     'users', coalesce((
@@ -1691,6 +1691,16 @@ begin
                   where a.user_id = u.id and p.concept is not null),
         'hints', (select count(*) from public.r2_hints h join public.r2_problems p on p.id = h.problem_id
                   where h.user_id = u.id and p.concept is not null),
+        -- Til Overblik: brugte hint, opgaver med et forkert svar og den nyeste indsendte løsning pr. opgave.
+        'application_id', ap.id,
+        'hint_ids', coalesce((select json_agg(h.problem_id) from public.r2_hints h join public.r2_problems p on p.id = h.problem_id
+                    where h.user_id = u.id and p.concept is not null), '[]'::json),
+        'tried', coalesce((select json_agg(distinct a.problem_id) from public.r2_attempts a join public.r2_problems p on p.id = a.problem_id
+                    where a.user_id = u.id and not a.rigtig and p.concept is not null), '[]'::json),
+        'subs', coalesce((select json_agg(json_build_object('id', x.id, 'problem_id', x.problem_id, 'verdict', x.verdict, 'reviewed_at', x.reviewed_at))
+                    from (select distinct on (s.problem_id) s.id, s.problem_id, s.verdict, s.reviewed_at
+                            from public.r2_submissions s join public.r2_problems p on p.id = s.problem_id and p.concept is not null
+                           where s.user_id = u.id order by s.problem_id, s.created_at desc, s.id desc) x), '[]'::json),
         'last_activity', greatest(
           (select max(a.at) from public.r2_attempts a where a.user_id = u.id),
           (select max(o.at) from public.r2_opened o where o.user_id = u.id),

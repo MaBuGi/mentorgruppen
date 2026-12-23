@@ -314,6 +314,13 @@ Modtagerne ligger fast fra afsendelsen. Oversigten viser også notifikationerne 
 eleven har åbnet klokken (`notif_laest.aabnet_at`), efter notifikationen kom. *Træk tilbage* sletter beskeden hos eleverne.
 Test: `test/lektier.test.mjs`.
 
+## Overblik: hvem har lavet hvad
+
+Admin → **Overblik** (`AdminOverblik.tsx`, `#admin/overblik`, data fra `admin_koncepter()`): scoreboard (1/2/3 point for en
+grøn/gul/rød opgave; samme opgave i flere koncepter tæller én gang; kun mentorer ser det), løste opgaver pr. felt, og pr.
+opgave: løst, prøvet, hint, indsendt løsning og feedback. Klik på en indsendt løsning for at åbne den i Runde 2.
+Ugeopgaver (1. runde) er skjult i menuen, men findes på `#admin/ugeopgaver`. Test: `test/koncepter.test.mjs`.
+
 ## Google Kalender: gruppernes møder
 
 Edge Function `kalender` (`supabase/functions/kalender`, deployet uden JWT-tjek) giver alle valgte mødetider som JSON

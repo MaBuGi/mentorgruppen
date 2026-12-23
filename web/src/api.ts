@@ -49,13 +49,16 @@ export type KStatus = {
   ens_fra?: string | null; // samme opgave er allerede løst et andet sted i træet (den opgaves id)
 };
 export type KCheck = { rigtig: boolean; unlocked: boolean };
-// Admin → Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne.
+// Admin → Overblik og Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne. subs = nyeste løsning pr. opgave.
+// ens: samme værdi = samme opgave i flere koncepter.
 export type AdminKUser = {
   user_id: string; has_account: boolean; name: string | null; email: string; goal: Niveau | null; // user_id: 'ansoegning-<id>' uden konto
   solved: string[]; pending: string[]; tries: number; hints: number; last_activity: string | null;
+  application_id: number; hint_ids: string[]; tried: string[]; // tried = mindst ét forkert svar
+  subs: { id: number; problem_id: string; verdict: Verdict | null; reviewed_at: string | null }[];
 };
 export type AdminKoncepter = {
-  problems: { id: string; concept: string; niveau: Niveau | null; nr: number; numeric: boolean }[];
+  problems: { id: string; concept: string; niveau: Niveau | null; nr: number; numeric: boolean; ens: string | null }[];
   users: AdminKUser[];
 };
 export type R2Submission = {

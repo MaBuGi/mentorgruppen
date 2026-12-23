@@ -220,4 +220,26 @@ assert.ok(ak3.users.find((u) => u.email === 'eva@example.dk').solved.includes('r
 assert.ok(!ak3.problems.some((p) => p.concept.startsWith('arkiv-')) && !ak3.users.some((u) => u.solved.includes('r2/k-gammel/7')));
 ok('løst ét sted = løst alle steder (rigtigt svar eller godkendt indsendelse); arkiverede opgaver tælles ikke i planerne');
 
+console.log('overblik');
+await db.query(`insert into r2_hints (user_id, problem_id) values ($1, 'r2/k-ens-b/102') on conflict do nothing`, [users.eva]);
+const send = async (v, naar) => (await db.query(`insert into r2_submissions (user_id, problem_id, images, verdict, reviewed_at, created_at)
+  values ($1, 'r2/k-ens-b/102', '{a.jpg}', $2, case when $2::text is null then null else now() end, now() + $3::interval) returning id`, [users.eva, v, naar])).rows[0].id;
+await send('delvis', '1 minute');
+const evaO = async () => (await one('admin', `select admin_koncepter() as r`)).users.find((u) => u.email === 'eva@example.dk');
+let eo = await evaO();
+const s102 = (u) => u.subs.filter((s) => s.problem_id === 'r2/k-ens-b/102');
+assert.equal(s102(eo).length, 1);
+assert.ok(s102(eo)[0].verdict === 'delvis' && s102(eo)[0].reviewed_at);
+assert.ok(eo.hint_ids.includes('r2/k-ens-b/102') && eo.tried.includes('r2/k-ens-a/1') && !eo.tried.includes('r2/k-ens-b/102'));
+assert.ok(!eo.solved.includes('r2/k-ens-b/102'));
+const nyeste = await send(null, '2 minutes'); // en ny løsning efter feedback: venter igen
+eo = await evaO();
+assert.deepEqual(s102(eo), [{ id: nyeste, problem_id: 'r2/k-ens-b/102', verdict: null, reviewed_at: null }]);
+const oa = await one('admin', `select admin_koncepter() as r`);
+assert.deepEqual(['r2/k-ens-a/1', 'r2/k-ens-b/101', 'r2/k-ens-b/102'].map((id) => oa.problems.find((p) => p.id === id).ens), ['x', 'x', null]);
+const uk = oa.users.find((u) => u.email === 'Ingen.Konto@Example.dk');
+assert.ok(uk.application_id > 0);
+assert.deepEqual([uk.hint_ids, uk.tried, uk.subs], [[], [], []]);
+ok('hint, forkerte svar og nyeste løsning pr. opgave; samme opgave har samme ens');
+
 console.log(`\n${passed} tests bestået`);
