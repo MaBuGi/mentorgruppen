@@ -34,6 +34,8 @@ export const IKKE_TJEKKET = new Set([
   'sfd', 'sidste-ciffer', 'modulaer', 'diofantiske',
   'svaer-kombinatorik',
 ]);
+// Grå koncepter, der alligevel er åbne for nogle grupper (gruppens navn i Admin → Grupper), uden at være sat som Løs inden.
+export const AABNE_FOR: Record<string, string[]> = { modulaer: ['Gruppe 1'] };
 // Koncepter, der ikke vises i træet for nogen (heller ikke mentorer), medmindre de er valgt til gruppen i Admin → Løs inden.
 export const SKJULTE_KONCEPTER = new Set(['svaer-kombinatorik', 'svaer-talteori']);
 // Så mange lukkede koncepter ser eleverne højst på hver gren; resten af de lukkede er skjult.

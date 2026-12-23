@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Api, KStatus, Notifikationer, R2Problem, R2Submission } from '../api';
-import { AABNER, IKKE_TJEKKET, KONCEPTER, LUKKEDE_VIST, SKJULTE_GRENE, SKJULTE_KONCEPTER, feltNavn, koncept, laast, type Felt, type Koncept } from './data';
+import { AABNER, AABNE_FOR, IKKE_TJEKKET, KONCEPTER, LUKKEDE_VIST, SKJULTE_GRENE, SKJULTE_KONCEPTER, feltNavn, koncept, laast, type Felt, type Koncept } from './data';
 
 // Alt, træet og fokus-tilstanden skal bruge: koncept-opgaverne, elevens status og indsendelser.
 export type KData = {
@@ -8,6 +8,7 @@ export type KData = {
   status: Record<string, KStatus>;       // pr. opgave-id
   subs: R2Submission[];
   notif: Notifikationer | null;          // lektier og feedback til klokken (null: kunne ikke hentes)
+  gruppe: string | null;                 // navnet på elevens egen gruppe
   reload: () => Promise<void>;
   reloadNotif: () => Promise<void>;
   loaded: boolean;
@@ -19,13 +20,15 @@ export function useKData(api: Api): KData {
   const [status, setStatus] = useState<KStatus[]>([]);
   const [subs, setSubs] = useState<R2Submission[]>([]);
   const [notif, setNotif] = useState<Notifikationer | null>(null);
+  const [gruppe, setGruppe] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async () => {
     try {
       // Fejler notifikationerne, virker træet stadig (de gamle bliver stående).
-      const [p, st, s, n] = await Promise.all([api.r2Problems(), api.kStatus(), api.r2Mine(), api.notifikationer().catch(() => null)]);
+      const [p, st, s, n, g] = await Promise.all([api.r2Problems(), api.kStatus(), api.r2Mine(), api.notifikationer().catch(() => null), api.minGruppe().catch(() => null)]);
       if (n) setNotif(n);
+      if (g) setGruppe(g.gruppe?.navn ?? null);
       setProblems(p.filter((x) => x.concept).sort((a, b) => a.nr - b.nr));
       setStatus(st);
       setSubs(s);
@@ -43,7 +46,7 @@ export function useKData(api: Api): KData {
   }, [reload]);
   const reloadNotif = useCallback(async () => { await api.notifikationer().then(setNotif).catch(() => {}); }, [api]);
   const byId = useMemo(() => Object.fromEntries(status.map((s) => [s.problem_id, s])), [status]);
-  return { problems, status: byId, subs, notif, reload, reloadNotif, loaded, error };
+  return { problems, status: byId, subs, notif, gruppe, reload, reloadNotif, loaded, error };
 }
 
 // Gruppens nuværende lektier (sat af en mentor i Admin → Løs inden).
@@ -96,7 +99,7 @@ export function adgang(d: KData, alt: boolean, foer: boolean): Adgang {
   const lektier = new Set(alt ? [] : lektieNu(d)?.koncepter);
   const lukket = (f: Felt) => !aabnet && SKJULTE_GRENE.felter.includes(f);
   const skjult = (f: Felt) => lukket(f) && !KONCEPTER.some((k) => k.felt === f && lektier.has(k.id));
-  const graa = (k: Koncept) => IKKE_TJEKKET.has(k.id) && !lektier.has(k.id);
+  const graa = (k: Koncept) => IKKE_TJEKKET.has(k.id) && !lektier.has(k.id) && !(d.gruppe && AABNE_FOR[k.id]?.includes(d.gruppe));
   const laas = (k: Koncept) => alt || lektier.has(k.id) ? null : lukket(k.felt) ? `Åbner, når du har løst ${kravTekst()}`
       : graa(k) ? 'Kommer snart' : laast(k, foer) ? AABNER.tekst : null;
   const lukkede: Partial<Record<Felt, number>> = {};

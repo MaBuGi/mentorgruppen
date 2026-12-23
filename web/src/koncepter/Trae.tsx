@@ -3,7 +3,7 @@ import type { NotifLektie } from '../api';
 import MathHtml from '../MathHtml';
 import { VIS_LEKTIER } from '../Notifikationer';
 import { lektieFlag, lektieTitel } from '../moeder';
-import { FELTER, SKJULTE_GRENE, feltFarve, feltNavn, koncept, videoKnap, type Felt, type Koncept } from './data';
+import { AABNE_FOR, FELTER, SKJULTE_GRENE, feltFarve, feltNavn, koncept, videoKnap, type Felt, type Koncept } from './data';
 import { KONCEPT_IKON, IkonLaas } from './icons';
 import { fremdrift, kravTekst, lektieNu, naeste, type Adgang, type Fremdrift, type KData } from './state';
 import { klik } from './lyd';
@@ -382,7 +382,7 @@ function KortPop({ k, f, laas, graa }: { k: Koncept; f: Fremdrift; laas: string 
       <div className="text-lg font-bold">{k.navn}</div>
       <MathHtml html={k.kort} inline className="mt-1 block text-sm text-slate-600" />
       {f.total > 0 ? <Bar f={f} farve={farve} className="mx-auto mt-3 w-40" /> : <p className="mt-2 text-xs font-semibold text-slate-500">Opgaverne kommer snart</p>}
-      {graa && <p className="mt-2 text-xs font-semibold text-slate-500">Ikke tjekket endnu · lukket for eleverne</p>}
+      {graa && <p className="mt-2 text-xs font-semibold text-slate-500">Ikke tjekket endnu · {AABNE_FOR[k.id] ? `kun åben for ${AABNE_FOR[k.id].join(' og ')}` : 'lukket for eleverne'}</p>}
       <button onClick={() => { klik(); aaben(k); }}
         className="mt-4 w-full rounded-xl px-4 py-2.5 font-bold text-on-f transition hover:brightness-110 active:translate-y-0.5"
         style={{ background: farve, boxShadow: `0 4px 0 color-mix(in srgb, ${farve} 55%, #000)` }}>
