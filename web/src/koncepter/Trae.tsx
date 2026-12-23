@@ -3,7 +3,7 @@ import type { NotifLektie } from '../api';
 import MathHtml from '../MathHtml';
 import { VIS_LEKTIER } from '../Notifikationer';
 import { lektieFlag, lektieTitel } from '../moeder';
-import { FELTER, SKJULTE_GRENE, feltFarve, feltNavn, koncept, type Felt, type Koncept } from './data';
+import { FELTER, SKJULTE_GRENE, feltFarve, feltNavn, koncept, videoKnap, type Felt, type Koncept } from './data';
 import { KONCEPT_IKON, IkonLaas } from './icons';
 import { fremdrift, kravTekst, lektieNu, naeste, type Adgang, type Fremdrift, type KData } from './state';
 import { klik } from './lyd';
@@ -376,7 +376,7 @@ function KortPop({ k, f, laas, graa }: { k: Koncept; f: Fremdrift; laas: string 
       </div>
     );
   }
-  const tekst = f.total === 0 ? (k.video ? 'Se video' : 'Kig ind') : f.loest === 0 ? 'Start' : f.loest === f.total ? 'Gentag' : 'Fortsæt';
+  const tekst = f.total === 0 ? (k.video ? videoKnap(k.video) : 'Kig ind') : f.loest === 0 ? 'Start' : f.loest === f.total ? 'Gentag' : 'Fortsæt';
   return (
     <div className="pop rounded-2xl border border-slate-200 bg-white p-4 text-center shadow-2xl" style={{ ['--f' as string]: farve }}>
       <div className="text-lg font-bold">{k.navn}</div>

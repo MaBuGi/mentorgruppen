@@ -3,7 +3,7 @@ import type { Api, R2Problem, R2Submission } from '../api';
 import MathHtml from '../MathHtml';
 import { Spinner } from '../App';
 import { R2Video, StatusBadge, SubmissionView, UploadForm, statusOf } from '../Runde2';
-import { NIVEAU, feltFarve, feltNavn, koncept, type Koncept, type Laer, type Trin } from './data';
+import { NIVEAU, feltFarve, feltNavn, koncept, videoKnap, type Koncept, type Laer, type Trin } from './data';
 import { SvarFejl, forbered } from './udtryk';
 import { IkonHint, IkonKamera, IkonKryds, IkonLaas, IkonLaasOp, IkonLydFra, IkonLydTil, IkonPlay, KONCEPT_IKON } from './icons';
 import { fremdrift, type Adgang, type KData } from './state';
@@ -13,7 +13,7 @@ import { Bar } from './Trae';
 import Figur from '../geo/Figur';
 
 // Fokus-tilstand for ét koncept: hele skærmen, kun ✕, fremdriftsbjælken og lyd-knappen øverst.
-// #koncept/<id>          start: ikon, titel, "Se video" og "Gå direkte til opgaver"
+// #koncept/<id>          start: ikon, titel, "Vis slides"/"Se video" og "Gå direkte til opgaver"
 // #koncept/<id>/video    videoen
 // #koncept/<id>/opg/<n>  siden med opgave n: alle opgaverne mellem to dele af oplægget står på samme side
 // #koncept/<id>/laer/<n> den del af oplægget, der står efter opgave n (…/laer/<n>/<m>: del nr. m, hvis der er flere)
@@ -292,7 +292,7 @@ function Start({ k, f, harOpg, onVideo, onOpg, onLaer }: {
           </Knap>
         ) : (
           <Knap primær farve={farve} onClick={() => { klik(); onVideo(); }} disabled={!k.video}>
-            <IkonPlay className="h-5 w-5" /> {k.video ? 'Se video' : 'Video kommer snart'}
+            <IkonPlay className="h-5 w-5" /> {k.video ? videoKnap(k.video) : 'Slides kommer snart'}
           </Knap>
         )}
         <Knap farve={farve} onClick={() => { klik(); onOpg(); }} disabled={!harOpg}>
@@ -310,7 +310,7 @@ function VideoTrin({ api, k, harOpg, onOpg }: { api: Api; k: Koncept; harOpg: bo
   return (
     <div className="space-y-6">
       <h1 className="text-center text-2xl font-bold">{k.navn}</h1>
-      {!v && <p className="text-center text-slate-500">Videoen kommer snart.</p>}
+      {!v && <p className="text-center text-slate-500">Slidesene kommer snart.</p>}
       {v && 'r2' in v && <R2Video api={api} problem={v.r2} kind="opgave" onEnded={() => setSlut(true)} />}
       {v && 'forloeb' in v && <Forloeb api={api} k={k} trin={v.forloeb} onSlut={() => setSlut(true)} />}
       <div className="flex justify-center">
@@ -377,7 +377,7 @@ function Forloeb({ api, k, trin, onSlut }: { api: Api; k: Koncept; trin: Trin[];
             </>
           ) : (
             <>
-              <h2 className="text-lg font-bold" style={{ color: farve }}>{t.titel}</h2>
+              {trin.length > 1 && <h2 className="text-lg font-bold" style={{ color: farve }}>{t.titel}</h2>}
               <div className="mt-3">
                 <Gennemgang klip={t.klip} farve={farve} styr={i === naaet ? styr : undefined}
                   hent={(n) => api.kVideo(`koncept/${k.id}/klip_${String(n + 1).padStart(2, '0')}.mp4`)}

@@ -5,6 +5,7 @@ import type { Niveau } from '../api';
 import { ANDENGRAD, BROEKER, KVADRAT, LIGNINGER, POTENSER, SYSTEMER } from './regneteknik';
 import { DELELIGHED, DIREKTE, FAKTORISERING, FORTAELLING, INDUKTION, KONTRAPOSITION, MODSTRID, MODULAER, STORE_SYSTEMER, TRAEK, UTAG } from './forklaringer';
 import KURATOR from './kurator.json';
+import SLIDES from './slides_klip.json'; // koncept -> antal klip i hele oplægget (skrevet af ~/TC/GM/forloeb/oplaeg_klip.py)
 
 export type Felt = 'regneteknik' | 'bevisteknikker' | 'algebra' | 'talteori' | 'geometri' | 'kombinatorik';
 // Et trin i et video-forløb: en video (fil i bucket 'r2_media' under koncept/<id>/) eller en opgave at tænke over
@@ -178,7 +179,14 @@ function kurater(k: Koncept): Koncept {
   });
   return { ...k, laer: laer.sort((a, b) => a.efter - b.efter) };
 }
-export const KONCEPTER: Koncept[] = GRUND.map(kurater);
+// Koncepter uden egen video eller dele mellem opgaverne viser hele oplægget fra forløbet bag knappen "Vis slides".
+function medSlides(k: Koncept): Koncept {
+  const klip = (SLIDES as Record<string, number>)[k.id];
+  return !klip || k.video || k.laer ? k : { ...k, video: { forloeb: [{ klip, titel: k.navn }] } };
+}
+// "Vis slides", når forløbet har slides, der styres trin for trin; ellers "Se video".
+export const videoKnap = (v: Video) => ('forloeb' in v && v.forloeb.some((t) => 'klip' in t) ? 'Vis slides' : 'Se video');
+export const KONCEPTER: Koncept[] = GRUND.map(kurater).map(medSlides);
 export const koncept = (id: string) => KONCEPTER.find((c) => c.id === id);
 
 // Sværhedsgrad som i Georg Mohr 2. runde: opgave 1–2, 3 eller 4–5. Farverne er Tokyo Nights grøn, gul og rød.
