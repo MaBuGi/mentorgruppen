@@ -122,9 +122,17 @@ export type Lektie = { gruppe_id: number; koncepter: string[]; besked: string | 
 // Klokken. lektier: elevens egen gruppe, nyeste først (aktiv = de nuværende). feedback.ny = antal opgaver med feedback,
 // eleven ikke har set, siden Min side sidst blev åbnet; fra = den første af dem.
 export type NotifLektie = { id: number; koncepter: string[]; besked: string | null; aktiv: boolean; oprettet: string; moede_tid: string | null };
-export type Notifikationer = { aabnet_at: string | null; lektier: NotifLektie[];
+// Beskeder fra mentorerne (Admin → Notifikationer). link = adressen efter # (fx 'koncept/delelighed').
+export type Besked = { titel: string; tekst: string | null; link: string | null };
+export type NotifBesked = Besked & { id: number; oprettet: string };
+export type Notifikationer = { aabnet_at: string | null; lektier: NotifLektie[]; beskeder?: NotifBesked[];
   test?: { oprettet: string; moede_tid: string | null } | null; // påmindelse om Regneteknik-testen, til den er afleveret
   feedback: { ny: number; fra: string | null; seneste: string | null } };
+// Oversigten i Admin → Notifikationer. set = eleven har åbnet klokken, efter notifikationen kom; konto = har logget ind.
+export type NotifModtager = { id: number; navn: string; gruppe: string | null; konto: boolean; set: boolean };
+export type AdminNotif = { type: 'besked' | 'loes' | 'test'; id: number; titel: string | null; tekst: string | null; link: string | null;
+  koncepter: string[] | null; gruppe: string | null; moede_tid: string | null; aktiv: boolean; oprettet: string; afsender: string | null;
+  modtagere: NotifModtager[] };
 // Udbakken: personlige mails (fx mødetider), som siden laver færdige, og som Apps Script sender. application_id null = test.
 export type UdbakkeMail = { application_id: number | null; emne: string; html: string; tekst: string };
 export type UdbakkeStatus = { id: number; application_id: number | null; til: string; cc: string | null; oprettet: string;
@@ -211,6 +219,9 @@ export interface Api {
   adminLektier(): Promise<Lektie[]>;
   adminLektieGem(l: Pick<Lektie, 'gruppe_id' | 'koncepter' | 'besked' | 'moede'>, givBesked: boolean): Promise<void>; // false: ret i stilhed
   adminLektieFjern(gruppe: number): Promise<void>;
+  adminNotifikationer(): Promise<AdminNotif[]>;
+  adminBeskedSend(b: Besked, modtagere: number[]): Promise<void>; // modtagere = ansøgningernes id
+  adminBeskedSlet(id: number): Promise<void>;
   notifikationer(): Promise<Notifikationer>;
   notifSet(feedback: boolean): Promise<void>; // false: klokken er åbnet, true: eleven har set sin feedback
   adminRtest(): Promise<AdminRtest>;
@@ -533,6 +544,17 @@ export function supabaseApi(url: string, key: string): Api {
     },
     async adminLektieFjern(gruppe) {
       fail((await sb.rpc('admin_lektie_fjern', { p_gruppe: gruppe })).error);
+    },
+    async adminNotifikationer() {
+      const { data, error } = await sb.rpc('admin_notifikationer');
+      fail(error);
+      return (data as AdminNotif[]) ?? [];
+    },
+    async adminBeskedSend(b, modtagere) {
+      fail((await sb.rpc('admin_besked_send', { p_titel: b.titel, p_tekst: b.tekst, p_link: b.link, p_modtagere: modtagere })).error);
+    },
+    async adminBeskedSlet(id) {
+      fail((await sb.rpc('admin_besked_slet', { p_id: id })).error);
     },
     async notifikationer() {
       const { data, error } = await sb.rpc('mine_notifikationer');

@@ -2495,7 +2495,123 @@ begin
 end;
 $$;
 
--- Klokken: lektierne for elevens egen gruppe (nyeste først) og feedbacken samlet til én notifikation. ny = antal opgaver
+-- Admin → Notifikationer: en besked til klokken hos udvalgte elever. Modtagerne ligger fast fra afsendelsen, også når en
+-- elev senere skifter gruppe. link = siden, som beskeden åbner (adressen efter #, fx 'koncept/delelighed').
+create table if not exists public.beskeder (
+  id       bigint generated always as identity primary key,
+  titel    text not null check (char_length(titel) between 1 and 120),
+  tekst    text check (char_length(tekst) <= 1000),
+  link     text check (link ~ '^[a-z0-9/-]{1,80}$'),
+  afsender text,                                    -- mentorens e-mail (vises kun for mentorer)
+  oprettet timestamptz not null default now()
+);
+create table if not exists public.besked_modtagere (
+  besked_id      bigint not null references public.beskeder(id) on delete cascade,
+  application_id bigint not null references public.applications(id) on delete cascade,
+  primary key (besked_id, application_id)
+);
+create index if not exists besked_modtagere_app_idx on public.besked_modtagere (application_id);
+alter table public.beskeder enable row level security;
+alter table public.besked_modtagere enable row level security;
+revoke all on public.beskeder, public.besked_modtagere from anon, authenticated;
+-- Ingen policies: alt går gennem funktionerne nedenfor.
+
+create or replace function public.admin_besked_send(p_titel text, p_tekst text, p_link text, p_modtagere bigint[]) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  ny bigint;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  p_titel := btrim(coalesce(p_titel, ''));
+  p_tekst := nullif(btrim(coalesce(p_tekst, '')), '');
+  p_link := nullif(btrim(coalesce(p_link, '')), '');
+  if p_titel = '' then
+    raise exception 'Skriv en overskrift.';
+  end if;
+  if char_length(p_titel) > 120 or char_length(p_tekst) > 1000 then
+    raise exception 'Beskeden er for lang (overskrift højst 120 tegn, tekst højst 1000).';
+  end if;
+  if p_link !~ '^[a-z0-9/-]{1,80}$' then
+    raise exception 'Ugyldigt link.';
+  end if;
+  if coalesce(cardinality(p_modtagere), 0) = 0 then
+    raise exception 'Vælg mindst én modtager.';
+  end if;
+  if exists (select 1 from unnest(p_modtagere) m where not exists (select 1 from public.applications a where a.id = m)) then
+    raise exception 'En af modtagerne findes ikke længere. Genindlæs siden.';
+  end if;
+  insert into public.beskeder (titel, tekst, link, afsender) values (p_titel, p_tekst, p_link, auth.jwt() ->> 'email') returning id into ny;
+  insert into public.besked_modtagere (besked_id, application_id) select distinct ny, m from unnest(p_modtagere) m;
+  return ny;
+end;
+$$;
+
+-- Træk en besked tilbage: den forsvinder fra elevernes klokke og fra oversigten.
+create or replace function public.admin_besked_slet(p_id bigint) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  delete from public.beskeder where id = p_id;
+end;
+$$;
+
+-- Oversigten: beskeder, "Løs inden" (gruppens nuværende medlemmer) og påmindelser om Regneteknik-testen (kun dem, der
+-- stadig mangler den), nyeste først. set = eleven har åbnet klokken, efter notifikationen kom.
+create or replace function public.admin_notifikationer() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  return coalesce((
+    with elev as (
+      select a.id, a.name, gr.id as gruppe_id, gr.navn as gruppe, gr.moeder, u.id as user_id, n.aabnet_at
+        from public.applications a
+        left join public.gruppe_medlemmer m on m.application_id = a.id
+        left join public.grupper gr on gr.id = m.gruppe_id
+        left join auth.users u on lower(u.email) = lower(a.email)
+        left join public.notif_laest n on n.user_id = u.id
+    ), noter as (
+      select 'besked' as type, b.id, b.titel, b.tekst, b.link, null::text[] as koncepter, null::text as gruppe,
+             null::text as moede_tid, true as aktiv, b.oprettet,
+             coalesce((select p.display_name from auth.users u join public.profiles p on p.user_id = u.id
+                        where lower(u.email) = lower(b.afsender) limit 1), b.afsender) as afsender,
+             (select array_agg(bm.application_id) from public.besked_modtagere bm where bm.besked_id = b.id) as til
+        from public.beskeder b
+      union all
+      select 'loes', l.id, null, l.besked, null, l.koncepter, gr.navn, gr.moeder ->> l.moede, l.aktiv, l.oprettet, null,
+             (select array_agg(m.application_id) from public.gruppe_medlemmer m where m.gruppe_id = gr.id)
+        from public.lektier l join public.grupper gr on gr.id = l.gruppe_id
+      union all
+      select 'test', min(t.application_id), null, null, null, null, e.gruppe, e.moeder ->> t.moede, true, t.oprettet, null,
+             array_agg(t.application_id)
+        from public.test_beskeder t join elev e on e.id = t.application_id
+       where e.gruppe_id is not null
+         and exists (select 1 from public.r2_problems p where p.concept = 'rtest-test'
+                       and not exists (select 1 from public.r2_opened o where o.problem_id = p.id and o.user_id = e.user_id))
+       group by e.gruppe_id, e.gruppe, e.moeder ->> t.moede, t.oprettet
+    )
+    select json_agg(json_build_object(
+             'type', x.type, 'id', x.id, 'titel', x.titel, 'tekst', x.tekst, 'link', x.link, 'koncepter', x.koncepter,
+             'gruppe', x.gruppe, 'moede_tid', x.moede_tid, 'aktiv', x.aktiv, 'oprettet', x.oprettet, 'afsender', x.afsender,
+             'modtagere', coalesce((
+               select json_agg(json_build_object('id', e.id, 'navn', e.name, 'gruppe', e.gruppe, 'konto', e.user_id is not null,
+                                                 'set', coalesce(e.aabnet_at > x.oprettet, false)) order by e.gruppe nulls last, lower(e.name))
+                 from elev e where e.id = any(x.til)), '[]'::json)) order by x.oprettet desc, x.type, x.id desc)
+      from (select * from noter order by oprettet desc, type, id desc limit 200) x), '[]'::json);
+end;
+$$;
+
+revoke all on function public.admin_besked_send(text, text, text, bigint[]), public.admin_besked_slet(bigint),
+  public.admin_notifikationer() from public, anon;
+grant execute on function public.admin_besked_send(text, text, text, bigint[]), public.admin_besked_slet(bigint),
+  public.admin_notifikationer() to authenticated;
+
+-- Klokken: beskeder fra mentorerne, lektierne for elevens egen gruppe (nyeste først) og feedbacken samlet til én notifikation. ny = antal opgaver
 -- med feedback, eleven ikke har set, siden Min side sidst blev åbnet; fra = den første af dem. Klokken tæller dem kun
 -- som ulæst, når fra er senere end aabnet_at, så mere feedback i samme bunke giver ikke endnu en notifikation.
 create or replace function public.mine_notifikationer() returns json
@@ -2509,6 +2625,15 @@ begin
   select * into n from public.notif_laest where user_id = auth.uid();
   return json_build_object(
     'aabnet_at', n.aabnet_at,
+    'beskeder', coalesce((
+      select json_agg(json_build_object('id', x.id, 'titel', x.titel, 'tekst', x.tekst, 'link', x.link, 'oprettet', x.oprettet)
+                      order by x.oprettet desc, x.id desc)
+      from (select b.*
+              from public.applications a
+              join public.besked_modtagere bm on bm.application_id = a.id
+              join public.beskeder b on b.id = bm.besked_id
+             where lower(a.email) = lower(auth.jwt() ->> 'email')
+             order by b.oprettet desc, b.id desc limit 20) x), '[]'::json),
     'lektier', coalesce((
       select json_agg(json_build_object('id', x.id, 'koncepter', x.koncepter, 'besked', x.besked, 'aktiv', x.aktiv,
                                         'oprettet', x.oprettet, 'moede_tid', x.tid) order by x.oprettet desc, x.id desc)

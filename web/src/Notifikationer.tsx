@@ -1,8 +1,8 @@
-// Klokken i topbjælken: gruppens lektier (Admin → Løs inden), påmindelse om Regneteknik-testen og feedback, samlet til én notifikation. Kun på siden, ingen
+// Klokken i topbjælken: beskeder fra mentorerne (Admin → Notifikationer), gruppens lektier (Admin → Løs inden), påmindelse om Regneteknik-testen og feedback, samlet til én notifikation. Kun på siden, ingen
 // mail. Tallet er de ulæste, siden klokken sidst blev åbnet; mere feedback, før eleven har set den første (Min side),
 // tæller ikke igen (se mine_notifikationer() i schema.sql).
 import { useEffect, useRef, useState } from 'react';
-import type { Api, NotifLektie, Notifikationer } from './api';
+import type { Api, Besked, NotifLektie, Notifikationer } from './api';
 import { fmtDate } from './format';
 import { koncept } from './koncepter/data';
 import { IkonKlokke, IkonRunde2, IkonTrae } from './koncepter/icons';
@@ -33,7 +33,8 @@ export default function Klokke({ api, data }: { api: Api; data: KData }) {
     return () => { removeEventListener('mousedown', ud); removeEventListener('keydown', key); removeEventListener('hashchange', luk); };
   }, [open]);
 
-  const antal = n ? n.lektier.filter((l) => nyLektie(l, n.aabnet_at)).length + (nyTest(n, n.aabnet_at) ? 1 : 0) + (nyFeedback(n, n.aabnet_at) ? 1 : 0) : 0;
+  const beskeder = n?.beskeder ?? [];
+  const antal = n ? beskeder.filter((b) => senere(b.oprettet, n.aabnet_at)).length + n.lektier.filter((l) => nyLektie(l, n.aabnet_at)).length + (nyTest(n, n.aabnet_at) ? 1 : 0) + (nyFeedback(n, n.aabnet_at) ? 1 : 0) : 0;
   const skift = () => {
     if (!open) {
       setFoer(n?.aabnet_at ?? null);
@@ -54,6 +55,10 @@ export default function Klokke({ api, data }: { api: Api; data: KData }) {
   };
 
   const linjer = n ? [
+    ...beskeder.map((b) => ({ at: b.oprettet, el: (
+      <BeskedLinje key={`b${b.id}`} b={b} at={b.oprettet} ny={senere(b.oprettet, foer)}
+        onClick={b.link ? () => { setOpen(false); location.hash = b.link!; } : undefined} />
+    ) })),
     ...n.lektier.map((l) => ({ at: l.oprettet, el: <LektieLinje key={l.id} l={l} ny={nyLektie(l, foer)} onClick={l.aktiv ? tilLektier : undefined} /> })),
     ...(n.test ? [{ at: n.test.oprettet, el: (
       <Linje key="test" ikon={<IkonTest />} farve="var(--color-tc)" at={n.test.oprettet} ny={nyTest(n, foer)} titel={testTitel(n.test.moede_tid)}
@@ -100,6 +105,15 @@ export function LektieLinje({ l, ny, onClick }: { l: Omit<NotifLektie, 'id'>; ny
   );
 }
 
+// En besked fra en mentor (også forhåndsvisningen og oversigten i Admin → Notifikationer).
+export function BeskedLinje({ b, at, ny, onClick }: { b: Besked; at: string; ny?: boolean; onClick?: () => void }) {
+  return (
+    <Linje ikon={<IkonKlokke className="h-6 w-6" />} farve="var(--color-violet-300)" titel={b.titel} at={at} ny={ny} onClick={onClick}>
+      {b.tekst && <span className="block whitespace-pre-line break-words">{b.tekst}</span>}
+    </Linje>
+  );
+}
+
 function Linje({ ikon, farve, titel, children, at, ny, onClick }: {
   ikon: React.ReactNode; farve: string; titel: string; children: React.ReactNode; at: string; ny?: boolean; onClick?: () => void;
 }) {
@@ -107,7 +121,7 @@ function Linje({ ikon, farve, titel, children, at, ny, onClick }: {
     <>
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#16161e]" style={{ background: farve }}>{ikon}</span>
       <span className="min-w-0 flex-1">
-        <span className={'block text-sm leading-snug ' + (ny ? 'font-bold' : 'font-semibold')}>{titel}</span>
+        <span className={'block break-words text-sm leading-snug ' + (ny ? 'font-bold' : 'font-semibold')}>{titel}</span>
         <span className="mt-0.5 block text-sm text-slate-600">{children}</span>
         <span className="mt-0.5 block text-xs text-slate-500">{sidenTekst(at)}</span>
       </span>

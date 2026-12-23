@@ -147,4 +147,60 @@ assert.equal((await mine('eva')).feedback.ny, 0); // set ved selve opgaven
 assert.equal((await mine('ole')).feedback.ny, 0);
 ok('feedback samles til én notifikation, indtil eleven har set den');
 
+// Beskeder (Admin → Notifikationer)
+const SEND = `select admin_besked_send($1, $2, $3, $4::bigint[]) as r`;
+await fails('eva', SEND, ['Hej', null, null, [app.eva]], /Kun for mentorer/);
+await fails('eva', `select admin_notifikationer()`, [], /Kun for mentorer/);
+await fails('eva', `select admin_besked_slet(1)`, [], /Kun for mentorer/);
+await fails(null, `select admin_notifikationer()`, [], /permission denied/);
+await fails('eva', `select * from beskeder`, [], /permission denied/);
+await fails('eva', `select * from besked_modtagere`, [], /permission denied/);
+await fails('admin', SEND, ['  ', null, null, [app.eva]], /overskrift/);
+await fails('admin', SEND, ['Hej', null, null, []], /mindst én modtager/);
+await fails('admin', SEND, ['Hej', null, null, null], /mindst én modtager/);
+await fails('admin', SEND, ['Hej', null, 'javascript:alert(1)', [app.eva]], /Ugyldigt link/);
+await fails('admin', SEND, ['Hej', null, null, [app.eva, 9999]], /findes ikke/);
+await fails('admin', SEND, ['x'.repeat(121), null, null, [app.eva]], /for lang/);
+ok('kun mentorer sender og ser oversigten; ugyldige beskeder afvises');
+
+const uden = (await db.query(`insert into applications (name, email, school, grade, parent_email) values ('Uden Konto', 'uden@example.dk', 'Skolen', '1. g', 'f@example.dk') returning id`)).rows[0].id;
+await vent();
+const b1 = Number(await one('admin', SEND, [' Husk mødet ', ' ', 'koncept/delelighed', [app.eva, app.eva, uden]]));
+const b2 = Number(await one('admin', SEND, ['Kun til Ole', 'Hej Ole', null, [app.ole]]));
+m = await mine('eva');
+assert.deepEqual(m.beskeder.map(({ oprettet: _, ...x }) => x), [{ id: b1, titel: 'Husk mødet', tekst: null, link: 'koncept/delelighed' }]);
+assert.ok(m.beskeder[0].oprettet > m.aabnet_at);
+assert.ok(!JSON.stringify(m).includes(mail('admin'))); // afsenderen vises ikke for elever
+assert.deepEqual((await mine('ole')).beskeder.map((x) => x.id), [b2]);
+assert.deepEqual((await mine('ida')).beskeder, []);
+ok('kun modtagerne får beskeden');
+
+const oversigt = () => one('admin', `select admin_notifikationer() as r`);
+const find = async (type, nid) => (await oversigt()).find((x) => x.type === type && Number(x.id) === nid);
+let r = await find('besked', b1);
+assert.deepEqual(r.modtagere.map((x) => [x.navn, x.gruppe, x.konto, x.set]), [['Eva Jensen', 'Gruppe 1', true, false], ['Uden Konto', null, false, false]]);
+assert.equal(r.afsender, mail('admin'));
+await vent();
+await as('eva', `select notif_set(true)`); // kun Min side: klokken er ikke åbnet
+assert.equal((await find('besked', b1)).modtagere[0].set, false);
+await as('eva', `select notif_set(false)`);
+assert.deepEqual((await find('besked', b1)).modtagere.map((x) => x.set), [true, false]);
+assert.deepEqual((await find('besked', b2)).modtagere.map((x) => x.set), [false]);
+await as('admin', `select admin_gruppe_flyt($1, $2)`, [app.eva, g[1]]);
+assert.equal((await mine('eva')).beskeder.length, 1); // modtagerne ligger fast
+await as('admin', `select admin_gruppe_flyt($1, $2)`, [app.eva, g[0]]);
+const tider = (await oversigt()).map((x) => x.oprettet);
+assert.deepEqual(tider, [...tider].sort().reverse());
+assert.ok((await oversigt()).some((x) => x.type === 'loes' && x.gruppe === 'Gruppe 2' && x.modtagere[0].navn === 'Ole Hansen'));
+assert.ok(!(await oversigt()).some((x) => x.type === 'test')); // Eva har afleveret
+await db.query(`delete from r2_opened where problem_id = 'rtest-x2'`);
+const t1 = (await oversigt()).find((x) => x.type === 'test');
+assert.deepEqual([t1.gruppe, t1.moede_tid, t1.modtagere.length], ['Gruppe 1', '2026-12-26T12:00', 1]);
+ok('oversigten viser alle slags, og hvem der har set dem');
+
+await as('admin', `select admin_besked_slet($1)`, [b1]);
+assert.deepEqual((await mine('eva')).beskeder, []);
+assert.equal(await find('besked', b1), undefined);
+ok('en besked kan trækkes tilbage');
+
 console.log(`\n${passed} tests bestået`);

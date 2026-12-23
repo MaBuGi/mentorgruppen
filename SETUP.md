@@ -306,6 +306,14 @@ Editor); den forsvinder, når Regneteknik-testen er afleveret.
 Feedback samles til én notifikation, indtil eleven har set den på Min side (`notif_laest`). Ordet "lektier" bruges kun i
 koden. Test: `test/lektier.test.mjs`.
 
+## Notifikationer: send beskeder, og se hvem der har set dem
+
+Admin → **Notifikationer** (`AdminNotif.tsx`, `#admin/notifikationer`, tabellerne `beskeder` og `besked_modtagere`): send en
+besked til klokken hos grupper eller enkelte elever, evt. med et link til en side eller et koncept. Der sendes ingen mail.
+Modtagerne ligger fast fra afsendelsen. Oversigten viser også notifikationerne fra Løs inden og testpåmindelserne; "set" =
+eleven har åbnet klokken (`notif_laest.aabnet_at`), efter notifikationen kom. *Træk tilbage* sletter beskeden hos eleverne.
+Test: `test/lektier.test.mjs`.
+
 ## Google Kalender: gruppernes møder
 
 Edge Function `kalender` (`supabase/functions/kalender`, deployet uden JWT-tjek) giver alle valgte mødetider som JSON

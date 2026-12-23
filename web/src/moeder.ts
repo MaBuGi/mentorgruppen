@@ -23,7 +23,7 @@ export function lektieTitel(tid: string | null, nu = Date.now()): string {
   return !tid || startMs(tid) <= nu ? 'Løs inden næste gang' : `Løs inden ${iSaetning(tid)}`;
 }
 // 'lørdag 26. dec kl. 13.00'
-function iSaetning(tid: string) {
+export function iSaetning(tid: string) {
   const dag = dagNavn(tid.slice(0, 10));
   return `${dag[0].toLowerCase()}${dag.slice(1)} kl. ${kl(startMin(tid))}`;
 }

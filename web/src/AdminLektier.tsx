@@ -11,7 +11,7 @@ import { lektieTitel, moedeTid, startMs } from './moeder';
 type Nr = '1' | '2' | '3';
 const NR: Nr[] = ['1', '2', '3'];
 // Lukket for eleverne til daglig (gråt eller på en skjult gren); som lektie åbnes det kun for gruppen.
-const lukket = (k: Koncept) => IKKE_TJEKKET.has(k.id) || SKJULTE_KONCEPTER.has(k.id) || SKJULTE_GRENE.felter.includes(k.felt);
+export const lukket = (k: Koncept) => IKKE_TJEKKET.has(k.id) || SKJULTE_KONCEPTER.has(k.id) || SKJULTE_GRENE.felter.includes(k.felt);
 const naesteMoede = (g: Gruppe): Nr | null =>
   NR.filter((nr) => g.moeder[nr] && startMs(g.moeder[nr]!) > Date.now()).sort((a, b) => g.moeder[a]!.localeCompare(g.moeder[b]!))[0] ?? null;
 
