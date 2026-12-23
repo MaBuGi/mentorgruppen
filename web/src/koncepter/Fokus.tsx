@@ -7,7 +7,7 @@ import { NIVEAU, feltFarve, feltNavn, koncept, videoKnap, type Koncept, type Lae
 import { SvarFejl, forbered } from './udtryk';
 import { IkonHint, IkonKamera, IkonKryds, IkonLaas, IkonLaasOp, IkonLydFra, IkonLydTil, IkonPlay, KONCEPT_IKON } from './icons';
 import { fremdrift, type Adgang, type KData } from './state';
-import { fanfare, forkert, klik, rigtig, saetLyd, sendt, useLyd } from './lyd';
+import { fanfare, forkert, klik, lydTil, rigtig, saetLyd, sendt, useLyd } from './lyd';
 import Forlad from './Forlad';
 import { Bar } from './Trae';
 import Figur from '../geo/Figur';
@@ -486,6 +486,16 @@ function Gennemgang({ hent, klip, farve, styr, onFaerdig }: {
   const igen = () => { const v = video.current; if (v) { v.currentTime = 0; void v.play(); setSlut(false); } };
   useEffect(() => { boks.current?.focus({ preventScroll: true }); }, []);
   const src = urls[i];
+  // Klippene kan have lydeffekter (fx Fortælling til ligning); de følger lyd-knappen øverst. Browsere afviser at starte en
+  // video med lyd, før eleven har klikket på siden: så starter klippet uden lyd.
+  const lyd = useLyd();
+  useEffect(() => {
+    const v = video.current;
+    if (!v || !src) return;
+    v.muted = !lydTil();
+    v.play().catch((e: Error) => { if (e.name === 'NotAllowedError') { v.muted = true; void v.play().catch(() => {}); } });
+  }, [src, i]);
+  useEffect(() => { if (video.current) video.current.muted = !lyd; }, [lyd]);
   return (
     <div ref={boks} tabIndex={0} className="outline-none" aria-label="Gennemgang: brug piletasterne"
       onKeyDown={(e) => {
@@ -494,7 +504,7 @@ function Gennemgang({ hent, klip, farve, styr, onFaerdig }: {
       }}>
       <div className="relative overflow-hidden rounded-xl bg-[#1a1b26] shadow-lg">
         {src ? (
-          <video key={i} ref={video} src={src} autoPlay muted playsInline preload="auto" className="aspect-video w-full"
+          <video key={i} ref={video} src={src} playsInline preload="auto" className="aspect-video w-full"
             onEnded={() => setSlut(true)} onClick={igen} disablePictureInPicture controlsList="nodownload" onContextMenu={(e) => e.preventDefault()} />
         ) : (
           <div className="flex aspect-video items-center justify-center text-sm text-[#a9b1d6]">

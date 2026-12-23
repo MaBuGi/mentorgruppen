@@ -163,7 +163,8 @@ export const DELELIGHED: Laer[] = [
   ]),
 ];
 
-// Ét eksempel før den første opgave: ~/TC/GM/forloeb/slides/fortaelling_til_ligning.tex og faktorisering.tex.
+// Før den første opgave: ~/TC/GM/forloeb/slides/fortaelling_til_ligning_slides.py (tegnet, med lyd; klip: byg_fortaelling.py)
+// og ét eksempel fra faktorisering.tex.
 export const FORTAELLING: Laer[] = [slides(0, 'oversaet', 'Fra fortælling til ligning', [])];
 export const FAKTORISERING: Laer[] = [slides(0, 'faktorer', 'Skriv om til et produkt', [])];
 
