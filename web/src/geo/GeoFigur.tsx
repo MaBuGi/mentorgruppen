@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Fig, add, afhaengige, cykliskOrden, dist, erRet, find, gemEgne, harStraale, klip, laesEgne, laesFaktor, mul, navneRetning, omkreds,
-  paaCirkel, sektorMellem, spoegelser, sub, vinkelGrader, vinkelNavn, type Maal, type Op, type PtOp, type Scene, type Vec,
+  paaCirkel, sektorMellem, spoegelser, sub, vinkelGrader, vinkelNavn, type Maal, type Op, type PtOp, type Scene, type TekstOp, type Vec,
 } from './kernel';
 import {
   Bygger, firkant, halvering, hoejder, homoteti, indskreven, midtnormal, midtpunkt, nyId, omskreven, parallel, radikal,
@@ -9,6 +9,9 @@ import {
 } from './konstr';
 import { tilMgeo } from './mgeo';
 import { tilTikz } from './tikz';
+import { renderToString } from 'katex';
+import TaleBjaelke from './tale/TaleBjaelke';
+import type { Braet } from './tale/session';
 import { Kbd, TastOversigt, VAERKTOEJ, VAERKTOEJ_AF, vaerktoejAf, type Vaerktoej } from './taster';
 
 // En interaktiv geometrifigur (euklidisk geometri i manim-stil).
@@ -54,16 +57,20 @@ const grader = (g: number) => {
   return (Math.abs(g - r) < 0.05 ? String(r) : g.toFixed(1).replace('.', ',')) + '°';
 };
 
-export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse = false, maxH = 380, className, aabn, opgave = false }: {
+export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse = false, maxH = 380, className, aabn, opgave = false, mikrofon = false }: {
   scene: Scene; gemKey?: string; redigerbar?: boolean; sandkasse?: boolean; maxH?: number; className?: string;
   aabn?: () => void; // "Åbn i tegnebræt" (opgavefigurer)
+  mikrofon?: boolean; // tal til tegnebrættet (kun mentorer; tekstfeltet har alle)
   opgave?: boolean; // en opgaves figur på tegnebrættet: vinkelmålene følger opgaven (i en vinkeljagt ville de afsløre svaret)
 }) {
   const noegle = gemKey ? `geo:v1:${gemKey}` : null;
   const givne = scene.ops;
-  const [egne, setEgneRaw] = useState<Op[]>(() => gyldige(givne, laesEgne(noegle ? localStorage.getItem(noegle) : null)));
-  const [fortryd, setFortryd] = useState<Op[][]>([]);
-  const [gendan, setGendan] = useState<Op[][]>([]);
+  const [hist, setHistRaw] = useState<Historik>(() => ({ egne: gyldige(givne, laesEgne(noegle ? localStorage.getItem(noegle) : null)), fortryd: [], gendan: [] }));
+  const histRef = useRef(hist); // den nyeste, også før React har tegnet om (talen kan nå flere ord imellem)
+  const setHist = useCallback((h: Historik) => { histRef.current = h; setHistRaw(h); }, []);
+  const { egne, fortryd, gendan } = hist;
+  const nytegnet = useRef(new Map<string, number>()); // objekter tegnet med talen: hvornår i rækken de tegnes op (s)
+  const [afspilNr, setAfspilNr] = useState(0);
   const [hover, setHover] = useState<Maal | null>(null);
   const [mus, setMus] = useState<Vec | null>(null); // musen i figurens koordinater
   const [skaerm, setSkaerm] = useState<Vec | null>(null); // musen i px (til navneskiltet)
@@ -96,10 +103,9 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
   }, []);
 
   const setEgne = useCallback((nye: Op[]) => {
-    setFortryd((u) => [...u.slice(-49), egne]);
-    setGendan([]);
-    setEgneRaw(nye);
-  }, [egne]);
+    const h = histRef.current;
+    setHist({ egne: nye, fortryd: [...h.fortryd.slice(-49), h.egne], gendan: [] });
+  }, [setHist]);
   useEffect(() => {
     if (!noegle) return;
     try { if (egne.length) localStorage.setItem(noegle, gemEgne(egne)); else localStorage.removeItem(noegle); } catch { /* fuld/privat */ }
@@ -131,14 +137,14 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     const punkt = (id: string) => { if (!vist.has(id)) { vist.add(id); d[id] = t; } };
     for (const o of givne_) {
       if (o.t === 'pt') continue;
-      if (o.t === 'ang') continue;
+      if (o.t === 'ang' || o.t === 'txt') continue;
       if (o.t === 'seg' || o.t === 'line' || o.t === 'ray') { punkt(o.a); d[o.id] = t; t += trin; punkt(o.b); }
       else if (o.t === 'circ') { punkt(o.c); d[o.id] = t; t += trin; }
       else if (o.t === 'poly') { o.pts.forEach(punkt); d[o.id] = t; t += trin * Math.min(2, o.pts.length / 2); }
     }
     for (const o of givne_) if (o.t === 'pt' && !o.skjult && !vist.has(o.id)) { d[o.id] = t; t += 0.12; }
     t += 0.2;
-    for (const o of givne_) if (o.t === 'ang') { d[o.id] = t; t += 0.25; }
+    for (const o of givne_) if (o.t === 'ang' || o.t === 'txt') { d[o.id] = t; t += 0.25; }
     return { d, slut: t + 0.7, trin };
   }, [givne, alle, afspil]);
   useEffect(() => {
@@ -147,7 +153,11 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     return () => clearTimeout(id);
   }, [intro, forloeb.slut]);
   const anim = (o: Op, slags: 'tegn' | 'pop' | 'skriv' | 'fyld', ekstra = 0): { className: string; style: React.CSSProperties } | null => {
-    if (!intro || (o.egen && !afspil)) return o.egen && slags === 'tegn' ? { className: 'geo-ny', style: {} } : null;
+    if (!intro || (o.egen && !afspil)) {
+      const ny = nytegnet.current.get(o.id);
+      if (ny !== undefined) return { className: `geo-${slags}`, style: { animationDelay: `${ny + ekstra / 3}s`, animationDuration: slags === 'tegn' ? '.35s' : '.25s' } };
+      return o.egen && slags === 'tegn' ? { className: 'geo-ny', style: {} } : null;
+    }
     const d = (forloeb.d[o.id] ?? 0) + ekstra;
     const dur = slags === 'tegn' ? Math.max(0.5, forloeb.trin * 1.6) : undefined;
     return { className: `geo-${slags}`, style: { animationDelay: `${d}s`, ...(dur ? { animationDuration: `${dur}s` } : {}) } };
@@ -400,12 +410,38 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
   };
 
   const fortrydEt = () => {
-    if (!fortryd.length) return;
-    setGendan((g) => [...g, egne]); setEgneRaw(fortryd[fortryd.length - 1]); setFortryd((u) => u.slice(0, -1)); setTilst({ k: 'fri' });
+    const h = histRef.current;
+    if (!h.fortryd.length) return false;
+    setHist({ egne: h.fortryd[h.fortryd.length - 1], fortryd: h.fortryd.slice(0, -1), gendan: [...h.gendan, h.egne] }); setTilst({ k: 'fri' });
+    return true;
   };
   const gendanEt = () => {
-    if (!gendan.length) return;
-    setFortryd((u) => [...u, egne]); setEgneRaw(gendan[gendan.length - 1]); setGendan((g) => g.slice(0, -1));
+    const h = histRef.current;
+    if (!h.gendan.length) return false;
+    setHist({ egne: h.gendan[h.gendan.length - 1], fortryd: [...h.fortryd, h.egne], gendan: h.gendan.slice(0, -1) });
+    return true;
+  };
+  const startAfspil = () => { nytegnet.current.clear(); setAfspilNr((n) => n + 1); setTilst({ k: 'fri' }); setAfspil(true); setIntro(true); };
+
+  // ---------------------------------------------------------------- Tale (tale/): brættet, som sætningerne tegner på
+  // Nye objekter tegnes op ét efter ét, men hurtigt: den første streg straks, det hele på ca. 0,6 s.
+  const braet: Braet = {
+    scene,
+    egne: () => histRef.current.egne,
+    saet: (nye, foerst, grund) => {
+      const h = histRef.current, gamle = new Set(h.egne.map((o) => o.id));
+      const nyt = nye.filter((o) => !gamle.has(o.id));
+      const streger = nyt.filter((o) => o.t !== 'pt'), pkt = nyt.filter((o) => o.t === 'pt' && !o.skjult);
+      streger.forEach((o, i) => nytegnet.current.set(o.id, i * Math.min(0.1, 0.25 / streger.length)));
+      pkt.forEach((o, i) => nytegnet.current.set(o.id, i * Math.min(0.05, 0.25 / pkt.length)));
+      setHist({ egne: nye, fortryd: foerst ? [...h.fortryd.slice(-49), grund] : h.fortryd, gendan: foerst ? [] : h.gendan });
+      setIntro(false); setHover(null);
+      setTilst((t) => (t.k === 'traek' ? t : { k: 'fri' }));
+    },
+    annuller: (grund) => { const h = histRef.current; setHist({ ...h, egne: grund, fortryd: h.fortryd.slice(0, -1) }); },
+    fortryd: fortrydEt, gendan: gendanEt,
+    ryd: () => { if (histRef.current.egne.length) setEgne([]); setTilst({ k: 'fri' }); },
+    afspil: startAfspil,
   };
 
   // ---------------------------------------------------------------- Mus og tastatur
@@ -816,15 +852,20 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
             onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onDoubleClick={onDbl} onContextMenu={onContext}
             onPointerCancel={() => { ned.current = null; if (tilst.k === 'traek') setTilst({ k: 'fri' }); }}>
             {scene.gitter && <Gitter view={synlig} X={X} Y={Y} />}
-            <g>{flader}</g>
-            <g>{vinkler}</g>
-            <g>{kurver}</g>
+            <g key={`f${afspilNr}`}>{flader}</g>
+            <g key={`v${afspilNr}`}>{vinkler}</g>
+            <g key={`k${afspilNr}`}>{kurver}</g>
             <g>{fremhaev}</g>
             <g>{forhaand}</g>
-            <g>{punkter}</g>
-            <g>{navne}</g>
+            <g key={`p${afspilNr}`}>{punkter}</g>
+            <g key={`n${afspilNr}`}>{navne}</g>
           </svg>
         )}
+        {W > 0 && alle.map((o) => (o.t === 'txt' ? (
+          <Tekst key={`${o.id}:${afspilNr}`} o={o} x={X(o.x)} y={Y(o.y)} px={Math.max(14, Math.min(22, s * 0.4))} anim={anim(o, 'skriv')} farve={farveAf(o)}
+            onFlyt={redigerbar && o.egen ? (dx, dy) => setEgne(histRef.current.egne.map((x) => (x.id === o.id ? { ...o, x: o.x + dx / s, y: o.y - dy / s } : x))) : undefined}
+            onSlet={redigerbar && o.egen ? () => { slet(o.id); } : undefined} />
+        ) : null))}
         {menu}
         {skilt && skaerm && tilst.k !== 'menu' && (
           <div className="geo-skilt" style={{ left: Math.min(skaerm[0] + 14, W - 8), top: Math.max(skaerm[1] - 34, 0), transform: skaerm[0] + 14 > W - 160 ? 'translateX(-100%)' : undefined }}>
@@ -832,6 +873,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
           </div>
         )}
       </div>
+      {redigerbar && sandkasse && <TaleBjaelke braet={braet} mikrofon={mikrofon} />}
       {redigerbar && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 pt-2 text-xs text-slate-500">
           <span className="min-h-4 flex-1 basis-56">{faktorFelt ?? hjaelp}</span>
@@ -839,7 +881,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
             <Knap titel="Fortryd (Ctrl+Z)" off={!fortryd.length} onClick={fortrydEt}><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></Knap>
             <Knap titel="Gendan (Ctrl+Y)" off={!gendan.length} onClick={gendanEt}><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></Knap>
             {sandkasse && <button type="button" disabled={!alle.length || intro} title="Tegn hele figuren op igen, som i en manim-video"
-              onClick={() => { setTilst({ k: 'fri' }); setAfspil(true); setIntro(true); }}
+              onClick={startAfspil}
               className="rounded-md px-2 py-1 font-semibold transition hover:bg-slate-100 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent">
               Afspil
             </button>}
@@ -879,6 +921,32 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
       )}
       {visTaster && <TastOversigt onLuk={() => setVisTaster(false)} />}
       {eksport !== null && <EksportVindue {...eksport} onLuk={() => setEksport(null)} />}
+    </div>
+  );
+}
+
+type Historik = { egne: Op[]; fortryd: Op[][]; gendan: Op[][] };
+
+// En tekst på brættet (LaTeX). Kan trækkes med musen; krydset sletter den.
+function Tekst({ o, x, y, px, anim, farve, onFlyt, onSlet }: {
+  o: TekstOp; x: number; y: number; px: number; anim: { className: string; style: React.CSSProperties } | null; farve: string;
+  onFlyt?: (dx: number, dy: number) => void; onSlet?: () => void;
+}) {
+  const [traek, setTraek] = useState<{ x0: number; y0: number; dx: number; dy: number } | null>(null);
+  const html = useMemo(() => renderToString(o.tex, { throwOnError: false }), [o.tex]);
+  const slip = (e: React.PointerEvent) => {
+    if (!traek) return;
+    const dx = e.clientX - traek.x0, dy = e.clientY - traek.y0;
+    if (Math.hypot(dx, dy) > 3) onFlyt?.(dx, dy);
+    setTraek(null);
+  };
+  return (
+    <div className={'geo-tekst' + (onFlyt ? ' egen' : '')} style={{ left: x + (traek?.dx ?? 0), top: y + (traek?.dy ?? 0), fontSize: px, color: farve }}
+      onPointerDown={(e) => { if (!onFlyt || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setTraek({ x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 }); }}
+      onPointerMove={(e) => { if (traek) setTraek({ ...traek, dx: e.clientX - traek.x0, dy: e.clientY - traek.y0 }); }} onPointerUp={slip} onPointerCancel={() => setTraek(null)}
+      onContextMenu={(e) => { if (onSlet) { e.preventDefault(); onSlet(); } }}>
+      <span className={anim ? 'geo-skrives' : undefined} style={anim ? { animationDelay: anim.style.animationDelay } : undefined} dangerouslySetInnerHTML={{ __html: html }} />
+      {onSlet && <button type="button" aria-label="Slet teksten" title="Slet" onPointerDown={(e) => e.stopPropagation()} onClick={onSlet}>×</button>}
     </div>
   );
 }

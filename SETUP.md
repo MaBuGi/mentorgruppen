@@ -296,6 +296,21 @@ markere vinkler og tegne linjer, cirkler og vinkler med musen. Elevens tegninger
 - Til videoer: `mgeo.to_manim(mgeo.load('fig.py'))` giver samme figur som manim-objekter i sidens farver.
 - Test: `node --test test/geo.test.mjs`.
 
+### Tal til tegnebrættet
+
+Under brættet er et felt, hvor man skriver en sætning på engelsk (alle), og en mikrofon (kun `admin`, ikke assistenter):
+"let ABC be a triangle and its circumcircle", "parallel to AB through C", "multiply ABC around D by minus one half",
+"text triangle ABC congruent to DEF" (→ `\triangle ABC \equiv DEF`), "undo". Alt på tasterne kan også siges.
+
+- Koden ligger i `web/src/geo/tale/`: `ordbog.ts` (ord og bogstaver), `fortolk.ts` (sætning → kommandoer), `udfoer.ts`
+  (kommandoer → geometri med `konstr.ts`), `mattekst.ts` (talt matematik → LaTeX; tegnet for "congruent" står øverst),
+  `session.ts` (tegner for hvert ord, mens man taler), `grammatik.ts` (de sætninger, genkenderen lytter efter), `mikrofon.ts`.
+- En ny vending: tilføj den i `fortolk.ts` og som mønster i `grammatik.ts`. Testen tjekker, at grammatikkens sætninger forstås.
+- Talegenkendelsen er Vosk (åben kildekode) og kører i browseren; lyden forlader aldrig computeren. Modellen (41 MB,
+  engelsk) er ikke i git: kør `tools/hent_vosk.sh` én gang før `npm run dev`. GitHub Actions henter den selv ved udrulning.
+- Svartider vises efter `localStorage.setItem('tale:debug', '1')` i konsollen.
+- Test: `node --test test/geo_tale.test.mjs`.
+
 ## Løs inden …: opgaver pr. gruppe og klokken
 
 Admin → **Løs inden** (`AdminLektier.tsx`, tabellen `lektier`): vælg koncepter, evt. en besked og hvilket møde det er til.

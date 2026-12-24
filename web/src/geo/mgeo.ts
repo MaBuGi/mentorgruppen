@@ -148,6 +148,7 @@ export function tilMgeo(scene: Scene, ops: Op[], titel = 'Tegnet på Mentorgrupp
     } else if (o.t === 'poly') {
       linjer.push(`${giv(o.id, naeste('g'))} = Polygon(${o.pts.map(v).join(', ')}${o.fyld ? ', fill=True' : ''}${stil(o)})`);
     } else if (o.t === 'ang') vinkel(o, { punkter: pts });
+    else if (o.t === 'txt') linjer.push(`# Tekst på brættet: ${o.tex.replace(/\s+/g, ' ')}`); // mgeo har ikke tekst
   }
 
   // Udsnittet: mgeo finder selv et, der passer til figuren (tegnebrættets udsnit følger skærmen og er ofte for stort).

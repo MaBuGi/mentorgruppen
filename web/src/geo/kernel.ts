@@ -19,7 +19,9 @@ export type CirkelOp = Base & { t: 'circ'; c: string; r: number };
 export type PolyOp = Base & { t: 'poly'; pts: string[]; fyld?: boolean };
 // En vinkel: fra retning a1 mod uret til a2 (radianer, 0 < a2 - a1 < π), med toppunkt i punktet v.
 export type VinkelOp = Base & { t: 'ang'; v: string; a1: number; a2: number; navn?: string; buer?: number };
-export type Op = PtOp | LinjeOp | CirkelOp | PolyOp | VinkelOp;
+// En tekst på brættet: LaTeX (uden $), med venstre midte i (x, y).
+export type TekstOp = Base & { t: 'txt'; x: number; y: number; tex: string };
+export type Op = PtOp | LinjeOp | CirkelOp | PolyOp | VinkelOp | TekstOp;
 // maal: true = vinklernes størrelse vises fra start; 'knap' = eleven kan slå "Vis mål" til; udeladt = aldrig (i en
 // vinkeljagt ville målene afsløre svaret). gitter: tern i baggrunden.
 export type Scene = { v: 1; view: [number, number, number, number]; ops: Op[]; maal?: boolean | 'knap'; gitter?: boolean };
@@ -361,7 +363,7 @@ export function laesEgne(raw: string | null): Op[] {
   try {
     const d = JSON.parse(raw);
     if (d?.v !== 1 || !Array.isArray(d.egne)) return [];
-    return d.egne.filter((o: Op) => o && typeof o.id === 'string' && ['pt', 'seg', 'line', 'ray', 'circ', 'ang'].includes(o.t))
+    return d.egne.filter((o: Op) => o && typeof o.id === 'string' && ['pt', 'seg', 'line', 'ray', 'circ', 'ang', 'poly', 'txt'].includes(o.t))
       .map((o: Op) => ({ ...o, egen: true }));
   } catch { return []; }
 }

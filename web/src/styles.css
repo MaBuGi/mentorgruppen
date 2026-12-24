@@ -329,7 +329,30 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
 /* Elevens nye streger tegnes hurtigt op. */
 .geo-ny { stroke-dasharray: 1; stroke-dashoffset: 1; animation: geo-tegn .3s ease-out forwards; }
 .geo-streg.stiplet.geo-ny { stroke-dasharray: 6 6; stroke-dashoffset: 0; animation: geo-fade .3s ease-out both; }
+/* Tekst på brættet: skrives fra venstre mod højre. */
+.geo-tekst { position: absolute; transform: translateY(-50%); white-space: nowrap; line-height: 1.2; z-index: 4; pointer-events: none; }
+.geo-tekst.egen { pointer-events: auto; cursor: grab; touch-action: none; padding: 2px 6px; margin-left: -6px; border-radius: 6px; }
+.geo-tekst.egen:active { cursor: grabbing; }
+.geo-tekst.egen:hover { background: color-mix(in srgb, var(--geo-hover) 12%, transparent); }
+.geo-tekst .katex { font-size: 1em; }
+.geo-tekst > span { display: inline-block; }
+.geo-tekst > button { position: absolute; right: -14px; top: -8px; width: 20px; height: 20px; border-radius: 999px; font: 600 14px/1 sans-serif; opacity: 0;
+  background: var(--color-night); color: var(--color-fg); border: 1px solid var(--color-slate-200); }
+.geo-tekst:hover > button, .geo-tekst > button:focus-visible { opacity: 1; }
+.geo-skrives { animation: geo-skrives .45s ease-out both; }
+@keyframes geo-skrives { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -5% -20% 0); } }
+
+/* Talebjælken under tegnebrættet. */
+.tale-mik { position: relative; display: flex; width: 34px; height: 34px; flex: none; align-items: center; justify-content: center; border-radius: 999px;
+  border: 1.5px solid var(--color-slate-300); transition: background-color .15s, color .15s, border-color .15s; }
+.tale-mik:hover { background: var(--color-slate-100); }
+.tale-mik.lytter { background: var(--geo-roed); border-color: var(--geo-roed); color: var(--color-night); }
+.tale-mik.lytter::before { content: ''; position: absolute; inset: -5px; border-radius: 999px; border: 2px solid var(--geo-roed); pointer-events: none;
+  opacity: calc(.15 + var(--niveau, 0) * .85); transform: scale(calc(1 + var(--niveau, 0) * .14)); transition: transform .08s, opacity .08s; }
+
 @media (prefers-reduced-motion: reduce) {
+  .geo-skrives { animation: none; }
+  .tale-mik.lytter::before { transform: none; transition: none; }
   .geo-tegn, .geo-pop, .geo-skriv, .geo-fyld, .geo-ny { animation: none; stroke-dashoffset: 0; }
   .geo-tegn:not(.stiplet), .geo-ny:not(.stiplet) { stroke-dasharray: none; }
 }

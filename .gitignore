@@ -24,3 +24,5 @@ tools/r2_manim/__pycache__/
 content/koncepter/
 supabase/seed_koncepter.sql
 supabase/*.local.sql
+# Talemodellen (41 MB) hentes af tools/hent_vosk.sh
+web/public/vosk/
