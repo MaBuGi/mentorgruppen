@@ -17,6 +17,7 @@ const SAADAN: [string, string][] = [
   ['Dobbeltklik', 'på et linjestykke: forlæng det til en hel linje'],
   ['Højreklik', 'eller Delete: slet det, du selv har tegnet (langt tryk på telefon)'],
   ['Taster', 'P parallel, N vinkelret, M midtpunkt, B vinkelhalvering, S spejling, T tangent, R radikalakse, O omskreven cirkel, I indskreven cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K multiplikation. Tryk ? for hele oversigten'],
+  ['Skriv en sætning', 'på engelsk i feltet under brættet og tryk Enter, fx “let ABC be a triangle and its circumcircle”, “parallel to AB through C”, “multiply ABC around D by 2” eller “text triangle ABC congruent to DEF”'],
   ['Afspil', 'tegn hele figuren op igen, som i en manim-video'],
   ['LaTeX', 'figuren som TikZ, klar til at kopiere ind i din besvarelse'],
   ['Python', 'figuren som Python-fil (mgeo), som virker både her på siden og i manim'],
@@ -33,7 +34,7 @@ function aabenOpgave(): (AabenOpgave & { scene: Scene }) | null {
   } catch { return null; }
 }
 
-export default function Tegnebraet() {
+export default function Tegnebraet({ mikrofon = false }: { mikrofon?: boolean }) {
   const opg = useMemo(aabenOpgave, []);
   const figurer = useMemo(() => (opg ? [{ id: 'opgave', titel: 'Opgavens figur', scene: opg.scene }, ...FIGURER] : FIGURER), [opg]);
   const [valgt, setValgt] = useState(() => (opg && location.hash.startsWith('#tegn/opgave') ? 'opgave' : FIGURER[0].id));
@@ -61,7 +62,7 @@ export default function Tegnebraet() {
         {f.id === 'opgave' && opg && (
           <a href={opg.tilbage} className="mb-2 inline-block text-sm font-semibold text-tc hover:underline">← Tilbage til opgaven</a>
         )}
-        <GeoFigur key={gemKey} scene={f.scene} gemKey={gemKey} sandkasse opgave={f.id === 'opgave'} maxH={Math.max(300, Math.min(540, innerHeight - 300))} />
+        <GeoFigur key={gemKey} scene={f.scene} gemKey={gemKey} sandkasse mikrofon={mikrofon} opgave={f.id === 'opgave'} maxH={Math.max(300, Math.min(540, innerHeight - 300))} />
       </div>
       <details className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
         <summary className="cursor-pointer font-semibold">Sådan bruger du tegnebrættet</summary>

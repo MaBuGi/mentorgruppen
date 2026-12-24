@@ -2,7 +2,7 @@ name: Mentorgruppen → GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['web/**', '.github/workflows/pages.yml']
+    paths: ['web/**', '.github/workflows/pages.yml', 'tools/hent_vosk.sh']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,9 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: '${{ env.WEB_DIR }}/package-lock.json' }
       - run: npm ci
         working-directory: ${{ env.WEB_DIR }}
+      - uses: actions/cache@v4
+        with: { path: '${{ env.WEB_DIR }}/public/vosk', key: "vosk-${{ hashFiles('tools/hent_vosk.sh') }}" }
+      - run: tools/hent_vosk.sh
       - run: npm run build
         working-directory: ${{ env.WEB_DIR }}
         env:

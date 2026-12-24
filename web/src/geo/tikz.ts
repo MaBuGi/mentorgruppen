@@ -36,6 +36,11 @@ export function tilTikz(scene: Scene, ops: Op[]): { figur: string; dokument: str
   const kurver = fig.kurver;
   for (let i = 0; i < kurver.length; i++) for (let j = i + 1; j < kurver.length; j++) skaer(kurver[i], kurver[j]).forEach(med);
   for (const c of fig.cirkler) { med([c.c[0] - c.r, c.c[1] - c.r]); med([c.c[0] + c.r, c.c[1] + c.r]); }
+  // Tekster: bredden kendes først i LaTeX, så den skønnes efter antallet af tegn.
+  for (const o of ops) if (o.t === 'txt') {
+    const tegn = o.tex.replace(/\\[a-zA-Z]+/g, 'x').replace(/[{}^_ ]/g, '').length;
+    med([o.x, o.y + 0.3]); med([o.x + Math.min(7, 0.28 * tegn + 0.4), o.y - 0.3]);
+  }
   const [vx0, vy0, vx1, vy1] = scene.view;
   if (!xs.length) { med([vx0, vy0]); med([vx1, vy1]); }
   let [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -99,14 +104,18 @@ export function tilTikz(scene: Scene, ops: Op[]): { figur: string; dokument: str
     if (p.navn) linjer.push(`  \\node[shift={(${grad(navneRetning(fig, p))}:${NAVN_AFST})}] at ${P([p.x, p.y])} {$${texNavn(p.navn)}$};`);
   }
 
+  for (const o of ops) if (o.t === 'txt') linjer.push(`  \\node[anchor=west, inner sep=0pt] at ${P([o.x, o.y])} {$${o.tex}$};`);
+
+  // \therefore, \because og \overset kræver ams-pakkerne.
+  const ams = ops.some((o) => o.t === 'txt' && /\\(therefore|because|overset|frown|text)\b/.test(o.tex));
   const defs = [...brugt].map((f) => `\\definecolor{gm${f}}{HTML}{${FARVER[f]}}`);
   const figur = [
-    '% Tegnet på Mentorgruppens tegnebræt. Kræver \\usepackage{tikz} i preamblen.',
+    '% Tegnet på Mentorgruppens tegnebræt. Kræver \\usepackage{tikz}' + (ams ? ' og \\usepackage{amsmath,amssymb}' : '') + ' i preamblen.',
     ...defs,
     '\\begin{tikzpicture}[line cap=round, line join=round]',
     ...linjer,
     '\\end{tikzpicture}',
   ].join('\n');
-  const dokument = ['\\documentclass[border=6pt]{standalone}', '\\usepackage{tikz}', '\\begin{document}', figur, '\\end{document}', ''].join('\n');
+  const dokument = ['\\documentclass[border=6pt]{standalone}', '\\usepackage{tikz}', ...(ams ? ['\\usepackage{amsmath,amssymb}'] : []), '\\begin{document}', figur, '\\end{document}', ''].join('\n');
   return { figur, dokument };
 }

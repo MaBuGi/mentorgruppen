@@ -193,7 +193,7 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
       mock={api.mock}
     >
       {shown === 'trae' && <Trae data={kd} adg={adg} />}
-      {shown === 'tegn' && <Tegnebraet />}
+      {shown === 'tegn' && <Tegnebraet mikrofon={staff?.role === 'admin'} />}
       {shown === 'min' && (hash.startsWith('#min/tider') ? <Tider api={api} name={name} staff={admin} /> : <MinSide api={api} data={kd} name={name} staff={admin} />)}
       {shown === 'ansog' && <Ansog api={api} loggedIn email={email} />}
       {shown === 'indstillinger' && <Indstillinger />}
