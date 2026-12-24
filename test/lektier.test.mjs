@@ -96,6 +96,14 @@ assert.deepEqual((await mine('eva')).lektier.map((x) => x.aktiv), [false]);
 assert.deepEqual((await one('admin', `select admin_lektier() as r`)).map((x) => Number(x.gruppe_id)), [g[1]]);
 ok('nye lektier afløser de gamle og er ulæste; fjern');
 
+// En enkelt elev uden gruppe og ansøgning (lektier_elev)
+await db.query(`insert into lektier_elev (email, koncepter) values ($1, '{faktorisering,modulaer}')`, [mail('ida')]);
+m = await mine('ida');
+assert.deepEqual(m.lektier.map(({ id: i, oprettet: _, ...x }) => [i < 0, x]), [[true, { koncepter: ['faktorisering', 'modulaer'], besked: null, aktiv: true, moede_tid: null }]]);
+assert.equal((await mine('ole')).lektier.length, 1);
+await fails('ida', `select * from lektier_elev`, [], /permission denied/);
+ok('en elev uden gruppe ser sine egne, og ingen andre gør');
+
 // Påmindelse om Regneteknik-testen
 await db.query(`insert into r2_problems (id, topic, nr, source, text, concept) select 'rtest-x' || i, topic, 900 + i, source, text, 'rtest-test' from r2_problems, generate_series(1, 2) i where id = (select min(id) from r2_problems)`);
 assert.equal((await mine('eva')).test, null);

@@ -2437,6 +2437,19 @@ create table if not exists public.test_beskeder (
   moede          text not null check (moede in ('1', '2', '3')),
   oprettet       timestamptz not null default now()
 );
+-- "Løs inden" til en enkelt elev uden gruppe (fx en Alpha-tester uden ansøgning): følger e-mailen. Ingen admin-side:
+-- rækkerne indsættes i SQL Editor. Vises som "Løs inden næste gang".
+create table if not exists public.lektier_elev (
+  id        bigint generated always as identity primary key,
+  email     text not null check (email = lower(btrim(email))),
+  koncepter text[] not null default '{}',
+  besked    text check (char_length(besked) <= 1000),
+  aktiv     boolean not null default true,
+  oprettet  timestamptz not null default now()
+);
+create unique index if not exists lektier_elev_aktiv_idx on public.lektier_elev (email) where aktiv;
+alter table public.lektier_elev enable row level security;
+revoke all on public.lektier_elev from anon, authenticated;
 alter table public.lektier enable row level security;
 alter table public.notif_laest enable row level security;
 alter table public.test_beskeder enable row level security;
@@ -2647,13 +2660,16 @@ begin
     'lektier', coalesce((
       select json_agg(json_build_object('id', x.id, 'koncepter', x.koncepter, 'besked', x.besked, 'aktiv', x.aktiv,
                                         'oprettet', x.oprettet, 'moede_tid', x.tid) order by x.oprettet desc, x.id desc)
-      from (select l.*, gr.moeder ->> l.moede as tid
+      from (select l.id, l.koncepter, l.besked, l.aktiv, l.oprettet, gr.moeder ->> l.moede as tid
               from public.applications a
               join public.gruppe_medlemmer m on m.application_id = a.id
               join public.grupper gr on gr.id = m.gruppe_id
               join public.lektier l on l.gruppe_id = gr.id
              where lower(a.email) = lower(auth.jwt() ->> 'email')
-             order by l.oprettet desc, l.id desc limit 10) x), '[]'::json),
+            union all -- elevens egne (lektier_elev); negativt id, så det ikke falder sammen med gruppens
+            select -e.id, e.koncepter, e.besked, e.aktiv, e.oprettet, null
+              from public.lektier_elev e where e.email = lower(auth.jwt() ->> 'email')
+             order by oprettet desc, id desc limit 10) x), '[]'::json),
     'test', (
       select json_build_object('oprettet', t.oprettet, 'moede_tid', gr.moeder ->> t.moede)
         from public.applications a
