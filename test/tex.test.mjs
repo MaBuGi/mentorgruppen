@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { texTilHtml } from '../web/src/tex/tex.ts';
+import { texDokument } from '../web/src/tex/dokument.ts';
 import { tilTikz } from '../web/src/geo/tikz.ts';
 
 const ren = (s, b) => { const r = texTilHtml(s, b); assert.deepEqual(r.fejl, [], s); return r.html; };
@@ -26,6 +27,17 @@ test('matematik: $, $$, \\( \\[, \\text med $ og display over flere linjer', () 
   const h = ren('$a$ og $$b$$ og \\(c\\) og \\[d\n+ 1\\] og $\\text{hvis $x$ er}$');
   assert.equal((h.match(/class="katex"/g) ?? []).length, 5);
   assert.equal((h.match(/katex-display/g) ?? []).length, 2);
+});
+test('talmængder: \\mathbb, genveje, andre pakker og tegn', () => {
+  for (const t of ['\\mathbb{Q}', '\\mathbb Q', '\\Q', '\\mathds{Q}', '\\mathbbm{Q}']) assert.match(ren(`$x \\in ${t}$`), /class="mord mathbb"[^>]*>Q</, t);
+  for (const t of 'NZQRCF') ren(`$\\${t}_0 \\cup \\mathbb{${t}}^+$`);
+  ren('\\usepackage{amssymb} $ℕ \\subset ℤ$ og ℝ');
+  assert.match(ren('\\newcommand{\\Q}{\\mathcal{Q}}$\\Q$'), /mathcal/, 'elevens egen går forud');
+  assert.deepEqual(fejl('\\Q'), ['1: \\Q er matematik og skal stå mellem $ og $']);
+  const d = texDokument('$\\N \\Q \\mathds{1}$ ℝ \\newcommand{\\Q}{q}', 't', 'n');
+  assert.ok(d.includes('\\providecommand{\\N}{\\mathbb{N}}') && d.includes('\\providecommand{\\mathds}[1]{\\mathbb{#1}}'));
+  assert.ok(d.includes('\\DeclareUnicodeCharacter{211D}{\\ensuremath{\\mathbb{R}}}'));
+  assert.ok(!d.includes('\\providecommand{\\Q}') && !d.includes('\\providecommand{\\Z}'));
 });
 test('ligningsnumre, \\notag, \\label og \\eqref (også fremad)', () => {
   const h = uden(ren('Af \\eqref{b} og (\\ref{a}):\n\\begin{align}\na &= 1 \\label{a} \\\\\nb &= \\begin{pmatrix}1\\\\2\\end{pmatrix} \\notag \\\\\nc &= 3 \\label{b}\n\\end{align}\n\\begin{equation} x \\end{equation}\n\\begin{align*} y &= 2 \\end{align*}'));

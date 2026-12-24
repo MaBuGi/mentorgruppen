@@ -38,6 +38,13 @@ const INTET = nul<number>({
 
 const NIVEAU = nul<number>({ section: 0, subsection: 1, subsubsection: 2, paragraph: 3, subparagraph: 3 });
 
+// Genveje til talmængderne og andre pakkers dobbeltstregede bogstaver (dsfont, bbm). amssymb's \mathbb kan KaTeX selv.
+// Elevens egne \newcommand går forud. texDokument skriver dem i preamblen, så den hentede fil også kan oversættes.
+export const MAENGDER: Record<string, string> = {
+  '\\N': '\\mathbb{N}', '\\Z': '\\mathbb{Z}', '\\Q': '\\mathbb{Q}', '\\R': '\\mathbb{R}', '\\C': '\\mathbb{C}', '\\F': '\\mathbb{F}',
+  '\\mathds': '\\mathbb{#1}', '\\mathbbm': '\\mathbb{#1}',
+};
+
 const cache = new Map<string, { html: string } | { fejl: string; pos: number }>();
 function saetMat(tex: string, display: boolean, makroer: Record<string, string>) {
   const noegle = (display ? 'D' : 'I') + tex + '\u0001' + JSON.stringify(makroer);
@@ -45,7 +52,7 @@ function saetMat(tex: string, display: boolean, makroer: Record<string, string>)
   if (!r) {
     const valg = { displayMode: display, strict: false as const, trust: false, maxSize: 20, maxExpand: 500 };
     try {
-      r = { html: katex.renderToString(tex, { ...valg, macros: { ...makroer } }) };
+      r = { html: katex.renderToString(tex, { ...valg, macros: { ...MAENGDER, ...makroer } }) };
     } catch (e) {
       const p = (e as { position?: number }).position;
       r = { fejl: String((e as Error).message).replace(/^KaTeX parse error:\s*/, ''), pos: typeof p === 'number' ? p : 0 };
@@ -500,7 +507,7 @@ class Parser {
         continue;
       }
       // Ukendt i tekst. Er det en matematik-kommando, mangler der $.
-      const erMat = 'html' in saetMat(`\\${navn}`, false, {}) || ['frac', 'sqrt', 'binom', 'overline', 'pmod', 'mathbb', 'vec', 'dfrac', 'tfrac', 'widehat'].includes(navn);
+      const erMat = 'html' in saetMat(`\\${navn}`, false, {}) || ['frac', 'sqrt', 'binom', 'overline', 'pmod', 'mathbb', 'mathds', 'mathbbm', 'vec', 'dfrac', 'tfrac', 'widehat'].includes(navn);
       this.fejl(i, erMat ? `\\${navn} er matematik og skal stå mellem $ og $` : `Ukendt kommando: \\${navn}`);
       afs += `<code class="tex-fejl">\\${navn}</code>`;
       i = j;
