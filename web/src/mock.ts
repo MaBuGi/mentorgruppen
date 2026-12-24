@@ -28,10 +28,11 @@ const KONK_KEY = 'traeningsgym-mock-konk';
 const DEMO = ['Asger', 'Freja', 'Malthe', 'Ida', 'Viktor', 'Clara', 'Oskar', 'Alma'];
 
 export async function mockApi(): Promise<Api> {
-  const db = new PGlite('idb://traeningsgym-mock');
+  const db = new PGlite('idb://traeningsgym-mock-2', { relaxedDurability: true }); // gem i baggrunden: ellers skrives hele databasen efter hver sætning, og første start tager minutter
   (globalThis as { __mockDb?: unknown }).__mockDb = db; // kun til fejlsøgning i mock-tilstanden
   const fresh = !(await db.query(`select 1 from pg_tables where tablename = 'attempts'`)).rows.length;
   if (fresh) {
+    localStorage.removeItem(R2_KEY); // en ny database skal også have Runde 2 lagt ind
     await db.exec(shim);
     await db.exec(schema);
     await db.exec(seed);
