@@ -20,9 +20,9 @@ type Sort = 'point' | 'navn' | 'aktivitet';
 type Mode = 'overblik' | 'gym' | 'planer' | 'rtest' | 'runde2' | 'ansog' | 'tider' | 'grupper' | 'lektier' | 'notif' | 'konkurrence' | 'hold';
 // Skjult i menuen, men findes stadig: Konkurrence (#admin/konkurrence) og Ugeopgaver fra 1. runde (#admin/ugeopgaver).
 // Vis dem igen: tilføj ['konkurrence', 'Konkurrence (arkiv)'] eller ['gym', 'Ugeopgaver'] her.
-const MODES: [Mode, string][] = [['overblik', 'Overblik'], ['planer', 'Træningsplaner'], ['rtest', 'Regneteknik-test'], ['runde2', 'Runde 2'], ['ansog', 'Ansøgninger'], ['tider', 'Tider'], ['grupper', 'Grupper'], ['lektier', 'Løs inden'], ['notif', 'Notifikationer'], ['hold', 'Hold']];
+const MODES: [Mode, string][] = [['overblik', 'Overblik'], ['planer', 'Træningsplaner'], ['rtest', 'Regneteknik-test'], ['runde2', 'Besvarelser'], ['ansog', 'Ansøgninger'], ['tider', 'Tider'], ['grupper', 'Grupper'], ['lektier', 'Emner til grupper'], ['notif', 'Notifikationer'], ['hold', 'Roller']];
 
-// Assistenter starter på Runde 2 (det er dem, der retter), og kun admins ser "Hold" (admins og assistenter).
+// Assistenter starter på Besvarelser (det er dem, der retter), og kun admins ser "Roller" (admins og assistenter).
 export default function Admin({ api, weeks, staff, onPending }: { api: Api; weeks: Week[]; staff: Staff; onPending?: (n: number) => void }) {
   const modes = MODES.filter(([m]) => m !== 'hold' || staff.role === 'admin');
   // #admin/r2, #admin/grupper, #admin/loes-inden og #admin/notifikationer åbner den fane (links fra notifikationer og Mødeplanen).

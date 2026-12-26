@@ -11,7 +11,7 @@ import { TestKnude, TestKort } from './Test';
 
 // Forsiden: træet. Regneteknik er rødderne og stammen; den deler sig i fem grene (Kombinatorik, Geometri,
 // Bevisteknikker, Talteori, Algebra), og koncepterne sidder op ad hver gren, fra grundlæggende til avanceret. Klik på et koncept
-// for at se et lille kort med "Start". Gruppens lektier (Admin → Løs inden) lyser i guld: lyset løber fra stammen ud til dem. På smalle skærme vises felterne i stedet under hinanden som en snoet sti.
+// for at se et lille kort med "Start". Gruppens lektier (Admin → Emner til grupper) lyser i guld: lyset løber fra stammen ud til dem. På smalle skærme vises felterne i stedet under hinanden som en snoet sti.
 
 // Grenene fra venstre mod højre. Skjulte grene (se SKJULTE_GRENE) er ikke med, og resten står midt over stammen.
 const GRENE: Felt[] = ['kombinatorik', 'geometri', 'bevisteknikker', 'talteori', 'algebra'];

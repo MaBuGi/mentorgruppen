@@ -1,4 +1,4 @@
-// Admin → Løs inden: vælg, hvad hver gruppe skal arbejde med i træet til næste gang. Koncepterne lyser i gruppens træ, og
+// Admin → Emner til grupper: vælg, hvad hver gruppe skal arbejde med i træet til næste gang. Koncepterne lyser i gruppens træ, og
 // eleverne får en notifikation i klokken (ingen mail).
 import { useCallback, useEffect, useState } from 'react';
 import type { Api, Gruppe, Lektie } from './api';
@@ -33,7 +33,7 @@ export default function AdminLektier({ api }: { api: Api }) {
   return (
     <div className="space-y-4">
       <Card>
-        <h2 className="text-lg font-bold">Løs inden næste møde</h2>
+        <h2 className="text-lg font-bold">Emner til grupper</h2>
         <p className="mt-1 text-sm text-slate-600">
           Vælg, hvilke koncepter hver gruppe skal arbejde med til næste gang. De lyser i gruppens træ, og eleverne får en notifikation på siden (ingen mail).
         </p>

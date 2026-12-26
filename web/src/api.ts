@@ -120,7 +120,7 @@ export type MinGruppe = { ansoegt: boolean;
 // trods1..3 = de elever (ansøgningernes id), som mentoren har valgt mødet på trods af, at de ikke kan.
 export type Gruppe = { id: number; navn: string; moeder: Partial<Record<'1' | '2' | '3', string> & Record<'trods1' | 'trods2' | 'trods3', number[]>>;
   note: string | null; medlemmer: number[] };
-// Lektier (Admin → Løs inden): gruppens koncepter til næste gang. moede = hvilket af gruppens møder de er til.
+// Lektier (Admin → Emner til grupper): gruppens koncepter til næste gang. moede = hvilket af gruppens møder de er til.
 export type Lektie = { gruppe_id: number; koncepter: string[]; besked: string | null; moede: '1' | '2' | '3' | null; oprettet: string; rettet: string | null };
 // Klokken. lektier: elevens egen gruppe, nyeste først (aktiv = de nuværende). feedback.ny = antal opgaver med feedback,
 // eleven ikke har set, siden Min side sidst blev åbnet; fra = den første af dem.

@@ -49,7 +49,7 @@ export function useKData(api: Api): KData {
   return { problems, status: byId, subs, notif, gruppe, reload, reloadNotif, loaded, error };
 }
 
-// Gruppens nuværende lektier (sat af en mentor i Admin → Løs inden).
+// Gruppens nuværende lektier (sat af en mentor i Admin → Emner til grupper).
 export const lektieNu = (d: KData) => d.notif?.lektier.find((l) => l.aktiv) ?? null;
 
 export type Fremdrift = { total: number; loest: number; venter: number };

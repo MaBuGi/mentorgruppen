@@ -1,4 +1,4 @@
-// Klokken i topbjælken: beskeder fra mentorerne (Admin → Notifikationer), gruppens lektier (Admin → Løs inden), påmindelse om Regneteknik-testen og feedback, samlet til én notifikation. Kun på siden, ingen
+// Klokken i topbjælken: beskeder fra mentorerne (Admin → Notifikationer), gruppens lektier (Admin → Emner til grupper), påmindelse om Regneteknik-testen og feedback, samlet til én notifikation. Kun på siden, ingen
 // mail. Tallet er de ulæste, siden klokken sidst blev åbnet; mere feedback, før eleven har set den første (Min side),
 // tæller ikke igen (se mine_notifikationer() i schema.sql).
 import { useEffect, useRef, useState } from 'react';
@@ -93,7 +93,7 @@ export default function Klokke({ api, data }: { api: Api; data: KData }) {
   );
 }
 
-// En notifikation om lektier (også forhåndsvisningen i Admin → Løs inden).
+// En notifikation om lektier (også forhåndsvisningen i Admin → Emner til grupper).
 export function LektieLinje({ l, ny, onClick }: { l: Omit<NotifLektie, 'id'>; ny?: boolean; onClick?: () => void }) {
   const navne = l.koncepter.map((id) => koncept(id)?.navn).filter(Boolean).join(', ');
   return (

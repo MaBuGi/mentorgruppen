@@ -1018,7 +1018,7 @@ grant execute on function public.my_staff(), public.is_owner(), public.admin_sta
   to authenticated;
 
 -- Afmeld mails med ét klik fra mailen (uden login). Kaldes kun af Edge Function 'notify' med service-nøglen, efter den
--- har tjekket linkets signatur. Kan slås til igen under Admin → Runde 2.
+-- har tjekket linkets signatur. Kan slås til igen under Admin → Besvarelser.
 create or replace function public.staff_unsubscribe(p_email text) returns boolean
 language sql volatile security definer set search_path = public as $$
   update public.admins set notify = false where lower(email) = lower(btrim(p_email)) returning true;
@@ -1063,7 +1063,7 @@ language sql stable security definer set search_path = public as $$
     select json_agg(json_build_object(
       'to', per.email,
       'subject', format('Ny løsning: %s %s fra %s', initcap(s.topic), s.nr, coalesce(s.display_name, 'en elev')),
-      'text', format(E'%s har indsendt en løsning til %s · opgave %s (%s), %s.\n%s\nDu har nu %s %s at rette: %s.\n\nRet den her: https://mabugi.github.io/mentorgruppen/#admin/r2/%s\n\n(Du får denne mail, fordi du er %s i Mentorgruppen. Du kan altid slå mails fra under Admin → Runde 2 eller med linket herunder.)',
+      'text', format(E'%s har indsendt en løsning til %s · opgave %s (%s), %s.\n%s\nDu har nu %s %s at rette: %s.\n\nRet den her: https://mabugi.github.io/mentorgruppen/#admin/r2/%s\n\n(Du får denne mail, fordi du er %s i Mentorgruppen. Du kan altid slå mails fra under Admin → Besvarelser eller med linket herunder.)',
         coalesce(s.display_name, 'En elev'), initcap(s.topic), s.nr, s.source,
         concat_ws(' + ', case when s.tex is not null then 'skrevet i LaTeX' end,
                   case cardinality(s.images) when 0 then null when 1 then '1 side' else cardinality(s.images) || ' sider' end),
@@ -1151,7 +1151,7 @@ begin
 end;
 $$;
 
--- Samlet AI-forbrug (vises under Admin → Runde 2).
+-- Samlet AI-forbrug (vises under Admin → Besvarelser).
 create or replace function public.admin_r2_ai_usage() returns json
 language plpgsql stable security definer set search_path = public as $$
 begin
@@ -1927,7 +1927,7 @@ grant execute on function public.admin_applications(), public.admin_apply_settin
 -- ================================================================== Alpha: testere, der ser siden før den åbner
 -- Mens hjemmesiden kun viser ansøgningen (ONLY_APPLY i web/src/config.ts), ser alle andre end administratorer,
 -- assistenter og Alpha-testere kun ansøgningen. Alpha giver INGEN admin-adgang: Alpha-testere er almindelige elever,
--- der bare må se træet, Strategier osv. nu. Kun admins (rollen 'admin') kan tilføje og fjerne dem (Admin → Hold).
+-- der bare må se træet, Strategier osv. nu. Kun admins (rollen 'admin') kan tilføje og fjerne dem (Admin → Roller).
 create table if not exists public.alpha (
   email    text primary key check (email = lower(email) and char_length(email) <= 200),
   added_at timestamptz not null default now()
@@ -2410,7 +2410,7 @@ grant execute on function public.admin_udbakke_send(text, jsonb, boolean), publi
 grant execute on function public.udbakke_koe(text), public.udbakke_sendt(text, bigint, text) to anon, authenticated;
 
 -- ================================================================== Lektier og notifikationer
--- Admin → Løs inden: mentoren vælger, hvilke koncepter i træet en gruppe skal arbejde med til næste gang, evt. med en
+-- Admin → Emner til grupper: mentoren vælger, hvilke koncepter i træet en gruppe skal arbejde med til næste gang, evt. med en
 -- besked. Lektierne fremhæves i gruppens træ og giver en notifikation på siden (klokken; der sendes ingen mail).
 -- Højst én aktiv række pr. gruppe; de tidligere bliver stående (aktiv = false) som historik i klokken.
 create table if not exists public.lektier (

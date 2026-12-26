@@ -10,7 +10,7 @@ import { StatusBadge, Thumbs, TOPICS, VERDICT } from './Runde2';
 import { fmtBytes } from './image';
 import { fmtDateTime } from './format';
 
-// Admin → Runde 2: alle indsendte løsninger. Øverst rettebunken: hvor mange løsninger der venter, pr. emne og opgave
+// Admin → Besvarelser: alle indsendte løsninger. Øverst rettebunken: hvor mange løsninger der venter, pr. emne og opgave
 // (assistenter ser som standard kun deres egne emner). Vælg en løsning, se billederne, svaret/idéen og elevens
 // tidligere forsøg, lav evt. en LaTeX-udgave med AI, og giv en vurdering og skriftlig feedback.
 // "Gem og næste" springer videre til den ældste løsning uden feedback.

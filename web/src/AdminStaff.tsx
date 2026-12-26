@@ -4,7 +4,7 @@ import { fmtDateTime } from './format';
 import { Card, Spinner } from './App';
 import { TOPICS } from './Runde2';
 
-// Admin → Hold (kun admins): hvem der er admin eller assistent. En assistent har admin-adgang (ser alt og retter),
+// Admin → Roller (kun admins): hvem der er admin eller assistent. En assistent har admin-adgang (ser alt og retter),
 // får en mail ved hver ny Runde 2-løsning i sine emner og kan ikke ændre holdet. Personen skal logge ind med
 // præcis den e-mail, der står her.
 
@@ -158,12 +158,12 @@ function StaffForm({ api, member, onDone }: { api: Api; member: StaffMember | nu
             <button key={r} onClick={() => setRole(r)} disabled={member?.me}
               className={'flex-1 rounded-lg px-3 py-2 text-left ring-1 disabled:opacity-60 ' + (role === r ? 'bg-tc-light ring-tc' : 'bg-white ring-slate-300')}>
               <div className="font-semibold">{r === 'admin' ? 'Admin' : 'Assistent'}</div>
-              <div className="text-[11px] text-slate-500">{r === 'admin' ? 'Alt, også holdet' : 'Ser alt og retter; mail ved nye løsninger'}</div>
+              <div className="text-[11px] text-slate-500">{r === 'admin' ? 'Alt, også roller' : 'Ser alt og retter; mail ved nye løsninger'}</div>
             </button>
           ))}
         </div>
         <div>
-          <span className="text-xs text-slate-500">Retter i Runde 2</span>
+          <span className="text-xs text-slate-500">Retter besvarelser i</span>
           <div className="mt-1 flex flex-wrap gap-2">
             <Chip on={all} onClick={() => setAll(true)}>Alle emner</Chip>
             {TOPICS.map(([t, l]) => (
@@ -191,7 +191,7 @@ function StaffForm({ api, member, onDone }: { api: Api; member: StaffMember | nu
               <button onClick={() => setConfirm(false)} className="rounded-md px-2 py-1 text-xs hover:bg-slate-100">Nej</button>
             </>
           ) : (
-            <button onClick={() => setConfirm(true)} className="text-xs text-slate-500 hover:text-rose-700">Fjern fra holdet</button>
+            <button onClick={() => setConfirm(true)} className="text-xs text-slate-500 hover:text-rose-700">Fjern rollen</button>
           ))}
         </div>
         {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-rose-800">{error}</p>}

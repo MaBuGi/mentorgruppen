@@ -135,7 +135,7 @@ function Send({ api, hold, onSendt }: { api: Api; hold: Hold[]; onSendt: () => P
           ))}
         </select>
       </label>
-      {valgtLukket && <p className="font-semibold text-amber-800">Konceptet er lukket for de fleste elever. Giv det under <a href="#admin/loes-inden" className="underline">Løs inden</a> for at åbne det for en gruppe.</p>}
+      {valgtLukket && <p className="font-semibold text-amber-800">Konceptet er lukket for de fleste elever. Giv det under <a href="#admin/loes-inden" className="underline">Emner til grupper</a> for at åbne det for en gruppe.</p>}
       {besked.titel && (
         <div>
           <p className="mb-1 font-semibold">Sådan ser notifikationen ud</p>
@@ -239,7 +239,7 @@ function Raekke({ api, n, hent }: { api: Api; n: Notif; hent: () => Promise<void
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
             {n.link && <span>Åbner: {linkNavn(n.link)}</span>}
             {n.afsender && <span>Sendt af {n.afsender}</span>}
-            {n.type === 'loes' && n.aktiv && <a href="#admin/loes-inden" className="text-tc hover:underline">Ret under Løs inden</a>}
+            {n.type === 'loes' && n.aktiv && <a href="#admin/loes-inden" className="text-tc hover:underline">Ret under Emner til grupper</a>}
             {n.type === 'besked' && (sikker ? (
               <span className="ml-auto text-sm">
                 Fjern den fra elevernes klokke?{' '}

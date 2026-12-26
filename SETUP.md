@@ -118,11 +118,11 @@ Tider rettes i Table Editor → `contests` (`opens_at`, `closes_at`, `freeze_min
 Fanen **Runde 2** erstatter Konkurrence-fanen (holdkonkurrencens resultat ligger stadig under Admin → Konkurrence (arkiv)).
 20 åbne opgaver fra Abel 2. runde og finale, fem pr. emne (Algebra, Kombinatorik, Talteori, Geometri). Eleven uploader billeder
 af sin håndskrevne løsning (1–6 sider); en admin giver en vurdering (Løst / Delvist løst / Ikke løst endnu) og skriftlig feedback
-under Admin → Runde 2. Eleven ser feedbacken med et rødt badge og kan indsende en ny version.
+under Admin → Besvarelser. Eleven ser feedbacken med et rødt badge og kan indsende en ny version.
 
 Lager: billederne ligger i den **private** Supabase Storage-bucket `runde2` (aldrig i databasen og aldrig i GitHub-repoet, som er
 offentligt). Browseren skalerer hver side ned til højst 1800 px JPEG (≈ 0,2–0,5 MB) før upload; bucketten afviser filer over 3 MB
-og andet end billeder, og hver elev kan højst have 100 filer. Gratisplanens 1 GB rækker til ≈ 3000 sider. Admin → Runde 2 viser
+og andet end billeder, og hver elev kan højst have 100 filer. Gratisplanens 1 GB rækker til ≈ 3000 sider. Admin → Besvarelser viser
 forbruget. Admins ser billederne via signerede links, der gemmes i 50 min. i browseren (sparer båndbredde).
 
 ```
@@ -145,7 +145,7 @@ Hver af de 20 opgaver har (når videoerne er rendret):
 - **Animation** af opsætningen (15–40 s, ingen løsning). Den afspilles lydløst én gang, første gang mindst halvdelen af den er
   synlig, og bliver stående på sidste billede. »↻ Se igen« og afspillerens knapper afspiller den igen.
 - **Hint**-knap: viser opgavens *Idé* (`r2_keys.idea`) via `r2_hint()`. Første gang logges i `r2_hints`, og mentoren ser
-  »brugte hint« i Admin → Runde 2 (i listen og ved løsningen).
+  »brugte hint« i Admin → Besvarelser (i listen og ved løsningen).
 - **Vis løsning**: en løsningsvideo (1–3 min). Knappen vises først, når eleven har en løsning med feedback (`reviewed_at`
   sat), og databasen udleverer først da et link til videoen.
 
@@ -179,8 +179,8 @@ Udrulning 24/11 (efter at Runde 2 er udrullet):
 > **Udrulles først 24. november 2026**, samlet med resten (Runde 2, tema, navn). Indtil da: intet i Supabase, intet push.
 
 **Roller.** `admins` har nu en rolle: *admin* (alt) eller *assistent* (admin-adgang: ser alt og retter, men kan ikke ændre holdet).
-Admins styrer holdet under **Admin → Hold**: e-mail (den, personen logger ind med), rolle, hvilke Runde 2-emner personen retter
-(eller alle) og om der skal sendes mail ved nye løsninger. Assistenter lander på Admin → Runde 2 med deres egne emner valgt:
+Admins styrer holdet under **Admin → Roller**: e-mail (den, personen logger ind med), rolle, hvilke Runde 2-emner personen retter
+(eller alle) og om der skal sendes mail ved nye løsninger. Assistenter lander på Admin → Besvarelser med deres egne emner valgt:
 øverst *rettebunken* (hvor mange løsninger der venter, pr. emne og pr. opgave; et klik på en opgave viser kun dens løsninger),
 og tallet på Admin-fanen og i fanens titel er antallet i deres emner. Admins og assistenter kan selv slå mails til/fra og
 slå skrivebordsnotifikationer til (virker, mens siden er åben).
@@ -191,8 +191,8 @@ Mangler noget af opsætningen, sendes der intet, og indsendelser virker som før
 
 Afmelding: hver mail har et afmeldingslink (og List-Unsubscribe-headere, så Gmail viser en "Afmeld"-knap). Linket er signeret
 med `NOTIFY_SECRET`, virker uden login og slår kun mails fra for modtageren selv (`staff_unsubscribe`, kun for service-nøglen).
-Inde på siden kan alle (admins og assistenter) slå mails til/fra med afkrydsningsfeltet øverst i Admin → Runde 2, og en admin
-kan ændre det for andre under Admin → Hold.
+Inde på siden kan alle (admins og assistenter) slå mails til/fra med afkrydsningsfeltet øverst i Admin → Besvarelser, og en admin
+kan ændre det for andre under Admin → Roller.
 
 Opsætning (én gang):
 1. Database → Extensions: slå **pg_net** til (før `schema.sql` køres; ellers kør `schema.sql` igen bagefter).
@@ -211,7 +211,7 @@ visning (`web/src/tex/`: tex.ts oversætter LaTeX til HTML med KaTeX i browseren
 Teksten gemmes i `r2_submissions.tex`, evt. med billeder som figurer (`\includegraphics{billede1}`). Kladden ligger i elevens
 browser. Test: `node --test test/tex.test.mjs`. Kør schema.sql før siden udrulles.
 
-**LaTeX-knappen.** Under hver løsning i Admin → Runde 2. Knappen sætter løsningen i kø (`r2_latex_queue`, med signerede
+**LaTeX-knappen.** Under hver løsning i Admin → Besvarelser. Knappen sætter løsningen i kø (`r2_latex_queue`, med signerede
 billedlinks, gyldige en uge). LaTeX-workeren `tools/latex_worker.mjs` kører på en mentors PC, spørger hvert 15. sekund,
 transskriberer med Claude Code (`claude -p`, kun værktøjet Read, på mentorens Claude-abonnement: ingen API-nøgle, intet
 ekstra forbrug) og gemmer i `r2_submissions.latex`. Resultatet genbruges; det kan rettes i hånden, kopieres eller hentes som
@@ -298,7 +298,7 @@ markere vinkler og tegne linjer, cirkler og vinkler med musen. Elevens tegninger
 
 ## Løs inden …: opgaver pr. gruppe og klokken
 
-Admin → **Løs inden** (`AdminLektier.tsx`, tabellen `lektier`): vælg koncepter, evt. en besked og hvilket møde det er til.
+Admin → **Emner til grupper** (`AdminLektier.tsx`, tabellen `lektier`): vælg koncepter, evt. en besked og hvilket møde det er til.
 Koncepterne lyser i guld i gruppens træ, og eleverne får en notifikation i klokken (`Notifikationer.tsx`); der sendes ingen
 mail. *Gem uden ny besked* retter i stilhed. Et gråt eller skjult koncept åbnes kun for den gruppe, der får det.
 Tabellen `test_beskeder` giver enkelte elever påmindelsen "Lav testen senest inden <gruppens møde>" (rækker indsættes i SQL
@@ -318,7 +318,7 @@ Test: `test/lektier.test.mjs`.
 
 Admin → **Overblik** (`AdminOverblik.tsx`, `#admin/overblik`, data fra `admin_koncepter()`): scoreboard (1/2/3 point for en
 grøn/gul/rød opgave; samme opgave i flere koncepter tæller én gang; kun mentorer ser det), løste opgaver pr. felt, og pr.
-opgave: løst, prøvet, hint, indsendt løsning og feedback. Klik på en indsendt løsning for at åbne den i Runde 2.
+opgave: løst, prøvet, hint, indsendt løsning og feedback. Klik på en indsendt løsning for at åbne den i Besvarelser.
 Ugeopgaver (1. runde) er skjult i menuen, men findes på `#admin/ugeopgaver`. Test: `test/koncepter.test.mjs`.
 
 ## Google Kalender: gruppernes møder

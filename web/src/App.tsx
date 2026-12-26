@@ -27,7 +27,7 @@ import Indstillinger, { Menu } from './Indstillinger';
 // ugeopgaverne og elevernes fremskridt på #admin/ugeopgaver (skjult i menuen). Gamle links til #opgaver åbner Runde 2.
 // Strategier-fanen (indlejrede YouTube-videoer) er fjernet: YouTube viste reklamer. Ingen YouTube på siden.
 type Tab = 'trae' | 'koncept' | 'test' | 'tegn' | 'min' | 'ansog' | 'indstillinger' | 'admin';
-// #admin/r2/123 (link i notifikationsmailen) åbner Admin → Runde 2 med løsning 123.
+// #admin/r2/123 (link i notifikationsmailen) åbner Admin → Besvarelser med løsning 123.
 const tabFromHash = (): Tab => {
   const h = location.hash.replace('#', '').split('/')[0];
   // #ansog er den offentlige ansøgning til Runde 2-træningen; den virker også uden login.
@@ -100,7 +100,7 @@ export default function App() {
   useEffect(() => { void loadUser(); }, [loadUser]);
 
   // Admins og assistenter: tjek hvert minut for nye løsninger (tallet på Admin-fanen og i fanens titel), og vis en
-  // skrivebordsnotifikation, når der kommer flere, hvis man har slået det til (Admin → Runde 2).
+  // skrivebordsnotifikation, når der kommer flere, hvis man har slået det til (Admin → Besvarelser).
   useEffect(() => {
     if (!api || !staff) return;
     let last: number | null = null;

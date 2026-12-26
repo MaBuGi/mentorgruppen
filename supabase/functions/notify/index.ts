@@ -4,7 +4,7 @@
 //    tekst med antal ventende løsninger) bygges i databasen af r2_notification(); her sendes de bare over SMTP, hver med
 //    et afmeldingslink og List-Unsubscribe-headere (Gmail viser så en "Afmeld"-knap).
 // 2) GET/POST ?afmeld=<email>&t=<signatur>: afmelder modtageren med ét klik, uden login. Signaturen er HMAC-SHA256 af
-//    e-mailen med NOTIFY_SECRET, så ingen kan afmelde andre. Mails kan slås til igen under Admin → Runde 2.
+//    e-mailen med NOTIFY_SECRET, så ingen kan afmelde andre. Mails kan slås til igen under Admin → Besvarelser.
 //
 // Deploy uden JWT-tjek (linket i mailen har intet login):  supabase functions deploy notify --no-verify-jwt
 // Hemmeligheder: NOTIFY_SECRET (samme værdi som r2_notify_secret i Vault), SMTP_USER, SMTP_PASS (Gmail-app-adgangskode;
@@ -41,8 +41,8 @@ Deno.serve(async (req) => {
     if (!same(url.searchParams.get('t') ?? '', await sign(who, secret))) return text(403, 'Ugyldigt afmeldingslink.');
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     const { error } = await sb.rpc('staff_unsubscribe', { p_email: who });
-    if (error) return text(500, 'Noget gik galt. Slå mails fra under Admin → Runde 2 i stedet.');
-    return text(200, `Du får ikke flere mails om nye løsninger (${who}).\n\nVil du have dem igen, så slå dem til under Admin → Runde 2 på https://mabugi.github.io/mentorgruppen/#admin`);
+    if (error) return text(500, 'Noget gik galt. Slå mails fra under Admin → Besvarelser i stedet.');
+    return text(200, `Du får ikke flere mails om nye løsninger (${who}).\n\nVil du have dem igen, så slå dem til under Admin → Besvarelser på https://mabugi.github.io/mentorgruppen/#admin`);
   }
 
   if (req.method !== 'POST' || req.headers.get('x-notify-secret') !== secret) return text(403, 'forbidden');
