@@ -1689,6 +1689,10 @@ begin
                     where s.user_id = u.id and s.reviewed_at is null), '[]'::json),
         'tries', (select count(*) from public.r2_attempts a join public.r2_problems p on p.id = a.problem_id
                   where a.user_id = u.id and p.concept is not null),
+        -- Pr. koncept, så Træningsplaner kan holde Regneteknik udenfor.
+        'tries_koncept', coalesce((select json_object_agg(t.concept, t.antal) from (
+                    select p.concept, count(*) as antal from public.r2_attempts a join public.r2_problems p on p.id = a.problem_id
+                     where a.user_id = u.id and p.concept is not null group by p.concept) t), '{}'::json),
         'hints', (select count(*) from public.r2_hints h join public.r2_problems p on p.id = h.problem_id
                   where h.user_id = u.id and p.concept is not null),
         -- Til Overblik: brugte hint, opgaver med et forkert svar og den nyeste indsendte løsning pr. opgave.

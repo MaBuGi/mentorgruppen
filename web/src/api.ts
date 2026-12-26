@@ -54,6 +54,7 @@ export type KCheck = { rigtig: boolean; unlocked: boolean };
 export type AdminKUser = {
   user_id: string; has_account: boolean; name: string | null; email: string; goal: Niveau | null; // user_id: 'ansoegning-<id>' uden konto
   solved: string[]; pending: string[]; tries: number; hints: number; last_activity: string | null;
+  tries_koncept?: Record<string, number>; // forsøg pr. koncept (mangler, hvis databasen har en ældre admin_koncepter)
   application_id: number; hint_ids: string[]; tried: string[]; // tried = mindst ét forkert svar
   subs: { id: number; problem_id: string; verdict: Verdict | null; reviewed_at: string | null }[];
 };

@@ -3,10 +3,23 @@ import type { AdminKoncepter, AdminKUser, Api, Niveau } from './api';
 import { Card, Spinner } from './App';
 import { fmtDateTime } from './format';
 import { NIVEAU } from './koncepter/data';
-import Plan, { Bjaelke, NIV } from './koncepter/Plan';
+import Plan, { Bjaelke, NIV, iPlaner } from './koncepter/Plan';
 
 // Admin → Træningsplaner: hvordan hver elev klarer sig i koncept-opgaverne (træet), set i forhold til elevens mål fra
-// ansøgningen. Klik på en elev for at se hele planen (pr. sværhedsgrad og pr. felt).
+// ansøgningen. Regneteknik tæller ikke med. Klik på en elev for at se hele planen (pr. sværhedsgrad og pr. felt).
+// Fjerner Regneteknik-opgaverne fra opgavelisten og fra hver elevs løste, ventende, hint og forsøg.
+function udenRegneteknik(d: AdminKoncepter): AdminKoncepter {
+  const regne = new Set(d.problems.filter((p) => !iPlaner(p.concept)).map((p) => p.id));
+  const med = (id: string) => !regne.has(id);
+  return {
+    problems: d.problems.filter((p) => med(p.id)),
+    users: d.users.map((u) => ({
+      ...u, solved: u.solved.filter(med), pending: u.pending.filter(med), hints: u.hint_ids.filter(med).length,
+      tries: u.tries_koncept ? Object.entries(u.tries_koncept).reduce((s, [c, n]) => s + (iPlaner(c) ? n : 0), 0) : u.tries,
+    })),
+  };
+}
+
 type Sort = 'navn' | 'loest' | 'aktivitet' | 'maal';
 const MAAL_KORT: Record<Niveau, string> = { '1-2': 'Opg. 1–2', '3': 'Opg. 3', '4-5': 'Opg. 4–5' };
 
@@ -18,7 +31,7 @@ export default function AdminPlaner({ api }: { api: Api }) {
   const [valgt, setValgt] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    try { setData(await api.adminKoncepter()); setError(null); } catch (e) { setError((e as Error).message); }
+    try { setData(udenRegneteknik(await api.adminKoncepter())); setError(null); } catch (e) { setError((e as Error).message); }
   }, [api]);
   useEffect(() => {
     void load();
@@ -75,7 +88,7 @@ export default function AdminPlaner({ api }: { api: Api }) {
         <h2 className="text-lg font-semibold">Træningsplaner</h2>
         <p className="mt-1 text-sm text-slate-600">
           Fremdriften i koncept-opgaverne (træet) for elever, der har ansøgt om 2. runde, i forhold til deres mål fra ansøgningen. "Planen" er niveauerne op til og med
-          målet. {data.users.length} har ansøgt, {data.users.filter((u) => !u.has_account).length} har ikke oprettet en konto endnu, og {aktive} er gået i gang. Klik på en elev for at se hele planen.
+          målet. Regneteknik tæller ikke med. {data.users.length} har ansøgt, {data.users.filter((u) => !u.has_account).length} har ikke oprettet en konto endnu, og {aktive} er gået i gang. Klik på en elev for at se hele planen.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-slate-500">Mål:</span>

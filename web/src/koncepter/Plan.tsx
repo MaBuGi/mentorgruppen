@@ -23,16 +23,20 @@ const tom = (): Tal => ({ loest: 0, total: 0 });
 
 export type PlanOpgave = { id: string; concept: string | null; niveau: Niveau | null };
 
+// Regneteknik er grundtræning og tæller ikke med i træningsplanerne, heller ikke Regneteknik-testen (rtest-…).
+export const iPlaner = (concept: string | null) => !concept || (!concept.startsWith('rtest-') && koncept(concept)?.felt !== 'regneteknik');
+const PLAN_FELTER = FELTER.filter((f) => f.id !== 'regneteknik');
+
 export default function Plan({ name, sub, maal, problems, solved }: {
   name: string; sub?: string; maal: Niveau | null | undefined; problems: PlanOpgave[]; solved: Set<string>;
 }) {
   // Optælling pr. niveau og pr. felt × niveau.
   const { pr, felt } = useMemo(() => {
     const pr: Record<Niveau, Tal> = { '1-2': tom(), '3': tom(), '4-5': tom() };
-    const felt = Object.fromEntries(FELTER.map((f) => [f.id, { '1-2': tom(), '3': tom(), '4-5': tom() }])) as Record<Felt, Record<Niveau, Tal>>;
+    const felt = Object.fromEntries(PLAN_FELTER.map((f) => [f.id, { '1-2': tom(), '3': tom(), '4-5': tom() }])) as Record<Felt, Record<Niveau, Tal>>;
     for (const p of problems) {
       const k = p.concept ? koncept(p.concept) : undefined;
-      if (!k) continue;
+      if (!k || !iPlaner(k.id)) continue;
       const n = p.niveau ?? '1-2';
       const ok = solved.has(p.id) ? 1 : 0;
       for (const t of [pr[n], felt[k.felt][n]]) { t.total++; t.loest += ok; }
@@ -96,10 +100,8 @@ export default function Plan({ name, sub, maal, problems, solved }: {
 
       {/* Pr. felt */}
       <div className="grid gap-4 md:grid-cols-2">
-        {FELTER.map((f) => {
+        {PLAN_FELTER.map((f) => {
           const ikon = KONCEPTER.find((k) => k.felt === f.id)!.ikon;
-          // Regneteknik sammenlignes ikke med Georg Mohr-opgaver: kun farven, ingen "Som opg. …".
-          const gm = f.id !== 'regneteknik';
           const sum = NIV.reduce((s, n) => ({ loest: s.loest + felt[f.id][n].loest, total: s.total + felt[f.id][n].total }), tom());
           return (
             <div key={f.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" style={{ ['--f' as string]: feltFarve(f.id) }}>
@@ -114,9 +116,9 @@ export default function Plan({ name, sub, maal, problems, solved }: {
                 {NIV.map((n) => {
                   const t = felt[f.id][n];
                   return (
-                    <div key={n} className={'grid items-center gap-3 text-sm ' + (gm ? 'grid-cols-[6.5rem_1fr_3.5rem] ' : 'grid-cols-[0.5rem_1fr_3.5rem] ') + (iPlan(n) ? '' : 'opacity-55')}>
+                    <div key={n} className={'grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-3 text-sm ' + (iPlan(n) ? '' : 'opacity-55')}>
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: NIVEAU[n].farve }}>
-                        <span className="h-2 w-2 rounded-full" style={{ background: NIVEAU[n].farve }} />{gm && NIVEAU[n].navn}
+                        <span className="h-2 w-2 rounded-full" style={{ background: NIVEAU[n].farve }} />{NIVEAU[n].navn}
                       </span>
                       <Bjaelke t={t} farve={NIVEAU[n].farve} />
                       <span className="text-right text-xs tabular-nums text-slate-600">{t.total ? `${t.loest} / ${t.total}` : '–'}</span>

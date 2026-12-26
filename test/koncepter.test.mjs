@@ -160,6 +160,7 @@ assert.ok(!by['mathiasbuhlgilje@gmail.com'], 'admins er ikke med (har ikke ansø
 assert.deepEqual(by['eva@example.dk'].solved, ['r2/k-broeker/1']);
 assert.equal(by['eva@example.dk'].goal, '3');
 assert.equal(by['eva@example.dk'].tries, 2);
+assert.equal(Object.values(by['eva@example.dk'].tries_koncept).reduce((s, n) => s + n, 0), 2);
 assert.ok(!by['mia@example.dk'], 'elever uden ansøgning er ikke med');
 assert.equal(by['otto@example.dk'].goal, '4-5');
 await db.query(`insert into applications (name, email, school, grade, parent_email) values ('Mia', 'mia@example.dk', 'Skole', '1. g', 'f.mia@example.dk')`);
