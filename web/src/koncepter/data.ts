@@ -37,7 +37,7 @@ export const IKKE_TJEKKET = new Set([
 // Grå koncepter, der alligevel er åbne for nogle grupper (gruppens navn i Admin → Grupper), uden at være sat som Løs inden.
 export const AABNE_FOR: Record<string, string[]> = { modulaer: ['Gruppe 1'] };
 // Koncepter, der ikke vises i træet for nogen (heller ikke mentorer), medmindre de er valgt til gruppen i Admin → Løs inden.
-export const SKJULTE_KONCEPTER = new Set(['svaer-kombinatorik', 'svaer-talteori']);
+export const SKJULTE_KONCEPTER = new Set(['svaer-kombinatorik', 'svaer-talteori', 'svaer-geometri']);
 // Så mange lukkede koncepter ser eleverne højst på hver gren; resten af de lukkede er skjult.
 export const LUKKEDE_VIST = 2;
 // Grene, eleverne først ser, når de har løst nok opgaver i de felter, der står i krav (alle krav skal være opfyldt).
@@ -140,6 +140,7 @@ export const GRUND: Koncept[] = [
     { efter: 5, titel: 'Eulerlinjen og nipunktscirklen', fil: 'k6_euler', klip: 19 },
   ] },
   k('geometri', 'inversion', 'Inversion', 'Spejl i en cirkel: linjer bliver til cirkler.', 'inversion'),
+  k('geometri', 'svaer-geometri', 'Svær geometri', 'Sværere opgaver: hjælpepunkter, cirkler og multiplikation.', 'bjergtop'),
 
   { ...k('kombinatorik', 'taeldet', 'Tæl det!', 'Gange- og additionsprincippet, rækkefølge eller ej.', 'taeldet'), laer: [
     // Hver del af kombinatorik-oplægget kommer efter den første opgave, den handler om, og før den næste.
