@@ -95,8 +95,8 @@ export function adgang(d: KData, alt: boolean, foer: boolean): Adgang {
   const krav = SKJULTE_GRENE.krav.map((x) => ({ ...x, loest: loestIFelt(d, x.felt) }));
   const aabnet = alt || krav.every((x) => x.loest >= x.antal);
   // Lektier er altid åbne for gruppen, også et gråt koncept eller ét på en skjult gren (så vises grenen, men resten af
-  // den er stadig lukket).
-  const lektier = new Set(alt ? [] : lektieNu(d)?.koncepter);
+  // den er stadig lukket). Det gælder også Alpha-testere: deres emner må ikke stå grå eller mangle i træet.
+  const lektier = new Set(lektieNu(d)?.koncepter);
   const lukket = (f: Felt) => !aabnet && SKJULTE_GRENE.felter.includes(f);
   const skjult = (f: Felt) => lukket(f) && !KONCEPTER.some((k) => k.felt === f && lektier.has(k.id));
   const graa = (k: Koncept) => IKKE_TJEKKET.has(k.id) && !lektier.has(k.id) && !(d.gruppe && AABNE_FOR[k.id]?.includes(d.gruppe));
