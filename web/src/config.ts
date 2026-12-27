@@ -21,7 +21,7 @@ export const TIDER3 = {
   til: '2027-01-08',
   start: 16 * 60,
   slut: 20 * 60,
-  aabnet: '2026-12-27T13:14:55+01:00',
+  aabnet: '2026-12-27T13:52:07+01:00',
 };
 
 // Tidslinjen den dag, 'YYYY-MM-DD' (minutter efter midnat).
