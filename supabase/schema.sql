@@ -1982,7 +1982,8 @@ revoke all on function public.is_alpha(), public.admin_alpha(), public.admin_set
 grant execute on function public.is_alpha(), public.admin_alpha(), public.admin_set_alpha(text, boolean) to authenticated;
 
 -- ================================================================== Tider i juleferien (Min side → Mine tider)
--- Grupperne mødes online tre gange i juleferien (20/12 2026 – 2/1 2027; 1. møde 20.–22/12, 2. møde 26.–27/12, 3. møde ~2/1). Eleven markerer på Min side,
+-- Grupperne mødes online tre gange i juleferien (20/12 2026 – 2/1 2027; 1. møde 20.–22/12, 2. møde 26.–27/12, 3. møde ~2/1, eller 3.–8/1 for grupper, der ikke
+-- fik en tid inden: TIDER3 i web/src/config.ts). Eleven markerer på Min side,
 -- hvornår hun/han IKKE kan: hele dage eller tidsrum (kl. 8–22, kvarterer). Alt, der ikke er markeret, regnes som ledigt.
 -- Ét objekt pr. elev:  dage = {"2026-12-24": {"hele": true}, "2026-12-27": {"tider": [{"fra": 600, "til": 780, "note": "…"}]}}
 -- (fra/til i minutter efter midnat). Mentorerne ser alle svar under Admin → Tider og finder fælles ledige tider.
@@ -2034,8 +2035,8 @@ begin
     raise exception 'Ugyldige tider.';
   end if;
   for k, v in select * from jsonb_each(p_dage) loop
-    if k !~ '^\d{4}-\d{2}-\d{2}$' or k::date < date '2026-12-20' or k::date > date '2027-01-02' then
-      raise exception 'Datoen % er ikke i juleferien.', k;
+    if k !~ '^\d{4}-\d{2}-\d{2}$' or k::date < date '2026-12-20' or k::date > date '2027-01-08' then
+      raise exception 'Datoen % kan ikke markeres.', k;
     end if;
     if jsonb_typeof(v) <> 'object' then
       raise exception 'Ugyldige tider den %.', k;

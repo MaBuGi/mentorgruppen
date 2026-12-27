@@ -2,6 +2,7 @@
 // teaseren). Hele dage eller tidsrum på en tidslinje kl. 8–22: træk hen over linjen, eller tryk "+ Tidsrum".
 // Alt gemmes af sig selv (gem_tider); mentorerne ser svarene under Admin → Tider.
 // De valgte mødetider står øverst (eleven: Din gruppe; mentoren: Mødeplanen) og som blå blokke over dagens tidslinje.
+// Elever i en gruppe uden tid til 3. møde ser kun dagene 3.–8. januar (TIDER3; hverdage kl. 16–20). Mentoren ser alle dage.
 // Markerer man sig optaget i et møde, advares der. For mentoren også, når to gruppers møder overlapper.
 import { useEffect, useRef, useState } from 'react';
 import type { Api, Dage, DagTider, Tidsrum } from './api';
@@ -9,7 +10,7 @@ import DinGruppe from './DinGruppe';
 import JuleKoppen from './JuleKoppen';
 import Moedeplan from './Moedeplan';
 import { Card, Spinner } from './App';
-import { MOEDE_MINUTTER, TIDER } from './config';
+import { MOEDE_MINUTTER, TIDER, TIDER3, senTredje, svaretTredje, vindue } from './config';
 import { optaget } from './AdminTider';
 import { gruppeMoeder, harKonflikt, konflikt, konfliktTekst, startMin, type MoedeRef } from './moeder';
 
@@ -21,14 +22,15 @@ export const HELLIGDAGE: Record<string, string> = {
   '2026-12-31': 'Nytårsaften', '2027-01-01': 'Nytårsdag',
 };
 
-// Dagene i juleferien som 'YYYY-MM-DD' (uden tidszone-besvær: regnes i UTC).
-export function ferieDage(): string[] {
+// Dagene (juleferien, eller dagene til et sent 3. møde) som 'YYYY-MM-DD' (uden tidszone-besvær: regnes i UTC).
+export function ferieDage(p: { fra: string; til: string } = TIDER): string[] {
   const ud: string[] = [];
-  for (let d = new Date(TIDER.fra + 'T00:00:00Z'); d <= new Date(TIDER.til + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) {
+  for (let d = new Date(p.fra + 'T00:00:00Z'); d <= new Date(p.til + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) {
     ud.push(d.toISOString().slice(0, 10));
   }
   return ud;
 }
+export const alleDage = () => [...ferieDage(), ...ferieDage(TIDER3)];
 const UGEDAG = ['søndag', 'mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag'];
 const MDR = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 export const dagNavn = (d: string, kort = false) => {
@@ -57,18 +59,22 @@ type Status = 'henter' | 'gemt' | 'gemmer' | 'fejl' | 'ny';
 type DagMoede = { t: string; titel: string; advarsel: string | null };
 
 // De valgte mødetider: mentoren ser alle gruppers, eleven sin egen gruppes.
-function useMoeder(api: Api, staff: boolean): MoedeRef[] {
+// tredje: eleven skal svare på dagene til gruppens 3. møde (null: hentes endnu).
+function useMoeder(api: Api, staff: boolean): { moeder: MoedeRef[]; tredje: boolean | null; fejl: string | null } {
   const [moeder, setMoeder] = useState<MoedeRef[]>([]);
+  const [tredje, setTredje] = useState<boolean | null>(staff ? false : null);
+  const [fejl, setFejl] = useState<string | null>(null);
   useEffect(() => {
     if (staff) api.adminGrupper().then((gs) => setMoeder(gruppeMoeder(gs))).catch(() => {});
     else {
       api.minGruppe().then((m) => {
         const g = m.gruppe;
         setMoeder(g ? (['1', '2', '3'] as const).flatMap((nr) => (g.moeder[nr] ? [{ t: g.moeder[nr]!, g: 0, navn: g.navn, nr }] : [])) : []);
-      }).catch(() => {});
+        setTredje(!!g && senTredje(g.moeder));
+      }).catch((e) => setFejl((e as Error).message));
     }
   }, [api, staff]);
-  return moeder;
+  return { moeder, tredje, fejl };
 }
 
 export default function Tider({ api, name, alene, staff = false }: { api: Api; name: string; alene?: boolean; staff?: boolean }) {
@@ -81,7 +87,7 @@ export default function Tider({ api, name, alene, staff = false }: { api: Api; n
   const [faerdig, setFaerdig] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const senest = useRef<{ dage: Dage; bem: string } | null>(null);
-  const moeder = useMoeder(api, staff);
+  const { moeder, tredje, fejl: gruppeFejl } = useMoeder(api, staff);
 
   useEffect(() => {
     api.mineTider().then((m) => {
@@ -120,7 +126,8 @@ export default function Tider({ api, name, alene, staff = false }: { api: Api; n
   });
 
   if (fejl && !dage) return <Card className="mx-auto max-w-3xl text-sm text-red-700">{fejl}</Card>;
-  if (!dage) return <Spinner />;
+  if (gruppeFejl) return <Card className="mx-auto max-w-3xl text-sm text-red-700">{gruppeFejl}</Card>;
+  if (!dage || tredje === null) return <Spinner />;
   if (!maa) {
     return (
       <Card className="mx-auto max-w-xl text-center">
@@ -130,7 +137,9 @@ export default function Tider({ api, name, alene, staff = false }: { api: Api; n
     );
   }
 
-  const alle = ferieDage();
+  const alle = staff ? alleDage() : ferieDage(tredje ? TIDER3 : TIDER);
+  // Et svar fra før 3.–8. januar kom på tæller ikke som svar på de dage.
+  const visStatus = tredje && status === 'gemt' && !svaretTredje(gemtKl) ? 'ny' : status;
   const saetDag = (d: string, v: DagTider | null) => {
     const ny = { ...dage };
     if (!v || (!v.hele && !v.tider?.length)) delete ny[d]; else ny[d] = v;
@@ -156,7 +165,7 @@ export default function Tider({ api, name, alene, staff = false }: { api: Api; n
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         {!alene && <a href="#min" className="text-sm text-slate-500 hover:underline">← Min side</a>}
-        <h1 className="mt-1 text-2xl font-bold">Mine tider i juleferien</h1>
+        <h1 className="mt-1 text-2xl font-bold">{tredje ? 'Mine tider: jeres 3. møde' : 'Mine tider i juleferien'}</h1>
       </div>
 
       {/* De valgte mødetider: mentoren ser alle gruppers (med advarsler), eleven sin gruppe. */}
@@ -166,8 +175,13 @@ export default function Tider({ api, name, alene, staff = false }: { api: Api; n
       <Card className="space-y-3 border-l-4 border-l-tc">
         {staff ? (
           <p>
-            Hej {name.split(' ')[0]}. Marker, hvornår du <b>ikke</b> kan holde møde i juleferien. Mødeplanen ovenfor og
+            Hej {name.split(' ')[0]}. Marker, hvornår du <b>ikke</b> kan holde møde i juleferien og 3.–8. januar. Mødeplanen ovenfor og
             {' '}Admin → Grupper advarer, hvis et gruppemøde ligger, hvor du er optaget, eller oven i et andet gruppemøde.
+          </p>
+        ) : tredje ? (
+          <p>
+            Hej {name.split(' ')[0]}. Din gruppes <b>3. møde</b> (1,5 time online) skal ligge mellem <b>søndag 3. og fredag 8. januar</b>,
+            på hverdagene mellem kl. 16 og 20. Marker de tidspunkter, hvor du <b>ikke</b> kan, så vi kan finde en tid, der passer alle.
           </p>
         ) : <p>
           Hej {name.split(' ')[0]}. Du kommer i en gruppe på 3–5 elever, og I mødes online <b>tre gange á 1,5 time</b> mellem
@@ -177,11 +191,12 @@ export default function Tider({ api, name, alene, staff = false }: { api: Api; n
           <li><b>Træk</b> hen over en dags tidslinje for at markere, at du skal noget (fx julefrokost, arbejde, rejse).</li>
           <li>Tryk <b>Hele dagen</b>, hvis du ikke kan den dag.</li>
           <li>Alt, du ikke markerer, regner vi med, at du kan. Det gemmes af sig selv.</li>
+          {tredje && <li>Kan du alle dage? Så tryk bare <b>Færdig</b> nederst, så vi ved, at du har svaret.</li>}
           {moeder.length > 0 && <li>De <b className="text-tc">blå</b> felter over tidslinjen er {staff ? 'gruppernes' : 'jeres'} valgte mødetider.</li>}
         </ul>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          <span className="font-semibold text-amber-400">Senest {TIDER.frist}</span>
-          <GemStatus status={status} kl={gemtKl} />
+          {!staff && <span className="font-semibold text-amber-400">{tredje ? 'Svar hurtigst muligt' : `Senest ${TIDER.frist}`}</span>}
+          <GemStatus status={visStatus} kl={gemtKl} />
         </div>
         {fejl && <p className="text-sm text-red-700">{fejl}</p>}
       </Card>
@@ -206,7 +221,7 @@ export default function Tider({ api, name, alene, staff = false }: { api: Api; n
         </div>
         {faerdig && status === 'gemt' && (
           <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
-            Tak! Dine tider er gemt. Du kan altid komme tilbage og rette dem, indtil grupperne er lavet.
+            Tak! Dine tider er gemt. Du kan altid komme tilbage og rette dem{tredje ? ', indtil mødetiden er valgt' : ', indtil grupperne er lavet'}.
           </p>
         )}
       </Card>
@@ -227,6 +242,8 @@ function Dag({ dato, v, moeder, onChange }: { dato: string; v: DagTider | undefi
   const tider = v?.tider ?? [];
   const hele = !!v?.hele;
   const fest = HELLIGDAGE[dato];
+  const v0 = vindue(dato);
+  const nyFra = Math.max(12 * 60, v0.start);
   const weekend = [0, 6].includes(new Date(dato + 'T00:00:00Z').getUTCDay());
 
   const tilfoej = (t: Tidsrum) => {
@@ -251,7 +268,7 @@ function Dag({ dato, v, moeder, onChange }: { dato: string; v: DagTider | undefi
         </div>
         <div className="ml-auto flex items-center gap-2">
           {!hele && (
-            <button onClick={() => tilfoej({ fra: 12 * 60, til: 14 * 60 })}
+            <button onClick={() => tilfoej({ fra: nyFra, til: nyFra + 120 })}
               className="rounded-lg px-3 py-1.5 text-sm font-semibold ring-1 ring-slate-300 hover:bg-slate-50">+ Tidsrum</button>
           )}
           <button onClick={() => { setValgt(null); onChange(hele ? (tider.length ? { tider } : null) : { hele: true, tider }); }}
@@ -261,33 +278,34 @@ function Dag({ dato, v, moeder, onChange }: { dato: string; v: DagTider | undefi
           </button>
         </div>
       </div>
-      <Tidslinje tider={tider} hele={hele} valgt={valgt} onVaelg={setValgt} onNy={tilfoej} moeder={moeder} />
+      <Tidslinje vindue={v0} tider={tider} hele={hele} valgt={valgt} onVaelg={setValgt} onNy={tilfoej} moeder={moeder} />
       {moeder.filter((m) => m.advarsel).map((m) => (
         <p key={m.t + m.titel} className="mt-2 text-sm font-semibold text-amber-500">⚠ {m.advarsel}</p>
       ))}
       {!hele && valgt !== null && tider[valgt] && (
-        <Rediger key={`${valgt}-${tider[valgt].fra}-${tider[valgt].til}`} t={tider[valgt]} onGem={(t) => ret(valgt, t)} onSlet={() => ret(valgt, null)} onLuk={() => setValgt(null)} />
+        <Rediger vindue={v0} key={`${valgt}-${tider[valgt].fra}-${tider[valgt].til}`} t={tider[valgt]} onGem={(t) => ret(valgt, t)} onSlet={() => ret(valgt, null)} onLuk={() => setValgt(null)} />
       )}
     </div>
   );
 }
 
-function Tidslinje({ tider, hele, valgt, onVaelg, onNy, moeder }: {
-  tider: Tidsrum[]; hele: boolean; valgt: number | null; onVaelg: (i: number | null) => void; onNy: (t: Tidsrum) => void; moeder: DagMoede[];
+type Vindue = { start: number; slut: number };
+function Tidslinje({ vindue: vd, tider, hele, valgt, onVaelg, onNy, moeder }: {
+  vindue: Vindue; tider: Tidsrum[]; hele: boolean; valgt: number | null; onVaelg: (i: number | null) => void; onNy: (t: Tidsrum) => void; moeder: DagMoede[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [traek, setTraek] = useState<{ a: number; b: number } | null>(null);
-  const span = TIDER.slut - TIDER.start;
-  const pct = (m: number) => ((m - TIDER.start) / span) * 100;
+  const span = vd.slut - vd.start;
+  const pct = (m: number) => ((m - vd.start) / span) * 100;
   // Minuttet under musen; når man trækker mod højre, rundes op, så hele kvarteret under musen kommer med.
   const minut = (x: number, anker?: number) => {
     const r = ref.current!.getBoundingClientRect();
-    const m = TIDER.start + ((x - r.left) / r.width) * span;
+    const m = vd.start + ((x - r.left) / r.width) * span;
     const s = (anker !== undefined && m > anker ? Math.ceil : Math.floor)(m / TRIN) * TRIN;
-    return Math.min(TIDER.slut, Math.max(TIDER.start, s));
+    return Math.min(vd.slut, Math.max(vd.start, s));
   };
   const timer: number[] = [];
-  for (let h = TIDER.start / 60; h <= TIDER.slut / 60; h++) timer.push(h);
+  for (let h = vd.start / 60; h <= vd.slut / 60; h++) timer.push(h);
 
   const ned = (e: React.PointerEvent) => {
     if (hele || (e.target as HTMLElement).dataset.blok) return;
@@ -301,7 +319,7 @@ function Tidslinje({ tider, hele, valgt, onVaelg, onNy, moeder }: {
   const op = () => {
     if (!traek) return;
     let fra = Math.min(traek.a, traek.b), til = Math.max(traek.a, traek.b);
-    if (til - fra < MIN_LAENGDE) { fra = Math.floor(traek.a / 60) * 60; til = Math.min(TIDER.slut, fra + 60); }
+    if (til - fra < MIN_LAENGDE) { fra = Math.floor(traek.a / 60) * 60; til = Math.min(vd.slut, fra + 60); }
     setTraek(null);
     onNy({ fra, til });
   };
@@ -346,7 +364,7 @@ function Tidslinje({ tider, hele, valgt, onVaelg, onNy, moeder }: {
         {!hele && tider.map((t, i) => (
           <button key={i} data-blok="1" onClick={() => onVaelg(valgt === i ? null : i)} title={`${kl(t.fra)}–${kl(t.til)}${t.note ? ': ' + t.note : ''}`}
             className={'absolute inset-y-1 overflow-hidden rounded-md px-1.5 text-left text-xs font-semibold text-white ' + (valgt === i ? 'bg-rose-500 ring-2 ring-fg' : 'bg-rose-400 hover:bg-rose-500')}
-            style={{ left: `${pct(Math.max(t.fra, TIDER.start))}%`, width: `${pct(Math.min(t.til, TIDER.slut)) - pct(Math.max(t.fra, TIDER.start))}%`, color: '#16161e' }}>
+            style={{ left: `${pct(Math.max(t.fra, vd.start))}%`, width: `${pct(Math.min(t.til, vd.slut)) - pct(Math.max(t.fra, vd.start))}%`, color: '#16161e' }}>
             <span data-blok="1" className="block truncate leading-tight">{kl(t.fra)}–{kl(t.til)}</span>
             {t.note && <span data-blok="1" className="block truncate text-[10px] font-normal leading-tight">{t.note}</span>}
           </button>
@@ -357,7 +375,7 @@ function Tidslinje({ tider, hele, valgt, onVaelg, onNy, moeder }: {
         )}
       </div>
       <div className="relative mt-1 h-4 text-[10px] text-slate-500">
-        {timer.filter((h) => h % 2 === 0).map((h) => (
+        {timer.filter((h) => h % 2 === 0 || span <= 360).map((h) => (
           <span key={h} className="absolute -translate-x-1/2 tabular-nums" style={{ left: `${pct(h * 60)}%` }}>{h}</span>
         ))}
       </div>
@@ -365,21 +383,20 @@ function Tidslinje({ tider, hele, valgt, onVaelg, onNy, moeder }: {
   );
 }
 
-const MULIGE: number[] = [];
-for (let m = TIDER.start; m <= TIDER.slut; m += TRIN) MULIGE.push(m);
-
-function Rediger({ t, onGem, onSlet, onLuk }: { t: Tidsrum; onGem: (t: Tidsrum) => void; onSlet: () => void; onLuk: () => void }) {
+function Rediger({ vindue: vd, t, onGem, onSlet, onLuk }: { vindue: Vindue; t: Tidsrum; onGem: (t: Tidsrum) => void; onSlet: () => void; onLuk: () => void }) {
   const [note, setNote] = useState(t.note ?? '');
+  const mulige: number[] = [];
+  for (let m = vd.start; m <= vd.slut; m += TRIN) mulige.push(m);
   const sel = 'rounded-lg border border-slate-300 bg-white px-2 py-1.5 tabular-nums outline-none focus:border-tc';
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3 text-sm">
       <span>Optaget kl.</span>
       <select className={sel} value={t.fra} onChange={(e) => onGem({ ...t, fra: +e.target.value, til: Math.max(t.til, +e.target.value + TRIN), note })}>
-        {MULIGE.slice(0, -1).map((m) => <option key={m} value={m}>{kl(m)}</option>)}
+        {mulige.slice(0, -1).map((m) => <option key={m} value={m}>{kl(m)}</option>)}
       </select>
       <span>–</span>
       <select className={sel} value={t.til} onChange={(e) => onGem({ ...t, til: +e.target.value, fra: Math.min(t.fra, +e.target.value - TRIN), note })}>
-        {MULIGE.slice(1).map((m) => <option key={m} value={m}>{kl(m)}</option>)}
+        {mulige.slice(1).map((m) => <option key={m} value={m}>{kl(m)}</option>)}
       </select>
       <input value={note} maxLength={80} placeholder="Hvad skal du? (valgfrit)" onChange={(e) => setNote(e.target.value)}
         onBlur={() => { if (note !== (t.note ?? '')) onGem({ ...t, note }); }}

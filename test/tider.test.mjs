@@ -54,11 +54,16 @@ assert.equal(mine.bemaerkning, 'Jeg kan bedst om aftenen');
 assert.ok(mine.updated_at);
 ok('gem og hent: hele dage, tidsrum med note, tomme dage fjernes');
 
-await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2026-12-19': { hele: true } })], /ikke i juleferien/);
-await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2027-01-03': { hele: true } })], /ikke i juleferien/);
+await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2026-12-19': { hele: true } })], /kan ikke markeres/);
+await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2027-01-09': { hele: true } })], /kan ikke markeres/);
 await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2026-12-22': { tider: [{ fra: 700, til: 600 }] } })], /Ugyldigt tidsrum/);
 await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify({ '2026-12-22': { tider: [{ fra: 601, til: 700 }] } })], /Ugyldigt tidsrum/);
 await fails('eva', `select gem_tider($1::jsonb, null)`, [JSON.stringify([1])], /Ugyldige tider/);
+const foer = mine.dage;
+await gem('eva', { ...foer, '2027-01-03': { hele: true }, '2027-01-08': { tider: [{ fra: 960, til: 1200 }] } }, 'Jeg kan bedst om aftenen');
+assert.deepEqual((await one('eva', `select mine_tider() as r`)).dage, { ...foer, '2027-01-03': { hele: true }, '2027-01-08': { tider: [{ fra: 960, til: 1200, note: null }] } });
+await gem('eva', foer, 'Jeg kan bedst om aftenen');
+ok('3.–8. januar (sent 3. møde) kan markeres, og de gamle dage bevares');
 ok('afviser datoer uden for juleferien og skæve tidsrum');
 
 await fails('eva', `select admin_tider()`, [], /Kun for administratorer/);

@@ -4,8 +4,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AdminTider as Data, Api, Dage, Tidsrum } from './api';
 import { Card, Spinner } from './App';
-import { TIDER } from './config';
-import { HELLIGDAGE, dagNavn, ferieDage, flet, kl } from './Tider';
+import { TIDER, vindue } from './config';
+import { HELLIGDAGE, alleDage, dagNavn, flet, kl } from './Tider';
 
 const MOEDE = 90; // minutter
 
@@ -21,14 +21,15 @@ export function optaget(dage: Dage, d: string): Tidsrum[] {
 }
 
 // Ledige tidsrum på mindst MOEDE minutter, hvor ingen af de valgte er optaget.
-function ledige(busy: Tidsrum[]): Tidsrum[] {
+function ledige(busy: Tidsrum[], dag: string): Tidsrum[] {
+  const { start, slut } = vindue(dag);
   const ud: Tidsrum[] = [];
-  let t = TIDER.start;
+  let t = start;
   for (const b of flet(busy.map((x) => ({ fra: x.fra, til: x.til })))) {
     if (b.fra - t >= MOEDE) ud.push({ fra: t, til: b.fra });
     t = Math.max(t, b.til);
   }
-  if (TIDER.slut - t >= MOEDE) ud.push({ fra: t, til: TIDER.slut });
+  if (slut - t >= MOEDE) ud.push({ fra: t, til: slut });
   return ud;
 }
 
@@ -36,7 +37,7 @@ export default function AdminTider({ api }: { api: Api }) {
   const [data, setData] = useState<Data | null>(null);
   const [fejl, setFejl] = useState<string | null>(null);
   const [valgte, setValgte] = useState<Set<number>>(new Set());
-  const dage = useMemo(ferieDage, []);
+  const dage = useMemo(alleDage, []);
 
   useEffect(() => {
     const hent = () => api.adminTider().then(setData).catch((e) => setFejl((e as Error).message));
@@ -59,7 +60,7 @@ export default function AdminTider({ api }: { api: Api }) {
           <span className="text-sm"><b className="tabular-nums">{svaret}</b> af <b className="tabular-nums">{data.length}</b> har svaret</span>
           <span className="text-sm text-slate-500">Frist: {TIDER.frist}</span>
         </div>
-        <p className="text-sm text-slate-500">Rød = optaget. Sæt flueben ved 2–5 elever for at se de tider, hvor de alle kan (mindst 1,5 time, kl. {TIDER.start / 60}–{TIDER.slut / 60}).</p>
+        <p className="text-sm text-slate-500">Rød = optaget. Sæt flueben ved 2–5 elever for at se de tider, hvor de alle kan (mindst 1,5 time, kl. {TIDER.start / 60}–{TIDER.slut / 60}; 4.–8. januar kl. 16–20). Dagene fra 3. januar er kun til de grupper, der mangler en tid til 3. møde; hvem der har svaret på dem, står under Admin → Grupper.</p>
         {svaret < data.length && (
           <p className="text-sm text-slate-500">Mangler: {data.filter((a) => !a.updated_at).map((a) => a.name).join(', ')}</p>
         )}
@@ -133,7 +134,7 @@ function Faelles({ gruppe, dage, onRyd }: { gruppe: Data; dage: string[]; onRyd:
       )}
       <div className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
         {dage.map((d) => {
-          const l = ledige(gruppe.flatMap((a) => optaget(a.dage, d)));
+          const l = ledige(gruppe.flatMap((a) => optaget(a.dage, d)), d);
           return (
             <div key={d} className="flex gap-3 border-t border-slate-200 py-1">
               <span className={'w-28 shrink-0 ' + (l.length ? 'font-semibold' : 'text-slate-500 opacity-60')}>{dagNavn(d, true)}</span>

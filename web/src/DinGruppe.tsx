@@ -49,7 +49,7 @@ function Kort({ gruppe }: { gruppe: MinGruppe['gruppe'] }) {
               return (
                 <li key={i} className={'flex flex-wrap items-center gap-x-2 ' + (slut ? 'text-slate-500 line-through' : '')}>
                   <span className="w-16 text-slate-500">Møde {i + 1}:</span>
-                  <span className={er ? 'font-semibold' : ''}>{t ? moedeTid(t) : 'kommer snart'}</span>
+                  <span className={er ? 'font-semibold' : ''}>{t ? moedeTid(t) : i === 2 ? <>findes 3.–8. januar: <a href="#min/tider" className="font-semibold text-tc underline">marker, hvornår du ikke kan</a></> : 'kommer snart'}</span>
                   {er && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Næste</span>}
                 </li>
               );
