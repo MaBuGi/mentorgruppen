@@ -321,6 +321,16 @@ grøn/gul/rød opgave; samme opgave i flere koncepter tæller én gang; kun ment
 opgave: løst, prøvet, hint, indsendt løsning og feedback. Klik på en indsendt løsning for at åbne den i Besvarelser.
 Ugeopgaver (1. runde) er skjult i menuen, men findes på `#admin/ugeopgaver`. Test: `test/koncepter.test.mjs`.
 
+## Koncepter: videoer med undertekster, musik og kommentarer
+Fanen Koncepter viser videoerne, og konceptets opgaver ligger rundt om afspilleren. Alle elever ser alle synlige videoer; opgaverne følger de samme låse som i Træet.
+- **Første gang:** kør `supabase/schema.sql` i SQL Editor **før** push (tabellerne `k_videoer` og `k_video_kommentarer`, bucket `koncept_video`).
+- **Læg en video op:** Admin → Videoer → Ny video. Store filer (OBS) komprimeres i browseren først; Supabase Free tager højst 50 MB pr. fil. Nye videoer er skjult, til man trykker "Vis for elever".
+- **Undertekster:** `uv run --no-project --with faster-whisper tools/undertekster.py video.mp4 --ord "fagord i videoen"` laver en `.vtt`. Læs den igennem, og vælg den i formularen.
+- **Musik:** `web/public/musik` og `web/src/koncepter/musik.ts`. Kun musik, vi må bruge (nu Scott Buckley, CC BY 4.0). Krediteringen under afspilleren skal blive stående.
+- **Kommentarer:** "Anonymt" kan kun læses af mentorer, og databasen gemmer ikke, hvem der skrev. "Med navn" kan læses af alle på siden.
+- **Trafik:** Supabase Free har 5 GB om måneden. En video på 12 min fylder ca. 15-25 MB.
+- Test: `cd test && node kvideo.test.mjs`
+
 ## Google Kalender: gruppernes møder
 
 Edge Function `kalender` (`supabase/functions/kalender`, deployet uden JWT-tjek) giver alle valgte mødetider som JSON

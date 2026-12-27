@@ -48,6 +48,15 @@ export type KStatus = {
   opened_at: string | null; unlocked: boolean;
   ens_fra?: string | null; // samme opgave er allerede løst et andet sted i træet (den opgaves id)
 };
+// Koncepter-videoerne (Admin → Videoer). fil og miniature er stier i bucket 'koncept_video'.
+export type KVideo = {
+  id: number; koncept: string; titel: string; beskrivelse: string | null; fil: string; miniature: string | null; varighed: number;
+  undertekster: string | null; // WebVTT
+  musik: string | null;        // id i koncepter/musik.ts
+  opgaver: string[];           // opgaverne rundt om videoen (højst 8); tom = de første
+  nr: number; synlig: boolean; oprettet: string;
+};
+export type KVideoKommentar = { id: string; tekst: string; oprettet: string; anonym: boolean; navn: string | null; min: boolean };
 export type KCheck = { rigtig: boolean; unlocked: boolean };
 // Admin → Overblik og Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne. subs = nyeste løsning pr. opgave.
 // ens: samme værdi = samme opgave i flere koncepter.
@@ -192,6 +201,15 @@ export interface Api {
   r2Hint(problem: string): Promise<string>; // opgavens idé (HTML); logges, så mentoren kan se det
   r2Video(problem: string, kind: R2VideoKind): Promise<string | null>; // signeret link, eller null (ingen adgang/ingen video)
   kVideo(path: string): Promise<string | null>; // koncept-video i r2_media, fx 'koncept/pascal/del1.mp4'
+  kVideoer(): Promise<KVideo[]>; // eleverne får kun de synlige
+  kVideoFil(sti: string): Promise<string | null>; // midlertidigt link til video eller miniature
+  kVideoKommentarer(video: number): Promise<KVideoKommentar[]>; // nyeste først; de anonyme får kun mentorer
+  kVideoKommenter(video: number, tekst: string, anonym: boolean): Promise<void>;
+  kVideoKommentarSlet(id: string): Promise<void>;
+  adminKVideoUpload(sti: string, fil: Blob): Promise<void>;
+  adminKVideoGem(id: number | null, v: Omit<KVideo, 'id' | 'oprettet'>): Promise<number>;
+  adminKVideoSletFiler(stier: string[]): Promise<void>;
+  adminKVideoSlet(id: number): Promise<void>; // også filerne og kommentarerne
   adminKoncepter(): Promise<AdminKoncepter>;
   mitMaal(): Promise<Niveau | null>; // målet fra ansøgningen (opg. 1–2, 3 eller 4–5), eller null
   kStatus(): Promise<KStatus[]>; // koncept-opgaverne: egen status
@@ -493,6 +511,53 @@ export function supabaseApi(url: string, key: string): Api {
       if (error || !data?.signedUrl) return null;
       videos.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60e3 });
       return data.signedUrl;
+    },
+    async kVideoer() {
+      const { data, error } = await sb.from('k_videoer').select('*');
+      fail(error);
+      return data ?? [];
+    },
+    async kVideoFil(sti) {
+      const noegle = `koncept_video:${sti}`;
+      const hit = videos.get(noegle);
+      if (hit && hit.until > Date.now()) return hit.url;
+      const { data, error } = await sb.storage.from('koncept_video').createSignedUrl(sti, 6 * 3600);
+      if (error || !data?.signedUrl) return null;
+      videos.set(noegle, { url: data.signedUrl, until: Date.now() + 3 * 3600e3 }); // mindst 3 timer tilbage at se videoen i
+      return data.signedUrl;
+    },
+    async kVideoKommentarer(video) {
+      const { data, error } = await sb.rpc('kvideo_kommentarer', { p_video: video });
+      fail(error);
+      return data as KVideoKommentar[];
+    },
+    async kVideoKommenter(video, tekst, anonym) {
+      const { error } = await sb.rpc('kvideo_kommenter', { p_video: video, p_tekst: tekst, p_anonym: anonym });
+      fail(error);
+    },
+    async kVideoKommentarSlet(id) {
+      const { error } = await sb.rpc('kvideo_kommentar_slet', { p_id: id });
+      fail(error);
+    },
+    async adminKVideoUpload(sti, fil) {
+      const { error } = await sb.storage.from('koncept_video').upload(sti, fil, { contentType: fil.type, cacheControl: '31536000', upsert: false });
+      if (error) throw new Error(`Upload fejlede: ${error.message}`);
+    },
+    async adminKVideoGem(id, v) {
+      const { data, error } = await sb.rpc('admin_kvideo_gem', { p_id: id, p: v });
+      fail(error);
+      return data as number;
+    },
+    async adminKVideoSletFiler(stier) {
+      if (!stier.length) return;
+      const { error } = await sb.storage.from('koncept_video').remove(stier);
+      fail(error);
+    },
+    async adminKVideoSlet(id) {
+      const { data, error } = await sb.rpc('admin_kvideo_slet', { p_id: id });
+      fail(error);
+      const { error: e } = await sb.storage.from('koncept_video').remove(data as string[]);
+      fail(e);
     },
     async adminKoncepter() {
       const { data, error } = await sb.rpc('admin_koncepter');

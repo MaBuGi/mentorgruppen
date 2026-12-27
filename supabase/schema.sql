@@ -2712,3 +2712,172 @@ revoke all on function public.admin_lektier(), public.admin_lektie_gem(bigint, t
   public.admin_lektie_fjern(bigint), public.mine_notifikationer(), public.notif_set(boolean) from public, anon;
 grant execute on function public.admin_lektier(), public.admin_lektie_gem(bigint, text[], text, text, boolean),
   public.admin_lektie_fjern(bigint), public.mine_notifikationer(), public.notif_set(boolean) to authenticated;
+
+-- ================================================================== Koncepter: videoer med undertekster og kommentarer
+-- Fanen Koncepter viser videoerne, og mentorerne lægger dem op i Admin → Videoer. Filerne (mp4 + miniature) ligger i den
+-- PRIVATE bucket 'koncept_video' og hentes med signerede links. En video er skjult for eleverne, til synlig = true.
+create table if not exists public.k_videoer (
+  id           bigint generated always as identity primary key,
+  koncept      text not null check (koncept ~ '^[a-z0-9-]{1,60}$'),       -- id i web/src/koncepter/data.ts
+  titel        text not null check (char_length(btrim(titel)) between 1 and 120),
+  beskrivelse  text check (char_length(beskrivelse) <= 1000),
+  fil          text not null unique,
+  miniature    text,
+  varighed     numeric not null check (varighed > 0),                     -- sekunder
+  undertekster text check (char_length(undertekster) <= 200000),          -- WebVTT
+  musik        text check (char_length(musik) <= 40),                     -- nøgle i web/src/koncepter/musik.ts; null = ingen
+  opgaver      text[] not null default '{}' check (cardinality(opgaver) <= 8), -- opgaverne rundt om videoen; tom = de første
+  nr           int not null default 0,
+  synlig       boolean not null default false,
+  oprettet     timestamptz not null default now()
+);
+alter table public.k_videoer enable row level security;
+revoke all on public.k_videoer from anon, authenticated;
+grant select on public.k_videoer to authenticated;
+drop policy if exists k_videoer_read on public.k_videoer;
+create policy k_videoer_read on public.k_videoer for select to authenticated using (synlig or public.is_admin());
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('koncept_video', 'koncept_video', false, 52428800, array['video/mp4', 'image/jpeg'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+-- Som funktion: et opslag direkte i policyen giver "infinite recursion" sammen med r2_upload (elevernes billeder).
+create or replace function public.k_video_allowed(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin() or exists (select 1 from public.k_videoer v where v.synlig and p_name in (v.fil, v.miniature));
+$$;
+revoke all on function public.k_video_allowed(text) from public, anon;
+grant execute on function public.k_video_allowed(text) to authenticated;
+drop policy if exists k_video_read on storage.objects;
+create policy k_video_read on storage.objects for select to authenticated
+  using (bucket_id = 'koncept_video' and public.k_video_allowed(name));
+drop policy if exists k_video_upload on storage.objects;
+create policy k_video_upload on storage.objects for insert to authenticated
+  with check (bucket_id = 'koncept_video' and public.is_admin());
+drop policy if exists k_video_delete on storage.objects;
+create policy k_video_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'koncept_video' and public.is_admin());
+
+-- Opret (p_id null) eller ret en video. Returnerer id.
+create or replace function public.admin_kvideo_gem(p_id bigint, p jsonb) returns bigint
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v public.k_videoer;
+  r bigint;
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  v := jsonb_populate_record(null::public.k_videoer, p);
+  v.opgaver := coalesce(v.opgaver, '{}');
+  if exists (select 1 from unnest(v.opgaver) o where not exists (
+      select 1 from public.r2_problems q where q.id = o and q.concept = v.koncept)) then
+    raise exception 'En af opgaverne hører ikke til konceptet.';
+  end if;
+  if p_id is null then
+    insert into public.k_videoer (koncept, titel, beskrivelse, fil, miniature, varighed, undertekster, musik, opgaver, nr, synlig)
+    values (v.koncept, btrim(v.titel), nullif(btrim(v.beskrivelse), ''), v.fil, v.miniature, v.varighed, nullif(v.undertekster, ''),
+            v.musik, v.opgaver, coalesce(v.nr, 0), coalesce(v.synlig, false))
+    returning id into r;
+  else
+    update public.k_videoer set koncept = v.koncept, titel = btrim(v.titel), beskrivelse = nullif(btrim(v.beskrivelse), ''),
+        fil = v.fil, miniature = v.miniature, varighed = v.varighed, undertekster = nullif(v.undertekster, ''), musik = v.musik,
+        opgaver = v.opgaver, nr = coalesce(v.nr, 0), synlig = coalesce(v.synlig, false)
+     where id = p_id returning id into r;
+    if r is null then
+      raise exception 'Videoen findes ikke.';
+    end if;
+  end if;
+  return r;
+end;
+$$;
+
+-- Slet en video (og kommentarerne). Returnerer filerne, som siden derefter sletter i Storage.
+create or replace function public.admin_kvideo_slet(p_id bigint) returns text[]
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  r text[];
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  delete from public.k_videoer where id = p_id returning array_remove(array[fil, miniature], null) into r;
+  return coalesce(r, '{}');
+end;
+$$;
+
+-- Kommentarer. Med navn: alle, der kan se videoen, kan se dem. Anonyme: kun mentorerne ser dem, og databasen gemmer ikke,
+-- hvem der skrev (user_id er null, og kun datoen gemmes, ikke klokkeslættet), så heller ikke mentorerne kan slå det op.
+create table if not exists public.k_video_kommentarer (
+  id       uuid primary key default gen_random_uuid(),
+  video_id bigint not null references public.k_videoer(id) on delete cascade,
+  user_id  uuid references auth.users(id) on delete cascade, -- null = anonym
+  tekst    text not null check (char_length(btrim(tekst)) between 1 and 2000),
+  oprettet timestamptz not null
+);
+create index if not exists k_video_kommentarer_idx on public.k_video_kommentarer (video_id);
+alter table public.k_video_kommentarer enable row level security;
+revoke all on public.k_video_kommentarer from anon, authenticated;
+-- Ingen policies: alt går gennem funktionerne nedenfor.
+
+create or replace function public.kvideo_kommentarer(p_video bigint) returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Log ind først.';
+  end if;
+  if not exists (select 1 from public.k_videoer v where v.id = p_video and (v.synlig or public.is_admin())) then
+    return '[]'::json;
+  end if;
+  return coalesce((
+    select json_agg(json_build_object('id', c.id, 'tekst', c.tekst, 'oprettet', c.oprettet, 'anonym', c.user_id is null,
+                                      'navn', pr.display_name, 'min', c.user_id is not distinct from auth.uid())
+                    order by c.oprettet desc, c.id)
+      from public.k_video_kommentarer c left join public.profiles pr on pr.user_id = c.user_id
+     where c.video_id = p_video and (c.user_id is not null or public.is_admin())), '[]'::json);
+end;
+$$;
+
+create or replace function public.kvideo_kommenter(p_video bigint, p_tekst text, p_anonym boolean) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Log ind først.';
+  end if;
+  if not exists (select 1 from public.k_videoer v where v.id = p_video and (v.synlig or public.is_admin())) then
+    raise exception 'Videoen findes ikke.';
+  end if;
+  if char_length(btrim(coalesce(p_tekst, ''))) not between 1 and 2000 then
+    raise exception 'Kommentaren skal være på 1–2000 tegn.';
+  end if;
+  -- Grænser mod spam. For anonyme tælles pr. video, ikke pr. elev: en tæller pr. elev ville kunne afsløre afsenderen.
+  if p_anonym then
+    if (select count(*) from public.k_video_kommentarer where video_id = p_video and user_id is null
+          and oprettet >= date_trunc('day', now())) >= 50 then
+      raise exception 'Der er kommet mange kommentarer i dag. Prøv igen i morgen.';
+    end if;
+    insert into public.k_video_kommentarer (video_id, user_id, tekst, oprettet) values (p_video, null, btrim(p_tekst), date_trunc('day', now()));
+  else
+    if (select count(*) from public.k_video_kommentarer where user_id = auth.uid() and oprettet > now() - interval '1 day') >= 30 then
+      raise exception 'Du har skrevet mange kommentarer i dag. Prøv igen i morgen.';
+    end if;
+    insert into public.k_video_kommentarer (video_id, user_id, tekst, oprettet) values (p_video, auth.uid(), btrim(p_tekst), now());
+  end if;
+end;
+$$;
+
+-- Eleven kan slette sine egne kommentarer (med navn); mentorerne kan slette alle.
+create or replace function public.kvideo_kommentar_slet(p_id uuid) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  delete from public.k_video_kommentarer where id = p_id and (user_id = auth.uid() or public.is_admin());
+  if not found then
+    raise exception 'Kommentaren kan ikke slettes.';
+  end if;
+end;
+$$;
+
+revoke all on function public.admin_kvideo_gem(bigint, jsonb), public.admin_kvideo_slet(bigint), public.kvideo_kommentarer(bigint),
+  public.kvideo_kommenter(bigint, text, boolean), public.kvideo_kommentar_slet(uuid) from public, anon;
+grant execute on function public.admin_kvideo_gem(bigint, jsonb), public.admin_kvideo_slet(bigint), public.kvideo_kommentarer(bigint),
+  public.kvideo_kommenter(bigint, text, boolean), public.kvideo_kommentar_slet(uuid) to authenticated;

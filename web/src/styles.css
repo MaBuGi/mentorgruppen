@@ -368,3 +368,38 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
 .tex-fejl { color: var(--color-rose-700); background: var(--color-rose-50); border-radius: 0.25rem; padding: 0 0.25em; white-space: pre-wrap; }
 .tex-fejl[data-blok] { display: block; margin: 0.5em 0; padding: 0.4em 0.6em; }
 .tex-mangler { display: inline-block; border: 1px dashed var(--color-slate-300); border-radius: 0.25rem; padding: 1.2em 2em; font-size: 0.85em; }
+
+/* ================================================================ Koncepter: videoerne (web/src/koncepter/Videoer.tsx, Afspiller.tsx) */
+.videokort { transition: transform .25s cubic-bezier(.3,1.6,.5,1), box-shadow .25s, border-color .25s; }
+.videokort:hover, .videokort:focus-visible { transform: translateY(-6px) scale(1.015); border-color: var(--farve); box-shadow: 0 16px 34px -12px color-mix(in srgb, var(--farve) 55%, transparent); }
+.videokort .spilknap { animation: spil-puls 2.6s ease-in-out infinite; }
+@keyframes spil-puls { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--farve) 60%, transparent); } 60% { box-shadow: 0 0 0 16px transparent; } }
+.videomidte { animation: video-voks .55s cubic-bezier(.2,.9,.3,1) both; }
+@keyframes video-voks { from { opacity: 0; transform: scale(.72); } to { opacity: 1; transform: none; } }
+
+/* Mobil: boblerne på rækker under videoen. Bred skærm: i to søjler ved siden af (og evt. en række under). */
+.videofelt { display: grid; gap: 1rem; }
+.videomidte { order: -1; min-width: 0; }
+.videoside, .videobund { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem 1.25rem; }
+@media (min-width: 1024px) {
+  .videofelt { grid-template-columns: 7rem minmax(0, 1fr) 7rem; column-gap: 1.75rem; row-gap: 2.25rem; }
+  .videomidte { order: 0; }
+  .videoside { flex-direction: column; flex-wrap: nowrap; justify-content: space-around; align-items: center; }
+  .videobund { grid-column: 2; gap: 4rem; }
+}
+.boble { position: relative; z-index: 5; animation: boble-ud .7s cubic-bezier(.25,1.35,.45,1) both; }
+@keyframes boble-ud { from { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 0)) scale(.2); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
+a.boble:hover .boblecirkel, a.boble:focus-visible .boblecirkel { transform: scale(1.14); box-shadow: 0 0 0 6px color-mix(in srgb, var(--farve) 30%, transparent); }
+
+.afspiller-kant { box-shadow: 0 0 0 2px color-mix(in srgb, var(--farve) 55%, transparent), 0 18px 50px -18px color-mix(in srgb, var(--farve) 60%, transparent); }
+.tidslinje { appearance: none; height: 16px; background: transparent; cursor: pointer; }
+.tidslinje::-webkit-slider-runnable-track { height: 5px; border-radius: 9px; background: linear-gradient(to right, var(--farve) var(--p), rgb(255 255 255 / .5) var(--p), rgb(255 255 255 / .5) max(var(--p), var(--h)), rgb(255 255 255 / .22) max(var(--p), var(--h))); }
+.tidslinje::-moz-range-track { height: 5px; border-radius: 9px; background: linear-gradient(to right, var(--farve) var(--p), rgb(255 255 255 / .5) var(--p), rgb(255 255 255 / .5) max(var(--p), var(--h)), rgb(255 255 255 / .22) max(var(--p), var(--h))); }
+.tidslinje::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -4.5px; border-radius: 50%; background: #fff; }
+.tidslinje::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; }
+.afspiller:fullscreen video { max-height: 100vh; }
+/* Teksten "Hvad kan gøres bedre …" skal ligne en skygge (al anden tekst i mørkt tema er helt hvid). */
+.skygge-tekst::placeholder { color: color-mix(in srgb, var(--color-fg) 42%, transparent); opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .videokort, .videokort .spilknap, .videomidte, .boble { animation: none; transition: none; }
+}

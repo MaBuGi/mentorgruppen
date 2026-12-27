@@ -9,7 +9,7 @@ import seed from '../../supabase/seed.sql?raw';
 import konkStub from '../../test/konkurrence_stub.sql?raw';
 import r2Stub from '../../test/runde2_stub.sql?raw';
 import kStub from '../../test/koncepter_stub.sql?raw';
-import { r2Slug, type Api, type Gruppe, type Lektie, type ApplyResult, type LatexMeta, type LatexQueue, type User, type UdbakkeStatus } from './api';
+import { r2Slug, type Api, type Gruppe, type KVideo, type Lektie, type ApplyResult, type LatexMeta, type LatexQueue, type User, type UdbakkeStatus } from './api';
 
 // Konkurrencen: supabase/seed_konkurrence.sql, hvis den findes (gitignored), ellers en lille stub fra test/.
 const konkReal = import.meta.glob('../../supabase/seed_konkurrence.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -121,6 +121,11 @@ export async function mockApi(): Promise<Api> {
     const id = (await db.query<{ id: string }>(`select id from auth.users where email = $1`, [e])).rows[0].id;
     setUser({ id, email: e, hasPassword: e in passwords });
   }
+  const kFiler = new Map<string, string>(); // Koncepter-videoerne som blob-links
+  const sletKFiler = async (stier: string[]) => {
+    await q(`delete from storage.objects where bucket_id = 'koncept_video' and name = any($1)`, [stier]);
+    await db.query(`delete from mock_blobs where name = any($1)`, [stier.map((x) => `koncept_video/${x}`)]);
+  };
   const one = async <T>(sql: string, params: unknown[] = []) => (await q<{ r: T }>(sql, params))[0]?.r;
 
   return {
@@ -214,6 +219,28 @@ export async function mockApi(): Promise<Api> {
       const ok = await one<boolean>(`select r2_media_allowed($1) and exists (select 1 from storage.objects where bucket_id = 'r2_media' and name = $1) as r`, [path]);
       return ok ? `./r2-media/${path}` : null;
     },
+    kVideoer: async () => (await q<{ r: KVideo }>(`select to_json(v) as r from k_videoer v`)).map((x) => x.r),
+    async kVideoFil(sti) {
+      const hit = kFiler.get(sti);
+      if (hit) return hit;
+      if (!(await q(`select 1 from storage.objects where bucket_id = 'koncept_video' and name = $1`, [sti])).length) return null;
+      const d = (await db.query<{ data: string }>(`select data from mock_blobs where name = $1`, [`koncept_video/${sti}`])).rows[0]?.data;
+      if (!d) return null;
+      const url = URL.createObjectURL(await (await fetch(d)).blob());
+      kFiler.set(sti, url);
+      return url;
+    },
+    kVideoKommentarer: (video) => one(`select kvideo_kommentarer($1) as r`, [video]),
+    async kVideoKommenter(video, tekst, anonym) { await q(`select kvideo_kommenter($1, $2, $3)`, [video, tekst, anonym]); },
+    async kVideoKommentarSlet(id) { await q(`select kvideo_kommentar_slet($1)`, [id]); },
+    async adminKVideoUpload(sti, fil) {
+      await q(`insert into storage.objects (bucket_id, name, owner_id, metadata) values ('koncept_video', $1, auth.uid()::text, $2)`,
+        [sti, JSON.stringify({ size: fil.size, mimetype: fil.type })]);
+      await db.query(`insert into mock_blobs (name, data) values ($1, $2)`, [`koncept_video/${sti}`, await dataUrl(fil)]);
+    },
+    adminKVideoGem: (id, v) => one(`select admin_kvideo_gem($1, $2::jsonb) as r`, [id, JSON.stringify(v)]),
+    adminKVideoSletFiler: sletKFiler,
+    async adminKVideoSlet(id) { await sletKFiler(await one<string[]>(`select admin_kvideo_slet($1) as r`, [id])); },
     mitMaal: () => one(`select mit_maal() as r`),
     adminKoncepter: () => one(`select admin_koncepter() as r`),
     kStatus: () => one(`select koncept_status() as r`),
