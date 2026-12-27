@@ -110,7 +110,7 @@ export const INDUKTION: Laer[] = [
 <p><b>Skridt:</b> Antag at \(2^k\ge k+3\) for et \(k\ge3\). Så er
 \[2^{k+1}=2\cdot2^k\ge2(k+3)=2k+6\ge(k+1)+3.\ \square\]</p>` },
   ], s`
-<p>Svarene på de tre fortællinger finder og beviser du selv i opgaverne.</p>
+<p>Svaret på den første fortælling finder og beviser du selv i opgave 1.</p>
 <p>Vil du vise, at en påstand \(P(n)\) gælder for alle \(n\ge1\), er det nok at vise to ting:</p>
 <ol class="list-decimal space-y-1 pl-6">
 <li><b>Basis</b> (induktionsstart): \(P(1)\) er sand.</li>
@@ -119,7 +119,7 @@ export const INDUKTION: Laer[] = [
 <p>Som dominobrikker: den første vælter, og hver brik vælter den næste, så alle vælter.</p>
 <p>I skridtet skal du <em>bruge</em> antagelsen \(P(n)\). Gør du ikke det, er det et tegn på, at noget er galt (eller at du ikke behøvede induktion).</p>
 `),
-  slides(10, 'fuldstaendig', 'Fuldstændig induktion', [
+  slides(7, 'fuldstaendig', 'Fuldstændig induktion', [
     { paastand: s`Vis at ethvert naturligt tal er en sum af forskellige potenser af \(2\).`, bevis: s`
 <p>Vi tæller også en enkelt potens med som en sum (med ét led).</p>
 <p><b>Start:</b> \(1=2^0\).</p>
