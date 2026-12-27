@@ -157,6 +157,7 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
 }) {
   const admin = staff !== null;
   const kd = useKData(api);
+  const nyFane = useNyFane(tab === 'koncepter');
   // Hele træet (og Tegnebrættet) før 20/12: mentorer, Alpha-testere og alle, der har bestået Regneteknik-testen
   // (uanset hvornår). Ingen admin-adgang.
   const ts = testScore(kd);
@@ -178,7 +179,7 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
     <Shell
       nav={[
         { id: 'trae', label: 'Træet', icon: <IkonTrae /> },
-        { id: 'koncepter', label: 'Koncepter', icon: <IkonVideoer /> },
+        { id: 'koncepter', label: 'Koncepter', icon: <IkonVideoer />, ny: nyFane },
         ...(tegn ? [{ id: 'tegn', label: 'Tegnebræt', icon: <IkonTegn /> }] : []),
         { id: 'min', label: 'Min side', icon: <IkonMig />, badge: unseenK },
         ...(admin ? [{ id: 'admin', label: 'Admin', icon: <IkonAdmin />, badge: pending }] : []),
@@ -216,7 +217,19 @@ function KunTider({ api, name, email, onName }: { api: Api; name: string | null;
   return <Tider api={api} name={name} alene />;
 }
 
-type NavItem = { id: string; label: string; icon: React.ReactNode; badge?: number };
+type NavItem = { id: string; label: string; icon: React.ReactNode; badge?: number; ny?: boolean };
+const NyMaerke = () => <span className="ny-maerke rounded-full px-1.5 py-0.5 text-[10px] font-black leading-none tracking-wide">NY</span>;
+// Fanen Koncepter lyser med "NY", til den er åbnet første gang i denne browser. Fjern det igen, når den ikke er ny længere.
+const NY_KEY = 'mentorgruppen-koncepter-set';
+function useNyFane(aktiv: boolean): boolean {
+  const [ny, setNy] = useState(() => { try { return !localStorage.getItem(NY_KEY); } catch { return false; } });
+  useEffect(() => {
+    if (!aktiv) return;
+    setNy(false);
+    try { localStorage.setItem(NY_KEY, '1'); } catch { /* privat vindue */ }
+  }, [aktiv]);
+  return ny && !aktiv;
+}
 
 function Shell({ children, nav, active, onNav, right, klokke, menu, mock }: {
   children: React.ReactNode; nav?: NavItem[]; active?: string; onNav?: (id: string) => void; right?: React.ReactNode; klokke?: React.ReactNode; menu?: React.ReactNode; mock?: boolean;
@@ -247,7 +260,8 @@ function Shell({ children, nav, active, onNav, right, klokke, menu, mock }: {
           {nav.map((n) => (
             <button key={n.id} onClick={() => onNav!(n.id)}
               className={'relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ' + (active === n.id ? 'text-tc' : 'text-slate-500')}>
-              {n.icon}{n.label}
+              <span className={n.ny ? 'ny-ikon' : undefined}>{n.icon}</span>{n.label}
+              {n.ny && <span className="absolute left-[calc(50%+8px)] top-1"><NyMaerke /></span>}
               {!!n.badge && <span className="absolute right-[calc(50%-20px)] top-1 rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">{n.badge}</span>}
             </button>
           ))}
@@ -275,8 +289,9 @@ function TopNav({ items, active, onNav, className }: { items: NavItem[]; active:
       {items.map((n) => (
         <button key={n.id} ref={(el) => { refs.current[n.id] = el; }} onClick={() => onNav(n.id)}
           className={'group relative flex items-center gap-2 whitespace-nowrap px-3 text-sm font-semibold transition ' + (active === n.id ? 'text-fg' : 'text-slate-500 hover:text-fg')}>
-          <span className="transition group-hover:-translate-y-0.5 group-hover:scale-110">{n.icon}</span>
+          <span className="transition group-hover:-translate-y-0.5 group-hover:scale-110"><span className={'block ' + (n.ny ? 'ny-ikon' : '')}>{n.icon}</span></span>
           {n.label}
+          {n.ny && <NyMaerke />}
           {!!n.badge && <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{n.badge}</span>}
         </button>
       ))}

@@ -403,3 +403,9 @@ a.boble:hover .boblecirkel, a.boble:focus-visible .boblecirkel { transform: scal
 @media (prefers-reduced-motion: reduce) {
   .videokort, .videokort .spilknap, .videomidte, .boble { animation: none; transition: none; }
 }
+
+/* En ny fane i menuen: "NY" og et blødt lys om ikonet, til fanen er åbnet. */
+.ny-maerke { background: var(--color-gold); color: #16161e; animation: ny-lys 1.9s ease-out infinite; }
+.ny-ikon { color: var(--color-gold); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-gold) 75%, transparent)); }
+@keyframes ny-lys { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-gold) 70%, transparent); } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
+@media (prefers-reduced-motion: reduce) { .ny-maerke { animation: none; } }

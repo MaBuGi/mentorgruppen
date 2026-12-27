@@ -69,8 +69,8 @@ function Kort({ api, v, i }: { api: Api; v: KVideo; i: number }) {
       style={{ ['--farve' as string]: feltFarve(k.felt), animationDelay: `${i * 90}ms` }}>
       <div className="relative aspect-video overflow-hidden bg-[#1a1b26]">
         {billede && <img src={billede} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
-        <span className="absolute inset-0 grid place-items-center">
-          <span className="spilknap grid h-14 w-14 place-items-center rounded-full text-on-f shadow-lg transition group-hover:scale-110" style={{ background: 'var(--farve)' }}><IkonPlay className="ml-0.5 h-6 w-6" /></span>
+        <span className="absolute bottom-3 left-3">
+          <span className="spilknap grid h-12 w-12 place-items-center rounded-full text-on-f shadow-lg transition group-hover:scale-110" style={{ background: 'var(--farve)' }}><IkonPlay className="ml-0.5 h-6 w-6" /></span>
         </span>
         <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-[#ffffff]">{tid(v.varighed)}</span>
         {!v.synlig && <span className="absolute left-2 top-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-amber-950">Skjult for elever</span>}

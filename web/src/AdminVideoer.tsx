@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api, KVideo, R2Problem } from './api';
 import { Card, Spinner } from './App';
-import { fmtBytes } from './image';
+import { compressImage, fmtBytes } from './image';
 import Afspiller, { tid } from './koncepter/Afspiller';
 import Kommentarer from './koncepter/Kommentarer';
 import { FELTER, KONCEPTER, NIVEAU, feltFarve, koncept } from './koncepter/data';
@@ -208,6 +208,9 @@ function Formular({ api, probs, v, onFaerdig, onLuk }: { api: Api; probs: R2Prob
                   <button type="button" className={knap} onClick={() => setTil(afspil.current!.currentTime)}>Slut her: {tid(til ?? laengde)}</button>
                 </>}
               </div>
+              <label className="block text-sm font-semibold">Eller vælg et billede som miniature
+                <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) void compressImage(f, 1280, 0.85).then(setMini).catch((x) => setFejl((x as Error).message)); }} className="mt-1 block w-full text-sm font-normal" />
+              </label>
               {(miniUrl ?? gammelMini) && <img src={(miniUrl ?? gammelMini)!} alt="Miniature" className="w-48 rounded-lg ring-1 ring-slate-200" />}
               {fil && <p className="text-xs text-slate-500">{fmtBytes(fil.size)}. Fylder den for meget, komprimeres den her på computeren, før den lægges op. Det tager cirka halvt så lang tid, som videoen varer.{fra > 0 && ' Underteksterne skal passe til videoen, efter at starten er klippet af.'}</p>}
             </>
