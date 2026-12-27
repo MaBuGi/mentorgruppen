@@ -6,17 +6,18 @@ import { musik as findMusik, musikFil } from './musik';
 // Musikken er en selvstændig lydfil, der kører i ring og følger videoen (pause, spoling); videoen selv er uden musik.
 // Begge valg huskes i browseren.
 const huskKey = (k: string) => `mentorgruppen-video-${k}`;
-function useHusket(k: string): [boolean, (v: boolean) => void] {
-  const [v, setV] = useState(() => { try { return localStorage.getItem(huskKey(k)) === 'til'; } catch { return false; } });
-  return [v, (ny) => { setV(ny); try { localStorage.setItem(huskKey(k), ny ? 'til' : 'fra'); } catch { /* privat vindue */ } }];
+function useHusket(k: string, start = false): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState<boolean | null>(() => { try { const g = localStorage.getItem(huskKey(k)); return g === null ? null : g === 'til'; } catch { return null; } });
+  return [v ?? start, (ny) => { setV(ny); try { localStorage.setItem(huskKey(k), ny ? 'til' : 'fra'); } catch { /* privat vindue */ } }];
 }
 export const tid = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const FARTER = [1, 1.25, 1.5, 1.75, 2, 0.75];
 type IosVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 
-export default function Afspiller({ src, poster, vtt, musik, varighed, titel, onSlut, videoRef }: {
+export default function Afspiller({ src, poster, vtt, musik, varighed, titel, onSlut, videoRef, autostart }: {
   src: string; poster?: string | null; vtt: string | null; musik: string | null; varighed: number; titel: string; onSlut?: () => void;
   videoRef?: React.MutableRefObject<HTMLVideoElement | null>;
+  autostart?: boolean; // man har lige klikket på videoen: spil med det samme
 }) {
   const kasse = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement | null>(null);
@@ -33,7 +34,7 @@ export default function Afspiller({ src, poster, vtt, musik, varighed, titel, on
   const [rolig, setRolig] = useState(false); // ingen mus i et par sekunder: betjeningen gemmer sig
   const [undertekst, setUndertekst] = useState('');
   const [tekstTil, setTekstTil] = useHusket('undertekster');
-  const [musikTil, setMusikTil] = useHusket('musik');
+  const [musikTil, setMusikTil] = useHusket('musik', !!findMusik(musik)?.fraStart);
   const nummer = findMusik(musik);
 
   // Underteksterne som en fil i browseren. "hidden": browseren holder styr på tiderne, og vi tegner dem selv over betjeningen.
@@ -64,6 +65,8 @@ export default function Afspiller({ src, poster, vtt, musik, varighed, titel, on
     setStartet(true);
     v.play().catch(() => {});
   }, []);
+  // Siger browseren nej (fx en iPhone på strømbesparelse), står den store afspilknap der stadig.
+  useEffect(() => { if (autostart) video.current!.play().catch(() => {}); }, [autostart, src]);
   const spolTil = useCallback((t: number) => {
     const v = video.current!;
     v.currentTime = Math.max(0, Math.min(v.duration || laengde, t));
@@ -186,7 +189,7 @@ export default function Afspiller({ src, poster, vtt, musik, varighed, titel, on
       {nummer && (
         <p className="mt-2 text-xs text-slate-500">
           Musik: <a className="underline" href={nummer.side} target="_blank" rel="noreferrer">'{nummer.titel}' by {nummer.af}</a> – released under{' '}
-          <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC-BY 4.0</a> (lydstyrken er ændret)
+          <a className="underline" href={nummer.licens.side} target="_blank" rel="noreferrer">{nummer.licens.navn}</a> (lydstyrken er ændret)
         </p>
       )}
     </div>

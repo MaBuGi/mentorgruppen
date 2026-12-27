@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Api, R2Problem, R2Submission } from '../api';
+import type { Api, KVideo, R2Problem, R2Submission } from '../api';
 import MathHtml from '../MathHtml';
 import { Spinner } from '../App';
 import { R2Video, StatusBadge, SubmissionView, UploadForm, statusOf } from '../Runde2';
@@ -11,6 +11,7 @@ import { fanfare, forkert, klik, lydTil, rigtig, saetLyd, sendt, useLyd } from '
 import Forlad from './Forlad';
 import { Bar } from './Trae';
 import Figur from '../geo/Figur';
+import { VideoLoesning, loesVideo } from './Videoer';
 
 // Fokus-tilstand for ét koncept: hele skærmen, kun ✕, fremdriftsbjælken og lyd-knappen øverst.
 // #koncept/<id>          start: ikon, titel, "Vis slides"/"Se video" og "Gå direkte til opgaver"
@@ -57,6 +58,10 @@ export default function Fokus({ api, data, sti, adg }: { api: Api; data: KData; 
   const [fest, setFest] = useState<'lille' | 'stor' | null>(null);
 
   const gaa = useCallback((to: string) => { location.hash = to; }, []);
+  // Løsningsvideoerne fra Koncepter. Kun én er åben ad gangen, så tasterne (mellemrum, pile) styrer den rigtige.
+  const [videoer, setVideoer] = useState<KVideo[]>([]);
+  const [aabenVideo, setAabenVideo] = useState<string | null>(null);
+  useEffect(() => { api.kVideoer().then(setVideoer).catch(() => {}); }, [api]); // uden videoerne virker opgaverne stadig
   // Delene af oplægget efter opgave e, og vejen hen til en af dem.
   const delene = (e: number) => k.laer?.filter((l) => l.efter === e) ?? [];
   const gaaLaer = (l: Laer) => {
@@ -187,6 +192,7 @@ export default function Fokus({ api, data, sti, adg }: { api: Api; data: KData; 
             )}
             {probs.slice(sek.fra, sek.til).map((x, i) => (
               <Opgave key={x.id} api={api} data={data} p={x} n={sek.fra + i + 1} onAktiv={setAktiv}
+                video={loesVideo(videoer, x, data.problems)} videoAaben={aabenVideo === x.id} onVideo={(til) => setAabenVideo(til ? x.id : null)}
                 subs={data.subs.filter((s) => s.problem_id === x.id)} />
             ))}
             <div className="flex items-center justify-between">
@@ -676,8 +682,9 @@ function LoestFoer({ data, fra }: { data: KData; fra: string }) {
   );
 }
 
-function Opgave({ api, data, p, n, subs, onAktiv }: {
+function Opgave({ api, data, p, n, subs, onAktiv, video, videoAaben, onVideo }: {
   api: Api; data: KData; p: R2Problem; n: number; subs: R2Submission[]; onAktiv: (n: number) => void;
+  video?: KVideo; videoAaben: boolean; onVideo: (til: boolean) => void;
 }) {
   const k = koncept(p.concept!)!;
   const farve = feltFarve(k.felt);
@@ -842,6 +849,16 @@ function Opgave({ api, data, p, n, subs, onAktiv }: {
               {laast ? <IkonLaas className="h-4 w-4" /> : <IkonLaasOp className="h-4 w-4" />}
               {loesning !== undefined ? 'Skjul løsning' : 'Se løsning'}
             </button>
+            {/* Følger samme lås som den skrevne løsning. */}
+            {video && (
+              <button onClick={laast ? undefined : () => { klik(); onVideo(!videoAaben); }} disabled={laast} aria-expanded={videoAaben}
+                title={laast ? laasTekst : undefined}
+                className={'flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition '
+                  + (laast ? 'cursor-not-allowed text-slate-500 ring-1 ring-slate-200' : 'text-emerald-800 ring-1 ring-emerald-500/60 hover:bg-emerald-50')}>
+                {laast ? <IkonLaas className="h-4 w-4" /> : <IkonPlay className="h-4 w-4" />}
+                {videoAaben ? 'Skjul video løsning' : 'Se video løsning'}
+              </button>
+            )}
           </div>
           {laast && <p className="mt-2 text-xs text-slate-500">{laasTekst}</p>}
 
@@ -856,6 +873,9 @@ function Opgave({ api, data, p, n, subs, onAktiv }: {
             <div className="pop mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-relaxed ring-1 ring-amber-200">
               <span className="font-semibold text-amber-900">Hint: </span><MathHtml html={hint} inline />
             </div>
+          )}
+          {video && videoAaben && !laast && (
+            <div className="pop mt-3" style={{ ['--farve' as string]: farve }}><VideoLoesning api={api} v={video} /></div>
           )}
           {loesning !== undefined && (
             <div className="pop mt-3 rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200">

@@ -54,7 +54,13 @@ assert.equal((await ser('eva')).length, 1);
 assert.deepEqual((await filer('eva')).map((x) => x.name), ['a.jpg', 'a.mp4']);
 ok('synlig: eleven ser videoen og kun dens filer');
 await assert.rejects(() => gem('admin', id, { opgaver: ['findes-ikke'] }), /hører ikke til konceptet/);
+await assert.rejects(() => gem('admin', id, { loeser: ['findes-ikke'] }), /hører ikke til konceptet/);
 ok('opgaverne skal høre til konceptet');
+await gem('admin', id, { synlig: true, loeser: [op.id] });
+assert.deepEqual((await as('eva', `select loeser from k_videoer`))[0].loeser, [op.id]);
+await gem('admin', id, { synlig: true }); // en ældre udgave af siden sender ikke feltet
+assert.deepEqual((await as('eva', `select loeser from k_videoer`))[0].loeser, []);
+ok('loeser: opgaverne, videoen er løsningen på');
 
 const skriv = (u, t, a) => as(u, `select kvideo_kommenter($1, $2, $3)`, [id, t, a]);
 const liste = (u) => one(u, `select kvideo_kommentarer($1) as r`, [id]);

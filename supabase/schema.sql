@@ -2732,6 +2732,8 @@ create table if not exists public.k_videoer (
   synlig       boolean not null default false,
   oprettet     timestamptz not null default now()
 );
+-- loeser: opgaverne, videoen er løsningen på. Knappen "Se video løsning" vises under dem (og deres kopier) i træet.
+alter table public.k_videoer add column if not exists loeser text[] not null default '{}' check (cardinality(loeser) <= 8);
 alter table public.k_videoer enable row level security;
 revoke all on public.k_videoer from anon, authenticated;
 grant select on public.k_videoer to authenticated;
@@ -2771,19 +2773,20 @@ begin
   end if;
   v := jsonb_populate_record(null::public.k_videoer, p);
   v.opgaver := coalesce(v.opgaver, '{}');
-  if exists (select 1 from unnest(v.opgaver) o where not exists (
+  v.loeser := coalesce(v.loeser, '{}');
+  if exists (select 1 from unnest(v.opgaver || v.loeser) o where not exists (
       select 1 from public.r2_problems q where q.id = o and q.concept = v.koncept)) then
     raise exception 'En af opgaverne hører ikke til konceptet.';
   end if;
   if p_id is null then
-    insert into public.k_videoer (koncept, titel, beskrivelse, fil, miniature, varighed, undertekster, musik, opgaver, nr, synlig)
+    insert into public.k_videoer (koncept, titel, beskrivelse, fil, miniature, varighed, undertekster, musik, opgaver, loeser, nr, synlig)
     values (v.koncept, btrim(v.titel), nullif(btrim(v.beskrivelse), ''), v.fil, v.miniature, v.varighed, nullif(v.undertekster, ''),
-            v.musik, v.opgaver, coalesce(v.nr, 0), coalesce(v.synlig, false))
+            v.musik, v.opgaver, v.loeser, coalesce(v.nr, 0), coalesce(v.synlig, false))
     returning id into r;
   else
     update public.k_videoer set koncept = v.koncept, titel = btrim(v.titel), beskrivelse = nullif(btrim(v.beskrivelse), ''),
         fil = v.fil, miniature = v.miniature, varighed = v.varighed, undertekster = nullif(v.undertekster, ''), musik = v.musik,
-        opgaver = v.opgaver, nr = coalesce(v.nr, 0), synlig = coalesce(v.synlig, false)
+        opgaver = v.opgaver, loeser = v.loeser, nr = coalesce(v.nr, 0), synlig = coalesce(v.synlig, false)
      where id = p_id returning id into r;
     if r is null then
       raise exception 'Videoen findes ikke.';

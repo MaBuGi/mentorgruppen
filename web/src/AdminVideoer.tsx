@@ -100,6 +100,7 @@ function Formular({ api, probs, v, onFaerdig, onLuk }: { api: Api; probs: R2Prob
   const [tekster, setTekster] = useState(v?.undertekster ?? '');
   const [musik, setMusik] = useState<string>(v ? v.musik ?? '' : MUSIK[0].id);
   const [opgaver, setOpgaver] = useState<string[]>(v?.opgaver ?? []);
+  const [loeser, setLoeser] = useState<string[]>(v?.loeser ?? []);
   const [nr, setNr] = useState(v?.nr ?? 0);
   const [fra, setFra] = useState(0);
   const [til, setTil] = useState<number | null>(null);
@@ -133,7 +134,7 @@ function Formular({ api, probs, v, onFaerdig, onLuk }: { api: Api; probs: R2Prob
     setFil(f); setFra(0); setTil(null); setMini(null); setFejl(null); setKanIkke(false);
   };
   const iKoncept = probs.filter((p) => p.concept === konceptId);
-  const skiftOpgave = (id: string) => setOpgaver((o) => (o.includes(id) ? o.filter((x) => x !== id) : o.length < 8 ? [...o, id] : o));
+  const skift = (id: string) => (o: string[]) => (o.includes(id) ? o.filter((x) => x !== id) : o.length < 8 ? [...o, id] : o);
   const klar = konceptId && titel.trim() && src && !vtt.fejl && (laengde > 0 || !fil);
 
   const gem = async () => {
@@ -175,7 +176,7 @@ function Formular({ api, probs, v, onFaerdig, onLuk }: { api: Api; probs: R2Prob
       setTrin('Gemmer');
       await api.adminKVideoGem(v?.id ?? null, {
         koncept: konceptId, titel, beskrivelse, fil: filSti, miniature, varighed: Math.round(varighed * 100) / 100,
-        undertekster: vtt.tekst || null, musik: musik || null, opgaver, nr, synlig: v?.synlig ?? false,
+        undertekster: vtt.tekst || null, musik: musik || null, opgaver, loeser, nr, synlig: v?.synlig ?? false,
       });
       lagtOp.length = 0;
       const gamle = v ? [filSti !== v.fil ? v.fil : null, miniature !== v.miniature ? v.miniature : null].filter((x): x is string => !!x) : [];
@@ -218,7 +219,7 @@ function Formular({ api, probs, v, onFaerdig, onLuk }: { api: Api; probs: R2Prob
         </div>
         <div className="space-y-3">
           <label className="block text-sm font-semibold">Koncept
-            <select value={konceptId} onChange={(e) => { setKonceptId(e.target.value); setOpgaver([]); if (!titel) setTitel(koncept(e.target.value)?.navn ?? ''); }} className={felt + ' mt-1 font-normal'}>
+            <select value={konceptId} onChange={(e) => { setKonceptId(e.target.value); setOpgaver([]); setLoeser([]); if (!titel) setTitel(koncept(e.target.value)?.navn ?? ''); }} className={felt + ' mt-1 font-normal'}>
               <option value="">Vælg …</option>
               {FELTER.map((f) => <optgroup key={f.id} label={f.navn}>{KONCEPTER.filter((k) => k.felt === f.id).map((k) => <option key={k.id} value={k.id}>{k.navn}</option>)}</optgroup>)}
             </select>
@@ -230,17 +231,10 @@ function Formular({ api, probs, v, onFaerdig, onLuk }: { api: Api; probs: R2Prob
             <textarea value={beskrivelse} maxLength={1000} rows={2} onChange={(e) => setBeskrivelse(e.target.value)} className={felt + ' mt-1 font-normal'} />
           </label>
           {iKoncept.length > 0 && (
-            <div>
-              <p className="text-sm font-semibold">Opgaver rundt om videoen</p>
-              <p className="text-xs text-slate-500">Vælg højst 8. Vælger du ingen, vises de første.</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {iKoncept.map((p, i) => {
-                  const til = opgaver.includes(p.id), farve = p.niveau ? NIVEAU[p.niveau].farve : 'var(--color-tc)';
-                  return <button key={p.id} type="button" aria-pressed={til} aria-label={`Opgave ${i + 1}`} title={p.text.replace(/<[^>]*>/g, '').slice(0, 160)} onClick={() => skiftOpgave(p.id)}
-                    className="h-9 w-9 rounded-full text-sm font-bold" style={{ border: `3px solid ${farve}`, ...(til ? { background: farve, color: 'var(--on-f)' } : {}) }}>{i + 1}</button>;
-                })}
-              </div>
-            </div>
+            <>
+              <VaelgOpgaver titel="Opgaver rundt om videoen" hjaelp="Vælg højst 8. Vælger du ingen, vises de første." probs={iKoncept} valgte={opgaver} onSkift={(id) => setOpgaver(skift(id))} />
+              <VaelgOpgaver titel="Videoen er løsningen på" hjaelp={'"Se video løsning" vises under opgaven alle steder, den står i træet. Vælg ingen, hvis videoen ikke løser en opgave.'} probs={iKoncept} valgte={loeser} onSkift={(id) => setLoeser(skift(id))} />
+            </>
           )}
           <div className="flex gap-3">
             <label className="block flex-1 text-sm font-semibold">Musik
@@ -280,6 +274,22 @@ function Formular({ api, probs, v, onFaerdig, onLuk }: { api: Api; probs: R2Prob
         <button className={knap} onClick={() => (trin ? afbryd.current?.abort() : onLuk())}>{trin ? 'Afbryd' : 'Annuller'}</button>
       </div>
     </Card>
+  );
+}
+
+function VaelgOpgaver({ titel, hjaelp, probs, valgte, onSkift }: { titel: string; hjaelp: string; probs: R2Problem[]; valgte: string[]; onSkift: (id: string) => void }) {
+  return (
+    <div role="group" aria-label={titel}>
+      <p className="text-sm font-semibold">{titel}</p>
+      <p className="text-xs text-slate-500">{hjaelp}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {probs.map((p, i) => {
+          const til = valgte.includes(p.id), farve = p.niveau ? NIVEAU[p.niveau].farve : 'var(--color-tc)';
+          return <button key={p.id} type="button" aria-pressed={til} aria-label={`Opgave ${i + 1}`} title={p.text.replace(/<[^>]*>/g, '').slice(0, 160)} onClick={() => onSkift(p.id)}
+            className="h-9 w-9 rounded-full text-sm font-bold" style={{ border: `3px solid ${farve}`, ...(til ? { background: farve, color: 'var(--on-f)' } : {}) }}>{i + 1}</button>;
+        })}
+      </div>
+    </div>
   );
 }
 

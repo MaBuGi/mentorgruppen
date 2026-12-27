@@ -54,6 +54,7 @@ export type KVideo = {
   undertekster: string | null; // WebVTT
   musik: string | null;        // id i koncepter/musik.ts
   opgaver: string[];           // opgaverne rundt om videoen (højst 8); tom = de første
+  loeser: string[];            // opgaverne, videoen er løsningen på: "Se video løsning" under dem i træet
   nr: number; synlig: boolean; oprettet: string;
 };
 export type KVideoKommentar = { id: string; tekst: string; oprettet: string; anonym: boolean; navn: string | null; min: boolean };

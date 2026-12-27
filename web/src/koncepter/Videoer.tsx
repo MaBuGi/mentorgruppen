@@ -17,13 +17,30 @@ export const sorter = (l: KVideo[]) => [...l].sort((a, b) => plads(a) - plads(b)
 export default function Videoer({ api, data, adg, hash, staff }: { api: Api; data: KData; adg: Adgang; hash: string; staff: boolean }) {
   const [videoer, setVideoer] = useState<KVideo[] | null>(null);
   const [fejl, setFejl] = useState<string | null>(null);
+  const klikket = useRef<number | null>(null); // videoen, man klikkede på i oversigten: den starter af sig selv
   useEffect(() => { api.kVideoer().then((l) => setVideoer(sorter(l.filter((v) => koncept(v.koncept))))).catch((e) => setFejl((e as Error).message)); }, [api]);
   if (fejl) return <Card className="text-sm text-red-700">{fejl}</Card>;
   if (!videoer) return <Spinner />;
   const id = parseVideo(hash);
   const v = videoer.find((x) => x.id === id);
+  if (!id) klikket.current = null;
   if (id && !v) return <Card><p className="text-sm">Videoen findes ikke længere. <a href="#koncepter" className="font-semibold underline">Se alle videoer</a></p></Card>;
-  return v ? <EnVideo key={v.id} api={api} v={v} data={data} adg={adg} staff={staff} /> : <Oversigt api={api} videoer={videoer} />;
+  return v ? <EnVideo key={v.id} api={api} v={v} data={data} adg={adg} staff={staff} autostart={klikket.current === v.id} />
+    : <Oversigt api={api} videoer={videoer} onKlik={(x) => { klikket.current = x; }} />;
+}
+
+// Løsningsvideoen til en opgave. Står samme opgave flere steder i træet, gælder videoen alle stederne.
+export const loesVideo = (videoer: KVideo[], p: R2Problem, alle: R2Problem[]) => {
+  const ens = alle.filter((q) => q.id === p.id || (q.text === p.text && q.figure === p.figure)).map((q) => q.id);
+  return videoer.find((v) => (v.loeser ?? []).some((id) => ens.includes(id)));
+};
+
+// Løsningsvideoen i opgavekortet.
+export function VideoLoesning({ api, v }: { api: Api; v: KVideo }) {
+  const src = useFil(api, v.fil);
+  const billede = useFil(api, v.miniature);
+  return src ? <Afspiller src={src} poster={billede} vtt={v.undertekster} musik={v.musik} varighed={v.varighed} titel={v.titel} autostart />
+    : <div className="grid aspect-video place-items-center rounded-2xl bg-[#1a1b26] text-sm text-[#a9b1d6]">{src === null ? 'Videoen kunne ikke hentes. Prøv at genindlæse siden.' : <Spinner />}</div>;
 }
 
 export function useFil(api: Api, sti: string | null): string | null | undefined {
@@ -37,7 +54,7 @@ export function useFil(api: Api, sti: string | null): string | null | undefined 
   return url;
 }
 
-function Oversigt({ api, videoer }: { api: Api; videoer: KVideo[] }) {
+function Oversigt({ api, videoer, onKlik }: { api: Api; videoer: KVideo[]; onKlik: (id: number) => void }) {
   let i = 0;
   return (
     <div className="space-y-8">
@@ -53,7 +70,7 @@ function Oversigt({ api, videoer }: { api: Api; videoer: KVideo[] }) {
             <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg text-sm font-black text-on-f" style={{ background: feltFarve(f.id) }}>{f.tegn}</span>{f.navn}
             </h2>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{vs.map((v) => <Kort key={v.id} api={api} v={v} i={i++} />)}</div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{vs.map((v) => <Kort key={v.id} api={api} v={v} i={i++} onKlik={() => onKlik(v.id)} />)}</div>
           </section>
         );
       })}
@@ -61,11 +78,11 @@ function Oversigt({ api, videoer }: { api: Api; videoer: KVideo[] }) {
   );
 }
 
-function Kort({ api, v, i }: { api: Api; v: KVideo; i: number }) {
+function Kort({ api, v, i, onKlik }: { api: Api; v: KVideo; i: number; onKlik: () => void }) {
   const k = koncept(v.koncept)!;
   const billede = useFil(api, v.miniature);
   return (
-    <a href={`#koncepter/${v.id}`} className="videokort pop-ind group block overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+    <a href={`#koncepter/${v.id}`} onClick={(e) => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey) onKlik(); }} className="videokort pop-ind group block overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
       style={{ ['--farve' as string]: feltFarve(k.felt), animationDelay: `${i * 90}ms` }}>
       <div className="relative aspect-video overflow-hidden bg-[#1a1b26]">
         {billede && <img src={billede} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
@@ -90,7 +107,7 @@ type Boble = { p: R2Problem; n: number };
 // Pladserne rundt om videoen: tre til venstre, tre til højre og to under.
 const SIDE = 3;
 
-function EnVideo({ api, v, data, adg, staff }: { api: Api; v: KVideo; data: KData; adg: Adgang; staff: boolean }) {
+function EnVideo({ api, v, data, adg, staff, autostart }: { api: Api; v: KVideo; data: KData; adg: Adgang; staff: boolean; autostart: boolean }) {
   const k = koncept(v.koncept)!;
   const farve = feltFarve(k.felt);
   const src = useFil(api, v.fil);
@@ -150,7 +167,7 @@ function EnVideo({ api, v, data, adg, staff }: { api: Api; v: KVideo; data: KDat
         </svg>
         <div className="videoside venstre">{valgte.slice(0, SIDE).map((b, i) => boble(b, i))}</div>
         <div ref={midte} className="videomidte relative z-10">
-          {src ? <Afspiller src={src} poster={billede} vtt={v.undertekster} musik={v.musik} varighed={v.varighed} titel={v.titel} onSlut={() => setSlut(true)} />
+          {src ? <Afspiller src={src} poster={billede} vtt={v.undertekster} musik={v.musik} varighed={v.varighed} titel={v.titel} onSlut={() => setSlut(true)} autostart={autostart} />
             : <div className="grid aspect-video place-items-center rounded-2xl bg-[#1a1b26] text-sm text-[#a9b1d6]">{src === null ? 'Videoen kunne ikke hentes. Prøv at genindlæse siden.' : <Spinner />}</div>}
         </div>
         <div className="videoside hoejre">{valgte.slice(SIDE, 2 * SIDE).map((b, i) => boble(b, i + SIDE))}</div>
