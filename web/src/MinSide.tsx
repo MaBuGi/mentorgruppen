@@ -47,7 +47,7 @@ export default function MinSide({ api, data, name, staff }: { api: Api; data: KD
       <a href="#min/tider" className="flex items-center gap-4 rounded-2xl border border-tc bg-white p-4 shadow-sm hover:bg-slate-50">
         <span className="text-3xl" aria-hidden>📅</span>
         <span className="min-w-0 flex-1">
-          <span className="block font-bold">Mine tider i juleferien</span>
+          <span className="block font-bold">Mine tider</span>
           <span className="block text-sm text-slate-500">Marker, hvornår du ikke kan, så vi kan finde gode træningstider for din gruppe.</span>
         </span>
         <span className="font-semibold">→</span>

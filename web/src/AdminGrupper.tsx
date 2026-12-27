@@ -10,8 +10,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminTider as Tider, Api, Dage, Gruppe } from './api';
 import { Card, Spinner } from './App';
-import { MOEDER, MOEDE_MINUTTER, TIDER } from './config';
-import { HELLIGDAGE, dagNavn, ferieDage, kl } from './Tider';
+import { MOEDER, MOEDE_MINUTTER, TIDER, TIDER3, moederFor, svaretTredje, vindue } from './config';
+import { HELLIGDAGE, alleDage as alleFerieDage, dagNavn, kl } from './Tider';
 import { MAAL, MAAL_FARVE, optaget } from './AdminTider';
 import AdminMoedeMail from './AdminMoedeMail';
 import { gruppeMoeder, harKonflikt, konflikt, konfliktTekst, type Konflikt, type MoedeRef } from './moeder';
@@ -39,7 +39,8 @@ function forslag(medl: Elev[], m: Moede, antal = 3, mk?: MentorK): Forslag[] {
   const helst = new Date(m.helst).getTime();
   for (const dag of m.dage) {
     const afstand = Math.abs(new Date(dag).getTime() - helst) / 864e5;
-    for (let fra = TIDER.start; fra + MOEDE_MINUTTER <= TIDER.slut; fra += 30) {
+    const v = vindue(dag);
+    for (let fra = v.start; fra + MOEDE_MINUTTER <= v.slut; fra += 30) {
       const ki = kanIkke(medl, dag, fra);
       const mentor = mk ? mk(dag, fra) : null;
       const tid = fra < 600 ? (600 - fra) / 60 : fra > 1200 ? (fra - 1200) / 60 : 0;
@@ -124,7 +125,7 @@ export default function AdminGrupper({ api }: { api: Api }) {
     for (const g of grupper) {
       const medl = g.medlemmer.map((m) => byId.get(m)).filter((e): e is Elev => !!e);
       let ny = g;
-      for (const m of MOEDER) {
+      for (const m of moederFor(g.moeder)) {
         const p = parse(g.moeder[m.nr]);
         if (!p) continue;
         const trods = g.moeder[trodsNoegle(m.nr)] ?? [];
@@ -192,6 +193,7 @@ export default function AdminGrupper({ api }: { api: Api }) {
         <p className="text-sm text-slate-500">
           Træk en elev hen på en gruppe, eller tryk på eleven og så <b>Flyt hertil</b>. Møderne varer {String(MOEDE_MINUTTER / 60).replace('.', ',')} time
           {' '}og ligger {MOEDER.map((m) => `${Number(m.dage[0].slice(8))}.–${Number(m.dage[m.dage.length - 1].slice(8))}/${Number(m.dage[0].slice(5, 7))}`).join(', ')}.
+          {' '}Grupper uden en tid til 3. møde får det 3.–8. januar (hverdage kl. 16–20), og deres elever markerer de dage på Mine tider.
           {' '}Elever, der ikke har svaret, regnes som ledige. Forslagene opdateres, når nogen markerer nye tider, og
           {' '}en valgt mødetid, som en elev ikke længere kan, flyttes automatisk til en tid, hvor alle kan (hvis der er en).
           {' '}<b>Alle tider</b> viser hver dag og starttid med antallet, der ikke kan, og du kan vælge et hvilket som helst tidspunkt;
@@ -275,7 +277,7 @@ function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, o
   const [sletter, setSletter] = useState(false);
   // Med den valgte elev: hvor mange møder har stadig en tid, hvor alle kan?
   // Er mødetiden allerede valgt, tæller kun den; ellers den bedste tid for gruppen med eleven.
-  const passer = valgtElev ? MOEDER.filter((m) => {
+  const passer = valgtElev ? moederFor(g.moeder).filter((m) => {
     const p = parse(g.moeder[m.nr]);
     return p ? kanIkke([valgtElev], p.dag, p.fra).length === 0 : forslag([...medl, valgtElev], m, 1)[0]?.kanIkke.length === 0;
   }).length : null;
@@ -305,7 +307,7 @@ function GruppeKort({ g, medl, valgt, valgtElev, onVaelg, onFlyt, onUd, onGem, o
       </div>
       {medl.length > 0 && (
         <div className="mt-4 space-y-2 border-t border-slate-200 pt-3">
-          {MOEDER.map((m) => <MoedeRaekke key={m.nr} m={m} medl={medl} valgt={g.moeder[m.nr]} trods={g.moeder[trodsNoegle(m.nr)] ?? []}
+          {moederFor(g.moeder).map((m) => <MoedeRaekke key={m.nr} m={m} medl={medl} valgt={g.moeder[m.nr]} trods={g.moeder[trodsNoegle(m.nr)] ?? []}
             flyttet={flyttet[`${g.id}:${m.nr}`]} mk={mentorK(mt, g.id, m.nr)}
             onValg={(v) => {
               const p = parse(v ?? undefined);
@@ -361,6 +363,7 @@ function MoedeRaekke({ m, medl, valgt, trods, flyttet, mk, onValg }: {
     );
   } else {
     const fs = forslag(medl, m, 3, mk);
+    const mangler = medl.filter((e) => !svaretTredje(e.updated_at));
     linje = (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
         <span className="w-16 shrink-0 font-semibold">{m.navn}</span>
@@ -374,6 +377,9 @@ function MoedeRaekke({ m, medl, valgt, trods, flyttet, mk, onValg }: {
           </button>
         ))}
         {knap}
+        {m.dage[0] === TIDER3.fra && (mangler.length
+          ? <span className="w-full pl-[4.75rem] text-xs text-amber-500">Har ikke svaret på 3.–8. januar: {navne(mangler)}</span>
+          : <span className="w-full pl-[4.75rem] text-xs text-emerald-500">Alle har svaret på 3.–8. januar ✓</span>)}
       </div>
     );
   }
@@ -394,7 +400,7 @@ function AlleTider({ m, medl, valgt, onValg, mk }: {
   m: Moede; medl: Elev[]; valgt: { dag: string; fra: number } | null; onValg: (v: string) => void; mk: MentorK;
 }) {
   const [alleDage, setAlleDage] = useState(() => !!valgt && !m.dage.includes(valgt.dag));
-  const dage = alleDage ? ferieDage() : m.dage;
+  const dage = alleDage ? alleFerieDage() : m.dage;
   const starter: number[] = [];
   for (let fra = TIDER.start; fra + MOEDE_MINUTTER <= TIDER.slut; fra += 30) starter.push(fra);
   const [dag, setDag] = useState(valgt?.dag ?? m.helst);
@@ -420,6 +426,8 @@ function AlleTider({ m, medl, valgt, onValg, mk }: {
                 <th className={'whitespace-nowrap pr-1 text-left font-semibold ' + (m.dage.includes(d) ? '' : 'text-slate-500')}
                   title={HELLIGDAGE[d]}>{dagNavn(d, true)}{HELLIGDAGE[d] ? ' *' : ''}</th>
                 {starter.map((f) => {
+                  const v = vindue(d);
+                  if (f < v.start || f + MOEDE_MINUTTER > v.slut) return <td key={f} />; // uden for dagens tidsrum
                   const k = kanIkke(medl, d, f);
                   const er = valgt?.dag === d && valgt.fra === f;
                   const mkC = mk(d, f);
@@ -448,7 +456,7 @@ function AlleTider({ m, medl, valgt, onValg, mk }: {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-xs text-slate-500">Andet tidspunkt:</span>
         <select value={dag} onChange={(e) => setDag(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1">
-          {[...m.dage, ...ferieDage().filter((d) => !m.dage.includes(d))].map((d) => (
+          {[...m.dage, ...alleFerieDage().filter((d) => !m.dage.includes(d))].map((d) => (
             <option key={d} value={d}>{dagNavn(d, true)}{HELLIGDAGE[d] ? ` (${HELLIGDAGE[d]})` : ''}</option>
           ))}
         </select>
