@@ -58,6 +58,8 @@ export type KVideo = {
   nr: number; synlig: boolean; oprettet: string;
 };
 export type KVideoKommentar = { id: string; tekst: string; oprettet: string; anonym: boolean; navn: string | null; min: boolean };
+// Antal elever pr. video (mentorer tæller ikke med). faerdig = har afspillet mindst 80 %.
+export type KVideoVisninger = { video_id: number; startet: number; faerdig: number };
 export type KCheck = { rigtig: boolean; unlocked: boolean };
 // Admin → Overblik og Træningsplaner: alle elevers mål og fremdrift i koncept-opgaverne. subs = nyeste løsning pr. opgave.
 // ens: samme værdi = samme opgave i flere koncepter.
@@ -207,6 +209,8 @@ export interface Api {
   kVideoKommentarer(video: number): Promise<KVideoKommentar[]>; // nyeste først; de anonyme får kun mentorer
   kVideoKommenter(video: number, tekst: string, anonym: boolean): Promise<void>;
   kVideoKommentarSlet(id: string): Promise<void>;
+  kVideoVisning(video: number, dele: number): Promise<void>; // dele: 10 bit, én pr. afspillet tiendedel
+  adminKVideoVisninger(): Promise<KVideoVisninger[]>; // kun videoer, nogen har startet
   adminKVideoUpload(sti: string, fil: Blob): Promise<void>;
   adminKVideoGem(id: number | null, v: Omit<KVideo, 'id' | 'oprettet'>): Promise<number>;
   adminKVideoSletFiler(stier: string[]): Promise<void>;
@@ -539,6 +543,15 @@ export function supabaseApi(url: string, key: string): Api {
     async kVideoKommentarSlet(id) {
       const { error } = await sb.rpc('kvideo_kommentar_slet', { p_id: id });
       fail(error);
+    },
+    async kVideoVisning(video, dele) {
+      const { error } = await sb.rpc('kvideo_visning', { p_video: video, p_dele: dele });
+      fail(error);
+    },
+    async adminKVideoVisninger() {
+      const { data, error } = await sb.rpc('admin_kvideo_visninger');
+      fail(error);
+      return data as KVideoVisninger[];
     },
     async adminKVideoUpload(sti, fil) {
       const { error } = await sb.storage.from('koncept_video').upload(sti, fil, { contentType: fil.type, cacheControl: '31536000', upsert: false });

@@ -326,8 +326,9 @@ Fanen Koncepter viser videoerne, og konceptets opgaver ligger rundt om afspiller
 - **Første gang:** kør `supabase/schema.sql` i SQL Editor **før** push (tabellerne `k_videoer` og `k_video_kommentarer`, bucket `koncept_video`).
 - **Læg en video op:** Admin → Videoer → Ny video. Store filer (OBS) komprimeres i browseren først; Supabase Free tager højst 50 MB pr. fil. Nye videoer er skjult, til man trykker "Vis for elever".
 - **Undertekster:** `uv run --no-project --with faster-whisper tools/undertekster.py video.mp4 --ord "fagord i videoen"` laver en `.vtt`. Læs den igennem, og vælg den i formularen.
-- **Musik:** `web/public/musik` og `web/src/koncepter/musik.ts`. Kun musik, vi må bruge (nu Scott Buckley, CC BY 4.0). Krediteringen under afspilleren skal blive stående.
+- **Musik:** `web/public/musik` og `web/src/koncepter/musik.ts`. Kun musik, vi må bruge (nu otte stykker fra Goldberg-variationerne, CC0, og Scott Buckley, CC BY 4.0). En ny video får det Goldberg-stykke, færrest videoer bruger; det kan ændres i formularen. Nye filer gøres lave (-36 LUFS), se `musik.ts`. Krediteringen under afspilleren skal blive stående.
 - **Kommentarer:** "Anonymt" kan kun læses af mentorer, og databasen gemmer ikke, hvem der skrev. "Med navn" kan læses af alle på siden.
+- **Visninger:** Admin → Videoer viser, hvor mange elever der har set hver video (mindst 80 % afspillet; spoling tæller ikke) og startet den. Løsningsvideoerne i Træet tæller med, mentorer gør ikke. Tallene ligger i `k_video_visninger` og tæller fra den dag, `schema.sql` er kørt.
 - **Trafik:** Supabase Free har 5 GB om måneden. En video på 12 min fylder ca. 15-25 MB.
 - Test: `cd test && node kvideo.test.mjs`
 

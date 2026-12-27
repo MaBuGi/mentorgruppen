@@ -233,6 +233,8 @@ export async function mockApi(): Promise<Api> {
     kVideoKommentarer: (video) => one(`select kvideo_kommentarer($1) as r`, [video]),
     async kVideoKommenter(video, tekst, anonym) { await q(`select kvideo_kommenter($1, $2, $3)`, [video, tekst, anonym]); },
     async kVideoKommentarSlet(id) { await q(`select kvideo_kommentar_slet($1)`, [id]); },
+    async kVideoVisning(video, dele) { await q(`select kvideo_visning($1, $2)`, [video, dele]); },
+    adminKVideoVisninger: () => one(`select admin_kvideo_visninger() as r`),
     async adminKVideoUpload(sti, fil) {
       await q(`insert into storage.objects (bucket_id, name, owner_id, metadata) values ('koncept_video', $1, auth.uid()::text, $2)`,
         [sti, JSON.stringify({ size: fil.size, mimetype: fil.type })]);

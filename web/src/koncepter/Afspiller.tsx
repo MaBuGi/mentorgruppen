@@ -14,8 +14,9 @@ export const tid = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s %
 const FARTER = [1, 1.25, 1.5, 1.75, 2, 0.75];
 type IosVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 
-export default function Afspiller({ src, poster, vtt, musik, varighed, titel, onSlut, videoRef, autostart }: {
+export default function Afspiller({ src, poster, vtt, musik, varighed, titel, onSlut, onTid, videoRef, autostart }: {
   src: string; poster?: string | null; vtt: string | null; musik: string | null; varighed: number; titel: string; onSlut?: () => void;
+  onTid?: (v: HTMLVideoElement) => void; // hver gang tiden rykker sig
   videoRef?: React.MutableRefObject<HTMLVideoElement | null>;
   autostart?: boolean; // man har lige klikket på videoen: spil med det samme
 }) {
@@ -134,7 +135,7 @@ export default function Afspiller({ src, poster, vtt, musik, varighed, titel, on
           onWaiting={() => setVenter(true)} onPlaying={() => setVenter(false)} onCanPlay={() => setVenter(false)}
           onSeeked={() => { const a = lyd.current; if (a?.duration) a.currentTime = video.current!.currentTime % a.duration; }}
           onLoadedMetadata={(e) => { if (Number.isFinite(e.currentTarget.duration)) setLaengde(e.currentTarget.duration); }}
-          onTimeUpdate={(e) => setNu(e.currentTarget.currentTime)}
+          onTimeUpdate={(e) => { setNu(e.currentTarget.currentTime); onTid?.(e.currentTarget); }}
           onProgress={(e) => { const b = e.currentTarget.buffered; if (b.length) setHentet(b.end(b.length - 1)); }}
           onEnded={() => onSlut?.()}>
           {vttUrl && <track key={vttUrl} kind="subtitles" src={vttUrl} srcLang="da" label="Dansk" default />}

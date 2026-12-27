@@ -2881,6 +2881,51 @@ begin
 end;
 $$;
 
+-- Visninger: hvem der har set hvor meget af hver video. dele er 10 bit, én for hver tiendedel, der er afspillet; delene
+-- lægges sammen, så en video set over flere gange eller på flere enheder tæller rigtigt.
+create table if not exists public.k_video_visninger (
+  video_id bigint not null references public.k_videoer(id) on delete cascade,
+  user_id  uuid not null references auth.users(id) on delete cascade,
+  dele     int not null check (dele between 0 and 1023),
+  primary key (video_id, user_id)
+);
+alter table public.k_video_visninger enable row level security;
+revoke all on public.k_video_visninger from anon, authenticated;
+-- Ingen policies: alt går gennem funktionerne nedenfor.
+
+-- Siden kalder den, når videoen starter, og hver gang en ny tiendedel er afspillet. Mentorernes visninger gemmes ikke.
+create or replace function public.kvideo_visning(p_video bigint, p_dele int) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Log ind først.';
+  end if;
+  if public.is_admin() or not exists (select 1 from public.k_videoer v where v.id = p_video and v.synlig) then
+    return;
+  end if;
+  insert into public.k_video_visninger as x (video_id, user_id, dele) values (p_video, auth.uid(), p_dele)
+  on conflict (video_id, user_id) do update set dele = x.dele | excluded.dele;
+end;
+$$;
+
+-- Antal elever pr. video: startet = har trykket afspil, faerdig = har afspillet mindst 8 af de 10 dele.
+create or replace function public.admin_kvideo_visninger() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Kun for mentorer.';
+  end if;
+  return coalesce((
+    select json_agg(t) from (
+      select x.video_id, count(*)::int as startet, (count(*) filter (where bit_count(x.dele::bit(10)) >= 8))::int as faerdig
+        from public.k_video_visninger x join auth.users u on u.id = x.user_id
+       where not exists (select 1 from public.admins a where lower(a.email) = lower(u.email))
+       group by x.video_id) t), '[]'::json);
+end;
+$$;
+revoke all on function public.kvideo_visning(bigint, int), public.admin_kvideo_visninger() from public, anon;
+grant execute on function public.kvideo_visning(bigint, int), public.admin_kvideo_visninger() to authenticated;
+
 revoke all on function public.admin_kvideo_gem(bigint, jsonb), public.admin_kvideo_slet(bigint), public.kvideo_kommentarer(bigint),
   public.kvideo_kommenter(bigint, text, boolean), public.kvideo_kommentar_slet(uuid) from public, anon;
 grant execute on function public.admin_kvideo_gem(bigint, jsonb), public.admin_kvideo_slet(bigint), public.kvideo_kommentarer(bigint),

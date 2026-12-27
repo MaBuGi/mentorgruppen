@@ -94,8 +94,28 @@ for (let i = 0; i < 50; i++) await skriv('ib', `a${i}`, true);
 await assert.rejects(() => skriv('eva', 'x', true), /i morgen/);
 ok('grænse for anonyme kommentarer pr. video pr. dag');
 
+const visning = (u, dele, v = id) => as(u, `select kvideo_visning($1, $2)`, [v, dele]);
+const visninger = () => one('admin', `select admin_kvideo_visninger() as r`);
+await assert.rejects(() => visning(null, 0), /permission denied/);
+await assert.rejects(() => visning('eva', 1024), /check constraint/);
+await assert.rejects(() => as('eva', `select admin_kvideo_visninger()`), /Kun for mentorer/);
+await assert.rejects(() => as('eva', `select * from k_video_visninger`), /permission denied/);
+assert.deepEqual(await visninger(), []);
+await visning('eva', 0); await visning('ib', 0b0001111111); await visning('admin', 1023);
+assert.deepEqual(await visninger(), [{ video_id: id, startet: 2, faerdig: 0 }]);
+await visning('eva', 0b0000011111); await visning('eva', 0b1110000000); // set over to gange: 8 dele i alt
+await visning('eva', 0); // starter den igen
+assert.deepEqual(await visninger(), [{ video_id: id, startet: 2, faerdig: 1 }]);
+ok('visninger: hver elev tæller én gang, delene lægges sammen, og mentorer tæller ikke med');
+const skjult = await gem('admin', null, { fil: 'skjult.mp4' });
+await visning('eva', 1023, skjult); await visning('eva', 1023, 999999);
+assert.equal((await visninger()).length, 1);
+await one('admin', `select admin_kvideo_slet($1) as r`, [skjult]);
+ok('visninger af skjulte videoer gemmes ikke');
+
 await assert.rejects(() => one('eva', `select admin_kvideo_slet($1) as r`, [id]), /Kun for mentorer/);
 assert.deepEqual(await one('admin', `select admin_kvideo_slet($1) as r`, [id]), ['a.mp4', 'a.jpg']);
 assert.equal((await db.query(`select count(*)::int n from k_video_kommentarer`)).rows[0].n, 0);
-ok('sletning tager kommentarerne med og returnerer filerne');
+assert.equal((await db.query(`select count(*)::int n from k_video_visninger`)).rows[0].n, 0);
+ok('sletning tager kommentarerne og visningerne med og returnerer filerne');
 console.log(`\n${passed} tests bestået`);

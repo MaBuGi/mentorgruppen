@@ -1,13 +1,13 @@
 // Admin → Videoer: læg videoer op til fanen Koncepter, vælg opgaverne rundt om dem, ret undertekster, og læs kommentarerne.
 // Store filer (OBS) komprimeres i browseren først, for Supabase tager højst 50 MB pr. fil. Nye videoer er skjult.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Api, KVideo, R2Problem } from './api';
+import type { Api, KVideo, KVideoVisninger, R2Problem } from './api';
 import { Card, Spinner } from './App';
 import { compressImage, fmtBytes } from './image';
 import Afspiller, { tid } from './koncepter/Afspiller';
 import Kommentarer from './koncepter/Kommentarer';
 import { FELTER, KONCEPTER, NIVEAU, feltFarve, koncept } from './koncepter/data';
-import { MUSIK } from './koncepter/musik';
+import { MUSIK, musik as findMusik, naesteMusik } from './koncepter/musik';
 import { useObjektUrl } from './koncepter/objektUrl';
 import { sorter, useFil } from './koncepter/Videoer';
 import { tilVtt } from './koncepter/vtt';
@@ -19,12 +19,14 @@ const primaer = 'rounded-lg bg-tc px-4 py-2 text-sm font-bold text-white hover:b
 
 export default function AdminVideoer({ api }: { api: Api }) {
   const [videoer, setVideoer] = useState<KVideo[] | null>(null);
+  const [visninger, setVisninger] = useState<KVideoVisninger[] | null>(null); // null = kunne ikke hentes
   const [probs, setProbs] = useState<R2Problem[]>([]);
   const [fejl, setFejl] = useState<string | null>(null);
   const [ret, setRet] = useState<number | 'ny' | null>(null);
   const hent = useCallback(async () => {
     try {
-      const [v, p] = await Promise.all([api.kVideoer(), api.r2Problems()]);
+      const [v, p, s] = await Promise.all([api.kVideoer(), api.r2Problems(), api.adminKVideoVisninger().catch(() => null)]);
+      setVisninger(s);
       setVideoer(sorter(v)); setProbs(p.filter((x) => x.concept).sort((a, b) => a.nr - b.nr)); setFejl(null);
     } catch (e) { setFejl((e as Error).message); }
   }, [api]);
@@ -34,19 +36,19 @@ export default function AdminVideoer({ api }: { api: Api }) {
   return (
     <div className="space-y-4">
       {fejl && <Card className="text-sm text-red-700">{fejl}</Card>}
-      {ret === 'ny' ? <Formular api={api} probs={probs} onFaerdig={faerdig} onLuk={() => setRet(null)} />
+      {ret === 'ny' ? <Formular api={api} probs={probs} nyMusik={naesteMusik(videoer.map((x) => x.musik))} onFaerdig={faerdig} onLuk={() => setRet(null)} />
         : <button className={primaer} disabled={ret !== null} onClick={() => setRet('ny')}>+ Ny video</button>}
       {!videoer.length && ret !== 'ny' && <Card><p className="text-sm">Der er ingen videoer endnu.</p></Card>}
       {videoer.map((v) => (ret === v.id
         ? <Formular key={v.id} api={api} probs={probs} v={v} onFaerdig={faerdig} onLuk={() => setRet(null)} />
-        : <Linje key={v.id} api={api} v={v} kanRettes={ret === null} onRet={() => setRet(v.id)} onAendret={hent} />))}
+        : <Linje key={v.id} api={api} v={v} set={visninger && (visninger.find((s) => s.video_id === v.id) ?? { video_id: v.id, startet: 0, faerdig: 0 })} kanRettes={ret === null} onRet={() => setRet(v.id)} onAendret={hent} />))}
     </div>
   );
 }
 
 const uden = ({ id: _i, oprettet: _o, ...v }: KVideo) => v;
 
-function Linje({ api, v, kanRettes, onRet, onAendret }: { api: Api; v: KVideo; kanRettes: boolean; onRet: () => void; onAendret: () => Promise<void> }) {
+function Linje({ api, v, set, kanRettes, onRet, onAendret }: { api: Api; v: KVideo; set: KVideoVisninger | null; kanRettes: boolean; onRet: () => void; onAendret: () => Promise<void> }) {
   const billede = useFil(api, v.miniature);
   const [slet, setSlet] = useState(false);
   const [vis, setVis] = useState(false);
@@ -62,7 +64,10 @@ function Linje({ api, v, kanRettes, onRet, onAendret }: { api: Api; v: KVideo; k
         <div className="aspect-video w-40 shrink-0 overflow-hidden rounded-lg bg-[#1a1b26]">{billede && <img src={billede} alt="" className="h-full w-full object-cover" />}</div>
         <div className="min-w-0 flex-1">
           <a href={`#koncepter/${v.id}`} className="font-bold hover:underline">{v.titel}</a>
-          <p className="text-xs text-slate-500">{koncept(v.koncept)?.navn ?? v.koncept} · {tid(v.varighed)} · {v.undertekster ? 'undertekster' : 'ingen undertekster'} · {v.musik ? 'musik' : 'ingen musik'}</p>
+          <p className="text-xs text-slate-500">{koncept(v.koncept)?.navn ?? v.koncept} · {tid(v.varighed)} · {v.undertekster ? 'undertekster' : 'ingen undertekster'} · {findMusik(v.musik)?.titel ?? 'ingen musik'}</p>
+          <p className="mt-1 text-sm" title="Set = mindst 80 % af videoen er afspillet. Hver elev tæller én gang, og mentorer tæller ikke med.">
+            {set ? <><b>Set af {set.faerdig} {set.faerdig === 1 ? 'elev' : 'elever'}</b> · startet af {set.startet}</> : 'Antal visninger kunne ikke hentes.'}
+          </p>
           <span className={'mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-bold ' + (v.synlig ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800')}>{v.synlig ? 'Vises for elever' : 'Skjult for elever'}</span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -92,13 +97,13 @@ async function billedeFra(v: HTMLVideoElement): Promise<Blob> {
   return b;
 }
 
-function Formular({ api, probs, v, onFaerdig, onLuk }: { api: Api; probs: R2Problem[]; v?: KVideo; onFaerdig: () => Promise<void>; onLuk: () => void }) {
+function Formular({ api, probs, v, nyMusik = '', onFaerdig, onLuk }: { api: Api; probs: R2Problem[]; v?: KVideo; nyMusik?: string; onFaerdig: () => Promise<void>; onLuk: () => void }) {
   const [fil, setFil] = useState<File | null>(null);
   const [konceptId, setKonceptId] = useState(v?.koncept ?? '');
   const [titel, setTitel] = useState(v?.titel ?? '');
   const [beskrivelse, setBeskrivelse] = useState(v?.beskrivelse ?? '');
   const [tekster, setTekster] = useState(v?.undertekster ?? '');
-  const [musik, setMusik] = useState<string>(v ? v.musik ?? '' : MUSIK[0].id);
+  const [musik, setMusik] = useState<string>(v ? v.musik ?? '' : nyMusik);
   const [opgaver, setOpgaver] = useState<string[]>(v?.opgaver ?? []);
   const [loeser, setLoeser] = useState<string[]>(v?.loeser ?? []);
   const [nr, setNr] = useState(v?.nr ?? 0);

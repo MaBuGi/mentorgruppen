@@ -35,11 +35,30 @@ export const loesVideo = (videoer: KVideo[], p: R2Problem, alle: R2Problem[]) =>
   return videoer.find((v) => (v.loeser ?? []).some((id) => ens.includes(id)));
 };
 
+// Fortæller databasen, hvilke tiendedele af videoen eleven har afspillet (Admin → Videoer viser, hvor mange der har set den).
+// Spoling tæller ikke: browserens "played" er kun det, der er spillet. En tiendedel tæller, når dens midte er afspillet.
+function useVisning(api: Api, video: number) {
+  const dele = useRef(-1); // -1 = ikke startet
+  return (el: HTMLVideoElement) => {
+    const p = el.played;
+    if (!p.length || !Number.isFinite(el.duration)) return;
+    let ny = Math.max(0, dele.current);
+    for (let d = 0; d < 10; d++) {
+      const midt = ((d + 0.5) / 10) * el.duration;
+      for (let i = 0; i < p.length; i++) if (p.start(i) <= midt && midt <= p.end(i)) ny |= 1 << d;
+    }
+    if (ny === dele.current) return;
+    dele.current = ny;
+    api.kVideoVisning(video, ny).catch(() => {}); // videoen skal spille videre; næste del sender det hele igen
+  };
+}
+
 // Løsningsvideoen i opgavekortet.
 export function VideoLoesning({ api, v }: { api: Api; v: KVideo }) {
   const src = useFil(api, v.fil);
   const billede = useFil(api, v.miniature);
-  return src ? <Afspiller src={src} poster={billede} vtt={v.undertekster} musik={v.musik} varighed={v.varighed} titel={v.titel} autostart />
+  const onTid = useVisning(api, v.id);
+  return src ? <Afspiller src={src} poster={billede} vtt={v.undertekster} musik={v.musik} varighed={v.varighed} titel={v.titel} onTid={onTid} autostart />
     : <div className="grid aspect-video place-items-center rounded-2xl bg-[#1a1b26] text-sm text-[#a9b1d6]">{src === null ? 'Videoen kunne ikke hentes. Prøv at genindlæse siden.' : <Spinner />}</div>;
 }
 
@@ -112,6 +131,7 @@ function EnVideo({ api, v, data, adg, staff, autostart }: { api: Api; v: KVideo;
   const farve = feltFarve(k.felt);
   const src = useFil(api, v.fil);
   const billede = useFil(api, v.miniature);
+  const onTid = useVisning(api, v.id);
   const [slut, setSlut] = useState(false);
   const probs = data.problems.filter((p) => p.concept === k.id);
   const nummereret: Boble[] = probs.map((p, i) => ({ p, n: i + 1 }));
@@ -167,7 +187,7 @@ function EnVideo({ api, v, data, adg, staff, autostart }: { api: Api; v: KVideo;
         </svg>
         <div className="videoside venstre">{valgte.slice(0, SIDE).map((b, i) => boble(b, i))}</div>
         <div ref={midte} className="videomidte relative z-10">
-          {src ? <Afspiller src={src} poster={billede} vtt={v.undertekster} musik={v.musik} varighed={v.varighed} titel={v.titel} onSlut={() => setSlut(true)} autostart={autostart} />
+          {src ? <Afspiller src={src} poster={billede} vtt={v.undertekster} musik={v.musik} varighed={v.varighed} titel={v.titel} onSlut={() => setSlut(true)} onTid={onTid} autostart={autostart} />
             : <div className="grid aspect-video place-items-center rounded-2xl bg-[#1a1b26] text-sm text-[#a9b1d6]">{src === null ? 'Videoen kunne ikke hentes. Prøv at genindlæse siden.' : <Spinner />}</div>}
         </div>
         <div className="videoside hoejre">{valgte.slice(SIDE, 2 * SIDE).map((b, i) => boble(b, i + SIDE))}</div>
