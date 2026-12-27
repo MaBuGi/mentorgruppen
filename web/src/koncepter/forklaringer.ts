@@ -104,10 +104,7 @@ export const INDUKTION: Laer[] = [
 <p><b>Skridt:</b> Antag at \(4\mid5^k-1\). Så er
 \[5^{k+1}-1=5\cdot5^k-1=5(5^k-1)+4.\]
 \(4\) går op i begge led, og dermed i summen. \(\square\)</p>` },
-    { paastand: s`Vis at \(1+3+5+\dots+(2n-1)=n^2\) for alle naturlige tal \(n\).`, bevis: s`
-<p><b>Start:</b> For \(n=1\) er begge sider \(1\).</p>
-<p><b>Skridt:</b> Antag at \(1+3+\dots+(2k-1)=k^2\). Det næste led er \(2k+1\), så
-\[1+3+\dots+(2k-1)+(2k+1)=k^2+2k+1=(k+1)^2.\ \square\]</p>` },
+    { paastand: s`Vis at \(1+3+5+\dots+(2n-1)=n^2\) for alle naturlige tal \(n\).`, bevis: null },
     { paastand: s`Vis at \(2^n\ge n+3\) for alle hele tal \(n\ge3\).`, bevis: s`
 <p><b>Start:</b> For \(n=3\) er \(2^3=8\ge6\).</p>
 <p><b>Skridt:</b> Antag at \(2^k\ge k+3\) for et \(k\ge3\). Så er
