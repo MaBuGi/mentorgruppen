@@ -316,6 +316,11 @@ img.figure, .prose-math img { background: #e0e6ff; border-radius: 0.5rem; paddin
 .geo-menuknap:hover, .geo-menuknap:focus-visible { transform: scale(1.12); background: var(--geo-hover); color: var(--color-night); outline: none; }
 @media (pointer: coarse) { .geo-menuknap { width: 44px; height: 44px; } }
 
+.geo-navnefelt { position: absolute; width: 56px; height: 30px; border-radius: 8px; text-align: center; font-size: 15px; font-weight: 600;
+  background: var(--color-night); color: var(--color-fg); border: 1.5px solid var(--geo-hover); box-shadow: 0 4px 14px rgb(0 0 0 / .3);
+  z-index: 6; outline: none; }
+.geo-navnefelt.fejl { border-color: var(--geo-roed); }
+
 /* Intro: stregerne tegnes op (manim Create), punkterne popper frem, navnene skrives (Write). */
 .geo-tegn { stroke-dasharray: 1; stroke-dashoffset: 1; animation: geo-tegn .8s cubic-bezier(.45,0,.25,1) both; }
 .geo-streg.stiplet.geo-tegn { stroke-dasharray: 6 6; stroke-dashoffset: 0; animation-name: geo-fade; }

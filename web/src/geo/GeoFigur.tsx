@@ -4,8 +4,8 @@ import {
   paaCirkel, sektorMellem, spoegelser, sub, vinkelGrader, vinkelNavn, type Maal, type Op, type PtOp, type Scene, type Vec,
 } from './kernel';
 import {
-  Bygger, firkant, halvering, hoejder, homoteti, indskreven, midtnormal, midtpunkt, nyId, omskreven, parallel, radikal,
-  spejling, tangent, tyngde, type Anker, type Cirkel, type HomObjekt,
+  Bygger, firkant, halvering, hoejder, homoteti, indskreven, midtnormal, midtpunkt, nyId, omdoeb, omskreven, parallel, radikal,
+  retNavn, spejling, tangent, tyngde, type Anker, type Cirkel, type HomObjekt,
 } from './konstr';
 import { tilMgeo } from './mgeo';
 import { tilTikz } from './tikz';
@@ -21,7 +21,8 @@ import { Kbd, TastOversigt, VAERKTOEJ, VAERKTOEJ_AF, vaerktoejAf, type Vaerktoej
 // - Taster (musen over figuren; listen står i taster.tsx, ? viser oversigten): P parallel, N vinkelret, M midtpunkt,
 //   Shift+M midtnormal, B vinkelhalvering, S spejling, T tangent, R radikalakse, O/Shift+O omskreven cirkel, I indskreven
 //   cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K homoteti. Er musen over en linje, et punkt, en cirkel eller
-//   en vinkel, når tasten trykkes, er den allerede valgt. L/C/V over et punkt: linje, cirkel eller vinkel derfra.
+//   en vinkel, når tasten trykkes, er den allerede valgt. L/C/V over et punkt: linje, cirkel eller vinkel derfra;
+//   R over et punkt: omdøb det (kun elevens egne punkter).
 //   Konstruktionerne ligger i konstr.ts; forhåndsvisningen kører den samme konstruktion på prøve.
 // - "LaTeX": tegningen som TikZ (tikz.ts), til en besvarelse. "Åbn i tegnebræt" (aabn): opgavens figur på det store bræt.
 // - "Python": tegningen som mgeo-fil (mgeo.ts → tools/geo/mgeo.py), der kan bruges på siden og i manim.
@@ -36,6 +37,7 @@ type Tilstand =
   | { k: 'cirkel'; a: Anker }
   | { k: 'vinkel'; a: Anker; ben?: Anker }
   | { k: 'traek'; a: Anker }
+  | { k: 'navn'; a: Anker; id: string; tekst: string; fejl?: string } // omdøb et punkt
   | Konstr;
 const TRE = new Set<Vaerktoej>(['omskreven', 'omskrevenO', 'indskreven', 'tyngde', 'hoejde']);
 const refs = (o: Op): string[] => (o.t === 'seg' || o.t === 'line' || o.t === 'ray' ? [o.a, o.b] : o.t === 'circ' ? [o.c] : o.t === 'ang' ? [o.v] : o.t === 'poly' ? o.pts : []);
@@ -399,6 +401,21 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     udfoer(tilst, tilst, k);
   };
 
+  // R over et punkt: skriv et nyt navn ved punktet. Et klik i figuren gemmer navnet, hvis det er gyldigt.
+  // Figurens egne punkter (fra opgaven eller eksemplet) kan ikke omdøbes: så siger hjælpelinjen det, og der er intet felt.
+  const startNavn = (m: Extract<Maal, { k: 'punkt' }>) => setTilst({
+    k: 'navn', a: { id: m.id, p: m.p }, id: m.id, tekst: ptNavn(m.id) ?? '',
+    fejl: fig.byId.get(m.id)?.egen ? undefined : 'Punktet hører til figuren og kan ikke omdøbes.',
+  });
+  const gemNavn = (luk: boolean) => {
+    if (tilst.k !== 'navn') return;
+    const b = bygger();
+    const fejl = omdoeb(b, tilst.id, tilst.tekst);
+    if (fejl && !luk) { setTilst({ ...tilst, fejl }); return; }
+    if (!fejl && retNavn(tilst.tekst) !== ptNavn(tilst.id)) setEgne(b.ops);
+    setTilst({ k: 'fri' });
+  };
+
   const fortrydEt = () => {
     if (!fortryd.length) return;
     setGendan((g) => [...g, egne]); setEgneRaw(fortryd[fortryd.length - 1]); setFortryd((u) => u.slice(0, -1)); setTilst({ k: 'fri' });
@@ -417,7 +434,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     const p = tilVerden(px, py);
     let m = find(fig, gh, p, tol());
     // Mens man vælger det næste punkt, er vinkler ikke mål, og selve startpunktet heller ikke.
-    if (tilst.k !== 'fri' && tilst.k !== 'menu') {
+    if (tilst.k !== 'fri' && tilst.k !== 'menu' && tilst.k !== 'navn') {
       if (m?.k === 'vinkel') m = null;
       const valgte = tilst.k === 'konstr' ? tilst.pkt : [tilst.a];
       if (m && (m.k === 'punkt' || m.k === 'spoegelse')) { const q = m.p; if (valgte.some((a) => dist(q, a.p) < 1e-9 * fig.skala)) m = null; }
@@ -447,6 +464,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     if (e.button !== 0) return;
     touch.current = e.pointerType === 'touch';
     if (intro) { setIntro(false); slugKlik.current = true; return; }
+    if (tilst.k === 'navn') { gemNavn(true); slugKlik.current = true; return; }
     const [px, py] = lokal(e);
     const { m } = findVed(px, py);
     if (touch.current) setHover(m);
@@ -538,7 +556,8 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
         const t = e.key.toLowerCase();
         const k = ({ l: 'linje', c: 'cirkel', v: 'vinkel' } as const)[t as 'l' | 'c' | 'v'];
         const vt = vaerktoejAf(e);
-        if (vt) { startVaerktoej(vt, hover); e.preventDefault(); }
+        if (t === 'r' && hover?.k === 'punkt' && tilst.k !== 'traek') { startNavn(hover); e.preventDefault(); }
+        else if (vt) { startVaerktoej(vt, hover); e.preventDefault(); }
         else if (k && tilst.k === 'menu') { vaelg(k); e.preventDefault(); }
         else if (k && tilst.k === 'fri' && (hover?.k === 'punkt' || hover?.k === 'spoegelse')) { setTilst({ k, a: ankerAf(hover, null)! }); e.preventDefault(); }
       }
@@ -695,6 +714,8 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
       } else if (!hover && mus) forhaand.push(<circle key="m" cx={X(mus[0])} cy={Y(mus[1])} r={3} className="geo-spoegelse-prik" />);
     }
     t.pkt.forEach((a, i) => forhaand.push(<circle key={`a${i}`} cx={X(a.p[0])} cy={Y(a.p[1])} r={8} className="geo-hover-ring" />));
+  } else if (tilst.k === 'navn') {
+    forhaand.push(<circle key="a" cx={X(tilst.a.p[0])} cy={Y(tilst.a.p[1])} r={8} className="geo-hover-ring" />);
   } else if (tilst.k !== 'fri' && tilst.k !== 'menu') {
     gh.forEach((g, i) => forhaand.push(<circle key={`g${i}`} cx={X(g.p[0])} cy={Y(g.p[1])} r={3} className="geo-spoegelse" />));
     const mal = hover && hover.k !== 'vinkel' ? (hover.k === 'kurve' ? hover.q : hover.p) : mus;
@@ -740,11 +761,12 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     : intro ? 'Klik for at springe animationen over.'
     : tilst.k === 'konstr' ? (tilst.fejl ?? konstrHjaelp(tilst)) + ' Esc: afbryd.'
     : tilst.k === 'menu' ? 'Vælg: Linje (L), Cirkel (C) eller Vinkel (V) herfra. Esc: luk.'
+    : tilst.k === 'navn' ? (tilst.fejl ?? "Skriv det nye navn: et stort bogstav, evt. med mærker (A, A', A''). Enter: gem.") + ' Esc: fortryd.'
     : tilst.k === 'linje' ? `Klik der, hvor linjen skal ende: et punkt, en skæring eller en streg. Hold Shift for en hel linje. Esc: fortryd.`
     : tilst.k === 'traek' ? 'Slip på et punkt eller en skæring. Shift: hel linje.'
     : tilst.k === 'cirkel' ? 'Klik der, hvor cirklen skal gå igennem. Esc: fortryd.'
     : tilst.k === 'vinkel' ? (tilst.ben ? 'Klik på et punkt på vinklens andet ben.' : 'Klik på et punkt på vinklens første ben.')
-    : hover?.k === 'punkt' || hover?.k === 'spoegelse' ? 'Klik (eller L/C/V): linje, cirkel eller vinkel herfra. Træk: tegn et linjestykke.' + (egenHover ? ' Højreklik: slet.' : '')
+    : hover?.k === 'punkt' || hover?.k === 'spoegelse' ? 'Klik (eller L/C/V): linje, cirkel eller vinkel herfra. Træk: tegn et linjestykke.' + (egenHover ? `${hover.k === 'punkt' ? ' R: omdøb.' : ''} Højreklik: slet.` : '')
     : hover?.k === 'vinkel' ? (hover.id ? (fig.byId.get(hover.id)?.egen ? 'Klik: flere buer (lige store vinkler) eller fjern.' : '') : 'Klik: markér vinklen.')
     : hover?.k === 'kurve' ? ((/^(seg|ray|poly)$/.test(fig.byId.get(hover.op)?.t ?? '') ? 'Dobbeltklik: forlæng til en hel linje.' : '') + (egenHover ? ' Højreklik: slet.' : ''))
     : sandkasse ? 'Klik for at sætte et punkt. Klik på et punkt for at tegne derfra. Tryk ? for alle taster.'
@@ -764,7 +786,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     </span>
   ) : null;
 
-  const cursor = intro ? 'pointer' : tilst.k !== 'fri' && tilst.k !== 'menu' ? 'crosshair'
+  const cursor = intro ? 'pointer' : tilst.k === 'navn' ? 'default' : tilst.k !== 'fri' && tilst.k !== 'menu' ? 'crosshair'
     : hover?.k === 'punkt' || hover?.k === 'spoegelse' || hover?.k === 'vinkel' ? 'pointer' : sandkasse ? 'crosshair' : 'default';
 
   // Menuen ved et punkt: tre runde knapper i en bue over punktet (under, hvis punktet er tæt på toppen).
@@ -787,6 +809,18 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
       );
     });
   })() : null;
+
+  // Feltet til det nye navn, lige over punktet (under, hvis punktet er tæt på toppen).
+  const navneFelt = tilst.k === 'navn' && fig.byId.get(tilst.id)?.egen ? (
+    <input autoFocus value={tilst.tekst} aria-label="Punktets nye navn" aria-invalid={!!tilst.fejl} spellCheck={false} autoComplete="off" maxLength={8}
+      onFocus={(e) => e.target.select()} onChange={(e) => setTilst({ ...tilst, tekst: retNavn(e.target.value), fejl: undefined })}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); gemNavn(false); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setTilst({ k: 'fri' }); }
+      }}
+      className={'geo-navnefelt' + (tilst.fejl ? ' fejl' : '')}
+      style={{ left: Math.min(Math.max(X(tilst.a.p[0]) - 28, 2), W - 58), top: Y(tilst.a.p[1]) > 46 ? Y(tilst.a.p[1]) - 44 : Y(tilst.a.p[1]) + 14 }} />
+  ) : null;
 
   return (
     <div className={'geo ' + (className ?? '')}>
@@ -826,7 +860,8 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
           </svg>
         )}
         {menu}
-        {skilt && skaerm && tilst.k !== 'menu' && (
+        {navneFelt}
+        {skilt && skaerm && tilst.k !== 'menu' && tilst.k !== 'navn' && (
           <div className="geo-skilt" style={{ left: Math.min(skaerm[0] + 14, W - 8), top: Math.max(skaerm[1] - 34, 0), transform: skaerm[0] + 14 > W - 160 ? 'translateX(-100%)' : undefined }}>
             {skilt}
           </div>

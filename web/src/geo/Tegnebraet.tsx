@@ -12,6 +12,7 @@ const FIGURER: { id: string; titel: string; scene: Scene }[] = [{ id: 'tomt', ti
 const SAADAN: [string, string][] = [
   ['Klik', 'på brættet: et nyt punkt'],
   ['Klik på et punkt', 'eller en skæring: tegn en linje, en cirkel eller en vinkel derfra (eller hold musen over punktet og tryk L, C eller V)'],
+  ['R over et punkt', 'omdøb det: et stort bogstav, evt. med mærker (A, A′, A″)'],
   ['Træk', 'fra et punkt til et andet: et linjestykke'],
   ['Klik i en vinkel', 'markér den; klik igen for to eller tre buer (lige store vinkler)'],
   ['Dobbeltklik', 'på et linjestykke: forlæng det til en hel linje'],

@@ -114,6 +114,19 @@ export class Bygger {
 
 type Fejl = string | void;
 
+// ---------------------------------------------------------------- Omdøb et punkt
+
+// Det, eleven skriver, som punktnavn: store bogstaver, og alle slags mærker (’ ′ ´ ` ″ ") bliver til '.
+export const retNavn = (s: string) => s.replace(/\s/g, '').replace(/[″"”“]/g, "''").replace(/[’‘′´`]/g, "'").toUpperCase();
+export function omdoeb(b: Bygger, id: string, skrevet: string): Fejl {
+  const navn = retNavn(skrevet), o = b.ops.find((x) => x.id === id);
+  if (!o || o.t !== 'pt') return 'Punktet hører til figuren og kan ikke omdøbes.';
+  if (navn === o.navn) return;
+  if (!/^[A-Z]'*$/.test(navn)) return "Skriv ét stort bogstav, evt. med mærker: A, A' eller A''.";
+  if (!b.ledigt(navn)) return `Der er allerede et punkt, der hedder ${navn}.`;
+  b.ops = b.ops.map((x) => (x.id === id ? { ...o, navn } : x));
+}
+
 // ---------------------------------------------------------------- Linjer gennem et punkt
 
 export function parallel(b: Bygger, linje: string, a: Anker, vinkelret: boolean): Fejl {

@@ -127,3 +127,23 @@ test('fejl: kollineære punkter, punkt inden i cirklen, koncentriske cirkler; la
   assert.equal(K.laesFaktor('0'), null);
   assert.equal(K.laesFaktor('to'), null);
 });
+
+test("omdøb: ét stort bogstav med mærker, entydigt, og navnet følger med i Python-eksporten", () => {
+  const t = tegn();
+  t.trin((b) => { for (const [x, y] of [[-3, -2], [4, -2], [0, 3]]) b.punkt({ p: [x, y] }); });
+  t.trin((b) => C.midtpunkt(b, t.anker('A'), t.anker('B')));
+  const id = t.pt('A').id, antal = t.egne.length;
+  const fejl = (navn, hvem = id) => { const b = new C.Bygger(t.fig(), [], t.egne, 'A'); const f = C.omdoeb(b, hvem, navn); assert.deepEqual(b.ops, t.egne); return f; };
+  for (const n of ['', "'", 'AB', 'P1', "A'B", 'Æ', '1']) assert.match(fejl(n), /stort bogstav/, n);
+  assert.match(fejl('b'), /hedder B/);
+  assert.match(fejl('Q', 'findes-ikke'), /kan ikke omdøbes/);
+  assert.equal(fejl('A'), undefined);
+  for (const [ind, ud] of [['x', 'X'], ["X'", "X'"], ['X″', "X''"], ['x´´´', "X'''"], ['B’', "B'"]]) {
+    t.trin((b) => C.omdoeb(b, id, ind));
+    assert.equal(t.pt(ud)?.id, id, ind);
+  }
+  assert.equal(t.egne.length, antal);
+  const kode = tilMgeo(scene, t.egne);
+  assert.match(kode, /Bp = Dot\(-3, -2, "B'"\)/);
+  assert.match(kode, /Midpoint\(Bp, B, "D"\)/);
+});
