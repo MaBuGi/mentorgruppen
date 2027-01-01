@@ -13,6 +13,7 @@ const KNAPPER: [string, string, string][] = [
   ['xⁿ', '^{‸}', 'Potens'],
   ['aₙ', '_{‸}', 'Indeks'],
   ['√', '\\sqrt{‸}', 'Kvadratrod'],
+  ['∑', '\\sum_{i=1}^{n} ‸', 'Sum'],
   ['·', '\\cdot ', 'Gange'],
   ['≤', '\\le ', 'Mindre end eller lig med'],
   ['≥', '\\ge ', 'Større end eller lig med'],
