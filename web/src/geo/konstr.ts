@@ -44,7 +44,7 @@ export class Bygger {
   // Et synligt punkt, der allerede ligger i p (blandt de givne, de gamle og de nye).
   findes(p: Vec): string | undefined {
     const tol = this.fig.skala * 1e-6;
-    return this.alle.find((o) => o.t === 'pt' && !o.skjult && dist([o.x, o.y], p) < tol)?.id;
+    return this.alle.find((o) => o.t === 'pt' && !o.skjult && !o.borte && dist([o.x, o.y], p) < tol)?.id;
   }
 
   pt(p: Vec, o: { navn?: string; skjult?: boolean; kon?: Kon } = {}): string {

@@ -11,14 +11,17 @@ export type Farve = 'ink' | 'blaa' | 'roed' | 'gul' | 'groen' | 'lilla' | 'orang
 export type Ret = 'U' | 'D' | 'L' | 'R' | 'UL' | 'UR' | 'DL' | 'DR';
 // kon: hvordan objektet er konstrueret (som mgeo-kald, args = id'er eller tal), så tegningen kan eksporteres til
 // Python (mgeo.ts → tools/geo/mgeo.py → manim) som en konstruktion og ikke bare som koordinater.
-export type Kon = { f: string; a: (string | number)[]; near?: Vec };
-type Base = { id: string; farve?: Farve; stiplet?: boolean; egen?: boolean; kon?: Kon };
+// i: hvilken af to skæringer (flyt.ts). borte: findes ikke lige nu, fordi et punkt er flyttet (flyt.ts); tegnes ikke.
+export type Kon = { f: string; a: (string | number)[]; near?: Vec; i?: number };
+type Base = { id: string; farve?: Farve; stiplet?: boolean; egen?: boolean; kon?: Kon; borte?: boolean };
 export type PtOp = Base & { t: 'pt'; x: number; y: number; navn?: string; ret?: Ret; skjult?: boolean };
 export type LinjeOp = Base & { t: 'seg' | 'line' | 'ray'; a: string; b: string };
 export type CirkelOp = Base & { t: 'circ'; c: string; r: number };
 export type PolyOp = Base & { t: 'poly'; pts: string[]; fyld?: boolean };
 // En vinkel: fra retning a1 mod uret til a2 (radianer, 0 < a2 - a1 < π), med toppunkt i punktet v.
-export type VinkelOp = Base & { t: 'ang'; v: string; a1: number; a2: number; navn?: string; buer?: number };
+// ben: det, vinklens ben følger, når et punkt flyttes (flyt.ts): en streg (frem eller tilbage), et punkt eller en fast retning.
+export type Ben = { k: string; s: 1 | -1 } | { p: string } | { a: number };
+export type VinkelOp = Base & { t: 'ang'; v: string; a1: number; a2: number; navn?: string; buer?: number; ben?: [Ben, Ben] };
 export type Op = PtOp | LinjeOp | CirkelOp | PolyOp | VinkelOp;
 // maal: true = vinklernes størrelse vises fra start; 'knap' = eleven kan slå "Vis mål" til; udeladt = aldrig (i en
 // vinkeljagt ville målene afsløre svaret). gitter: tern i baggrunden.

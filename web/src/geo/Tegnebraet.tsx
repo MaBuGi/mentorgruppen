@@ -10,7 +10,9 @@ const TOMT: Scene = { v: 1, view: [-8, -5, 8, 5], ops: [], gitter: true };
 const FIGURER: { id: string; titel: string; scene: Scene }[] = [{ id: 'tomt', titel: 'Tomt bræt', scene: TOMT }, ...(eksempler as never[])];
 
 const SAADAN: [string, string][] = [
-  ['Klik', 'på brættet: et nyt punkt'],
+  ['Klik', 'på brættet: et nyt punkt (meget tæt på et gitterpunkt: præcis dér)'],
+  ['Shift+træk', 'i et punkt: flyt det. Midtpunkter, cirkler, højder og alt andet, der er bygget på det, følger med'],
+  ['1–8', 'over et punkt, en streg, en cirkel eller en vinkel: farv det (0: standardfarven). Eller klik på en farve under figuren og derefter på det, der skal farves'],
   ['Klik på en skæring', 'mellem to streger eller cirkler: sæt et punkt dér'],
   ['Klik på et punkt', 'tegn en linje, en cirkel eller en vinkel derfra (eller hold musen over punktet og tryk L, C eller V)'],
   ['R over et punkt', 'omdøb det: et stort bogstav, evt. med mærker (A, A′, A″)'],

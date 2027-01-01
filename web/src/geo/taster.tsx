@@ -49,11 +49,13 @@ export function vaerktoejAf(e: KeyboardEvent): Vaerktoej | null {
 }
 
 const ANDET: [string, string][] = [
-  ['Klik', 'et nyt punkt (på tegnebrættet)'],
+  ['Klik', 'et nyt punkt (på tegnebrættet); meget tæt på et gitterpunkt: præcis dér'],
   ['Klik på en skæring', 'sæt et punkt dér'],
   ['Klik på et punkt', 'linje, cirkel eller vinkel derfra – eller hold musen over punktet og tryk L, C eller V'],
   ['R over et punkt', 'omdøb det: et stort bogstav, evt. med mærker (A, A′, A″)'],
-  ['Træk', 'fra et punkt til et andet: et linjestykke (hold Shift: hel linje)'],
+  ['Shift+træk', 'flyt et punkt; alt, der er bygget på det, følger med'],
+  ['1–8 over noget', 'farv det (0: standardfarven)'],
+  ['Træk', 'fra et punkt til et andet: et linjestykke (tryk Shift undervejs: hel linje)'],
   ['Klik i en vinkel', 'markér den; igen: to eller tre buer'],
   ['Dobbeltklik', 'på et linjestykke: forlæng det'],
   ['Højreklik / Delete', 'slet det, du selv har tegnet'],

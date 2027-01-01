@@ -142,6 +142,7 @@ export function tilMgeo(scene: Scene, ops: Op[], titel = 'Tegnet på Mentorgrupp
       switch (k?.f) {
         case 'Circumcircle': case 'Incircle': u = `${k.f}(${v(a[0] as string)}, ${v(a[1] as string)}, ${v(a[2] as string)}${st})`; break;
         case 'Homothety': u = `Homothety(${v(a[0] as string)}, ${tal(a[1] as number)}, ${v(a[2] as string)}${st})`; break;
+        case 'Through': u = `Circle(${v(a[0] as string)}, through=${v(a[1] as string)}${st})`; break;
         default: u = `Circle(${v(o.c)}, radius=${tal(o.r)}${st})`;
       }
       linjer.push(`${n} = ${u}`);

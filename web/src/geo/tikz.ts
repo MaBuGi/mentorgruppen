@@ -48,7 +48,7 @@ export function tilTikz(scene: Scene, ops: Op[]): { figur: string; dokument: str
   // ---- Farver: kun dem, der bruges.
   const brugt = new Set<Farve>();
   const farve = (o: Op) => {
-    if (!o.farve || o.farve === 'ink' || o.egen) return '';
+    if (!o.farve || o.farve === 'ink') return '';
     brugt.add(o.farve);
     return `gm${o.farve}`;
   };
