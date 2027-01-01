@@ -147,3 +147,22 @@ test("omdøb: ét stort bogstav med mærker, entydigt, og navnet følger med i P
   assert.match(kode, /Bp = Dot\(-3, -2, "B'"\)/);
   assert.match(kode, /Midpoint\(Bp, B, "D"\)/);
 });
+
+test('trekant ABC: hverken ligebenet, retvinklet eller stump; passer i udsnittet; ledige navne', () => {
+  for (const view of [[-8, -5, 8, 5], [0, 0, 4, 9]]) {
+    const t = tegn();
+    t.trin((b) => C.trekant(b, view));
+    const [A, B, D] = ['A', 'B', 'C'].map(t.xy);
+    for (const [x, y] of [A, B, D]) assert.ok(x > view[0] && x < view[2] && y > view[1] && y < view[3]);
+    const sider = [K.dist(B, D), K.dist(A, D), K.dist(A, B)].sort((x, y) => x - y);
+    assert.ok(sider[1] / sider[0] > 1.1 && sider[2] / sider[1] > 1.1, 'siderne er tydeligt forskellige');
+    const v = Math.acos((sider[0] ** 2 + sider[1] ** 2 - sider[2] ** 2) / (2 * sider[0] * sider[1])) * 180 / Math.PI;
+    assert.ok(v < 80, `største vinkel ${v}`);
+    assert.equal(t.egne.filter((o) => o.t === 'seg').length, 3);
+    assert.match(C.trekant(new C.Bygger(t.fig(), [], t.egne, 'A'), view), /allerede/);
+  }
+  const t = tegn();
+  t.trin((b) => { b.punkt({ p: [-7, -4] }); });
+  t.trin((b) => C.trekant(b, [-8, -5, 8, 5]));
+  assert.deepEqual(t.egne.filter((o) => o.t === 'pt').map((o) => o.navn), ['A', 'B', 'C', 'D']);
+});

@@ -1,4 +1,4 @@
-// Konstruktionerne bag tegnebrættets taster (P, N, M, B, S, T, R, O, I, G, H, F, K). Ren logik uden React, så den kan
+// Konstruktionerne bag tegnebrættets taster (A, P, N, M, B, S, T, R, O, I, G, H, F, K). Ren logik uden React, så den kan
 // testes med node (test/geo_konstr.test.mjs). En Bygger samler de nye objekter; hver konstruktion lægger sine objekter
 // i b.ops og returnerer en fejltekst, hvis den ikke kan laves. Alt får `kon` (mgeo-kaldet), så mgeo.ts kan eksportere
 // tegningen som en Python-konstruktion til manim.
@@ -203,6 +203,18 @@ export function radikal(b: Bygger, k1: string, k2: string): Fejl {
 }
 
 // ---------------------------------------------------------------- Trekanter
+
+// En vilkårlig trekant ABC midt i udsnittet: spidsvinklet, men tydeligt hverken ligebenet eller retvinklet
+// (vinklerne er ca. 59°, 73° og 48°). Er A, B eller C brugt, får hjørnerne de næste ledige navne.
+const ABC: Vec[] = [[-1.5, 3], [-3, -2], [3, -2]];
+export function trekant(b: Bygger, [x0, y0, x1, y1]: [number, number, number, number]): Fejl {
+  const k = Math.min((x1 - x0) / 16, (y1 - y0) / 10), m: Vec = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const ps = ABC.map((p) => add(m, mul(p, k)));
+  if (ps.some((p) => b.findes(p))) return 'Der står allerede en trekant midt på brættet.';
+  const frie = ['A', 'B', 'C'].every((n) => b.ledigt(n));
+  const ids = ps.map((p, i) => b.pt(p, { navn: frie ? 'ABC'[i] : undefined }));
+  for (let i = 0; i < 3; i++) b.side(ids[i], ids[(i + 1) % 3]);
+}
 
 export function omskreven(b: Bygger, as: Anker[], medCentrum: boolean): Fejl {
   const o = omkreds(as[0].p, as[1].p, as[2].p);

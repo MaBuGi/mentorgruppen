@@ -11,13 +11,14 @@ const FIGURER: { id: string; titel: string; scene: Scene }[] = [{ id: 'tomt', ti
 
 const SAADAN: [string, string][] = [
   ['Klik', 'på brættet: et nyt punkt'],
-  ['Klik på et punkt', 'eller en skæring: tegn en linje, en cirkel eller en vinkel derfra (eller hold musen over punktet og tryk L, C eller V)'],
+  ['Klik på en skæring', 'mellem to streger eller cirkler: sæt et punkt dér'],
+  ['Klik på et punkt', 'tegn en linje, en cirkel eller en vinkel derfra (eller hold musen over punktet og tryk L, C eller V)'],
   ['R over et punkt', 'omdøb det: et stort bogstav, evt. med mærker (A, A′, A″)'],
   ['Træk', 'fra et punkt til et andet: et linjestykke'],
   ['Klik i en vinkel', 'markér den; klik igen for to eller tre buer (lige store vinkler)'],
   ['Dobbeltklik', 'på et linjestykke: forlæng det til en hel linje'],
   ['Højreklik', 'eller Delete: slet det, du selv har tegnet (langt tryk på telefon)'],
-  ['Taster', 'P parallel, N vinkelret, M midtpunkt, B vinkelhalvering, S spejling, T tangent, R radikalakse, O omskreven cirkel, I indskreven cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K multiplikation. Tryk ? for hele oversigten'],
+  ['Taster', 'A trekant ABC, P parallel, N vinkelret, M midtpunkt, B vinkelhalvering, S spejling, T tangent, R radikalakse, O omskreven cirkel, I indskreven cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K multiplikation. Tryk ? for hele oversigten'],
   ['Afspil', 'tegn hele figuren op igen, som i en manim-video'],
   ['LaTeX', 'figuren som TikZ, klar til at kopiere ind i din besvarelse'],
   ['Python', 'figuren som Python-fil (mgeo), som virker både her på siden og i manim'],

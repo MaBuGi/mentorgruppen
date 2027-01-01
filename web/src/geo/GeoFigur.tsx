@@ -5,7 +5,7 @@ import {
 } from './kernel';
 import {
   Bygger, firkant, halvering, hoejder, homoteti, indskreven, midtnormal, midtpunkt, nyId, omdoeb, omskreven, parallel, radikal,
-  retNavn, spejling, tangent, tyngde, type Anker, type Cirkel, type HomObjekt,
+  retNavn, spejling, tangent, trekant, tyngde, type Anker, type Cirkel, type HomObjekt,
 } from './konstr';
 import { tilMgeo } from './mgeo';
 import { tilTikz } from './tikz';
@@ -15,10 +15,10 @@ import { Kbd, TastOversigt, VAERKTOEJ, VAERKTOEJ_AF, vaerktoejAf, type Vaerktoej
 // - Når figuren vises, tegnes stregerne op én efter én (som manims Create); et klik springer animationen over.
 //   "Afspil" tegner hele figuren op igen, også det, eleven selv har tegnet.
 // - Hold musen over et punkt, en streg, en vinkel eller en skæring: den lyser op, og navnet står ved musen.
-// - Klik på et punkt eller en skæring: en lille menu med Linje, Cirkel og Vinkel herfra. Træk fra et punkt til et
-//   andet: et linjestykke med det samme. Klik i en vinkel: vinklen markeres (klik igen: to buer, igen: væk).
+// - Klik på et punkt: en lille menu med Linje, Cirkel og Vinkel herfra. Klik på en skæring: den bliver et punkt, og
+//   menuen åbner. Træk fra et punkt til et andet: et linjestykke med det samme. Klik i en vinkel: vinklen markeres (klik igen: to buer, igen: væk).
 // - Dobbeltklik på et linjestykke: forlæng det til en hel linje. Højreklik/Delete/langt tryk: slet egne objekter.
-// - Taster (musen over figuren; listen står i taster.tsx, ? viser oversigten): P parallel, N vinkelret, M midtpunkt,
+// - Taster (musen over figuren; listen står i taster.tsx, ? viser oversigten): A trekant ABC, P parallel, N vinkelret, M midtpunkt,
 //   Shift+M midtnormal, B vinkelhalvering, S spejling, T tangent, R radikalakse, O/Shift+O omskreven cirkel, I indskreven
 //   cirkel, G tyngdepunkt, H højder, F omskrivelig firkant, K homoteti. Er musen over en linje, et punkt, en cirkel eller
 //   en vinkel, når tasten trykkes, er den allerede valgt. L/C/V over et punkt: linje, cirkel eller vinkel derfra;
@@ -304,6 +304,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
   const koer = (b: Bygger, t: Konstr, k?: number): string | void => {
     const [a, c, d] = t.pkt;
     switch (t.v) {
+      case 'trekant': return trekant(b, scene.view);
       case 'parallel': case 'normal': return parallel(b, t.linje!, a, t.v === 'normal');
       case 'spejl': return spejling(b, a, t.linje!);
       case 'midt': return midtpunkt(b, a, c);
@@ -346,6 +347,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     if (tilst.k === 'konstr' && tilst.v === v) { setTilst({ k: 'fri' }); return; }
     const t: Konstr = { k: 'konstr', v, pkt: [], cirkler: [] };
     const straks = (pkt: Anker[]) => udfoer(t, { ...t, pkt });
+    if (v === 'trekant') { straks([]); return; } // kræver ingen valg
     if (tilst.k === 'menu') { setTilst({ ...t, pkt: [tilst.a] }); return; }
     if (h?.k === 'kurve') {
       const o = fig.byId.get(h.op);
@@ -378,6 +380,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     setTilst(t2 ?? t);
   };
   const klikKonstr = (t: Konstr, m: Maal | null, p: Vec) => {
+    if (t.v === 'trekant') { setTilst({ k: 'fri' }); return; } // kun fejlen stod tilbage
     if (t.v === 'firkant' && t.cirkel) { // punkterne sættes på cirklen
       const a = paaKreds(m, p, t.cirkel);
       if (t.pkt.some((b) => dist(a.p, b.p) < eps())) return;
@@ -516,7 +519,17 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     else if (m?.k === 'vinkel') skiftVinkel(m);
     else if (!m && sandkasse) setEgne(tilPunkt({ p }, egne).ops);
   };
-  const aabnMenu = (m: Extract<Maal, { k: 'punkt' | 'spoegelse' }>) => setTilst({ k: 'menu', a: ankerAf(m, null)! });
+  // Menuen ved punktet. Et klik på en skæring gør den først til et punkt (som bliver stående, også hvis menuen lukkes).
+  const aabnMenu = (m: Extract<Maal, { k: 'punkt' | 'spoegelse' }>) => {
+    let id = m.k === 'punkt' ? m.id : '';
+    if (m.k === 'spoegelse') {
+      const r = tilPunkt(ankerAf(m, null)!, egne);
+      id = r.id;
+      setEgne(r.ops);
+      setHover({ k: 'punkt', id, p: m.p }); // så R, Delete osv. gælder det nye punkt, før musen flyttes
+    }
+    setTilst({ k: 'menu', a: { id, p: m.p } });
+  };
   const vaelg = (k: 'linje' | 'cirkel' | 'vinkel') => { if (tilst.k === 'menu') setTilst({ k, a: tilst.a }); };
 
   const onDbl = (e: React.MouseEvent) => {
@@ -555,7 +568,7 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
       } else if (redigerbar && !intro && !mod && !e.altKey) {
         const t = e.key.toLowerCase();
         const k = ({ l: 'linje', c: 'cirkel', v: 'vinkel' } as const)[t as 'l' | 'c' | 'v'];
-        const vt = vaerktoejAf(e);
+        const fundet = vaerktoejAf(e), vt = fundet === 'trekant' && !sandkasse ? null : fundet; // ingen ny trekant i en opgaves figur
         if (t === 'r' && hover?.k === 'punkt' && tilst.k !== 'traek') { startNavn(hover); e.preventDefault(); }
         else if (vt) { startVaerktoej(vt, hover); e.preventDefault(); }
         else if (k && tilst.k === 'menu') { vaelg(k); e.preventDefault(); }
@@ -766,7 +779,8 @@ export default function GeoFigur({ scene, gemKey, redigerbar = true, sandkasse =
     : tilst.k === 'traek' ? 'Slip på et punkt eller en skæring. Shift: hel linje.'
     : tilst.k === 'cirkel' ? 'Klik der, hvor cirklen skal gå igennem. Esc: fortryd.'
     : tilst.k === 'vinkel' ? (tilst.ben ? 'Klik på et punkt på vinklens andet ben.' : 'Klik på et punkt på vinklens første ben.')
-    : hover?.k === 'punkt' || hover?.k === 'spoegelse' ? 'Klik (eller L/C/V): linje, cirkel eller vinkel herfra. Træk: tegn et linjestykke.' + (egenHover ? `${hover.k === 'punkt' ? ' R: omdøb.' : ''} Højreklik: slet.` : '')
+    : hover?.k === 'spoegelse' ? 'Klik: sæt et punkt i skæringen. L/C/V: linje, cirkel eller vinkel herfra. Træk: tegn et linjestykke.'
+    : hover?.k === 'punkt' ? 'Klik (eller L/C/V): linje, cirkel eller vinkel herfra. Træk: tegn et linjestykke.' + (egenHover ? ' R: omdøb. Højreklik: slet.' : '')
     : hover?.k === 'vinkel' ? (hover.id ? (fig.byId.get(hover.id)?.egen ? 'Klik: flere buer (lige store vinkler) eller fjern.' : '') : 'Klik: markér vinklen.')
     : hover?.k === 'kurve' ? ((/^(seg|ray|poly)$/.test(fig.byId.get(hover.op)?.t ?? '') ? 'Dobbeltklik: forlæng til en hel linje.' : '') + (egenHover ? ' Højreklik: slet.' : ''))
     : sandkasse ? 'Klik for at sætte et punkt. Klik på et punkt for at tegne derfra. Tryk ? for alle taster.'

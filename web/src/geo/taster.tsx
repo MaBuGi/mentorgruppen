@@ -1,5 +1,5 @@
 // Tegnebrættets værktøjer og taster: værktøjslinjen, hjælpeteksterne og oversigten (?) bygger alle på listen her.
-export type Vaerktoej = 'parallel' | 'normal' | 'midt' | 'midtnormal' | 'halvering' | 'spejl' | 'tangent' | 'radikal'
+export type Vaerktoej = 'trekant' | 'parallel' | 'normal' | 'midt' | 'midtnormal' | 'halvering' | 'spejl' | 'tangent' | 'radikal'
   | 'omskreven' | 'omskrevenO' | 'indskreven' | 'tyngde' | 'hoejde' | 'firkant' | 'homoteti';
 // Hvad værktøjet skal have valgt, før det kan tegne: en ret linje, et antal cirkler og et antal punkter.
 export type Spec = { linje?: boolean; cirkler?: number; punkter: number };
@@ -7,6 +7,8 @@ type V = { v: Vaerktoej; tast: string; navn: string; om: string; spec: Spec; iko
 
 const TREKANT = 'M12 3.5 3.5 19h17z';
 export const VAERKTOEJ: V[] = [
+  { v: 'trekant', tast: 'A', navn: 'Trekant ABC', om: 'en vilkårlig trekant, hverken ligebenet eller retvinklet (på tegnebrættet)', spec: { punkter: 0 },
+    ikon: <path d="M8 4 3.5 19h17z" /> },
   { v: 'parallel', tast: 'P', navn: 'Parallel', om: 'linjen gennem et punkt, parallel med en linje', spec: { linje: true, punkter: 1 },
     ikon: <><path d="M4 14 14 4" /><path d="M10 20 20 10" /></> },
   { v: 'normal', tast: 'N', navn: 'Vinkelret', om: 'linjen gennem et punkt, vinkelret på en linje (fodpunktet bliver en skæring)', spec: { linje: true, punkter: 1 },
@@ -48,6 +50,7 @@ export function vaerktoejAf(e: KeyboardEvent): Vaerktoej | null {
 
 const ANDET: [string, string][] = [
   ['Klik', 'et nyt punkt (på tegnebrættet)'],
+  ['Klik på en skæring', 'sæt et punkt dér'],
   ['Klik på et punkt', 'linje, cirkel eller vinkel derfra – eller hold musen over punktet og tryk L, C eller V'],
   ['R over et punkt', 'omdøb det: et stort bogstav, evt. med mærker (A, A′, A″)'],
   ['Træk', 'fra et punkt til et andet: et linjestykke (hold Shift: hel linje)'],
