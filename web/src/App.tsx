@@ -16,7 +16,6 @@ import { adgang, useKData } from './koncepter/state';
 import { IkonAdmin, IkonMig, IkonTegn, IkonTrae, IkonVideoer } from './koncepter/icons';
 import Videoer from './koncepter/Videoer';
 import Tegnebraet from './geo/Tegnebraet';
-import { AABNER } from './koncepter/data';
 import Klokke from './Notifikationer';
 import MinSide from './MinSide';
 import Tider from './Tider';
@@ -158,7 +157,7 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
   const admin = staff !== null;
   const kd = useKData(api);
   const nyFane = useNyFane(tab === 'koncepter');
-  // Hele træet (og Tegnebrættet) før 20/12: mentorer, Alpha-testere og alle, der har bestået Regneteknik-testen
+  // Hele træet før 20/12: mentorer, Alpha-testere og alle, der har bestået Regneteknik-testen
   // (uanset hvornår). Ingen admin-adgang.
   const ts = testScore(kd);
   const helTrae = admin || alpha || (ts !== null && ts >= BESTAAET);
@@ -172,15 +171,14 @@ function Indlogget({ api, name, email, onPassword, staff, alpha, weeks, tab, has
   if (sti) return <Fokus api={api} data={kd} sti={sti} adg={adg} />;
   if (tab === 'test') return <Test api={api} data={kd} sti={parseTest(hash)} />; // Regneteknik-testen (fuld skærm)
 
-  // Tegnebrættet hører til geometrien: elever ser det først, når de andre felter end Regneteknik åbner (20/12).
-  const tegn = helTrae || Date.now() >= new Date(AABNER.dato).getTime();
-  const shown: Tab = (tab === 'admin' && !admin) || (tab === 'tegn' && !tegn) || tab === 'koncept' ? 'trae' : tab;
+  // Tegnebrættet er åbent for alle deltagere.
+  const shown: Tab = (tab === 'admin' && !admin) || tab === 'koncept' ? 'trae' : tab;
   return (
     <Shell
       nav={[
         { id: 'trae', label: 'Træet', icon: <IkonTrae /> },
         { id: 'koncepter', label: 'Koncepter', icon: <IkonVideoer />, ny: nyFane },
-        ...(tegn ? [{ id: 'tegn', label: 'Tegnebræt', icon: <IkonTegn /> }] : []),
+        { id: 'tegn', label: 'Tegnebræt', icon: <IkonTegn /> },
         { id: 'min', label: 'Min side', icon: <IkonMig />, badge: unseenK },
         ...(admin ? [{ id: 'admin', label: 'Admin', icon: <IkonAdmin />, badge: pending }] : []),
       ]}
