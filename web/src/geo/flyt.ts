@@ -4,7 +4,7 @@
 // Findes noget ikke længere (fx en skæring, når linjen slipper cirklen), får det `borte`: det tegnes ikke, men kommer
 // igen, når punktet trækkes tilbage.
 import {
-  add, cross, dist, dot, fodpunkt, hoejdepunkt, indkreds, mul, norm, omkreds, projicer, radikalakse, retning, sektorMellem,
+  add, afsat, cross, dist, dot, fodpunkt, hoejdepunkt, indkreds, mul, norm, omkreds, projicer, radikalakse, retning, sektorMellem,
   skaerCirkler, skaerLinjeCirkel, skaerLinjer, spejlLinje, sub, tangentPunkter,
   type Ben, type CirkelOp, type Kon, type Kurve, type LinjeOp, type Op, type PtOp, type Vec, type VinkelOp,
 } from './kernel.ts';
@@ -62,7 +62,7 @@ function paaKurven(s: Opslag, kurve: string, q: PtOp): boolean {
 export function kanIkkeFlyttes(givne: Op[], egne: Op[], id: string): string | undefined {
   const o = egne.find((x) => x.id === id);
   if (o?.t !== 'pt') return 'Punktet hører til figuren og kan ikke flyttes.';
-  if (new Opslag([...givne, ...egne]).harKon(o) && o.kon.f !== 'PointOn') return 'Punktet er konstrueret ud fra andre punkter: flyt dem i stedet, så følger det med.';
+  if (new Opslag([...givne, ...egne]).harKon(o) && !/^(PointOn|Distance)$/.test(o.kon.f)) return 'Punktet er konstrueret ud fra andre punkter: flyt dem i stedet, så følger det med.';
   return undefined;
 }
 
@@ -176,6 +176,12 @@ export class Flytning {
         const c = s.kurve(a[0]), x = s.pos(a[1]);
         const ts = c?.type === 'cirkel' && x ? tangentPunkter(c.c, c.r, x) : [];
         return ved(ts[k.a[2] as number] ?? ts[0]);
+      }
+      case 'Distance': { // i en fast afstand fra a[0]: musen drejer punktet rundt om det
+        const x = s.pos(a[0]), L = k.a[1] as number;
+        let t = k.a[2] as number;
+        if (x && o.id === this.id && dist(mus, x) > 1e-9) t = rund((Math.atan2(mus[1] - x[1], mus[0] - x[0]) * 180) / Math.PI, 6);
+        return ved(x && afsat(x, L, t), { ...k, a: [k.a[0], L, t] });
       }
       case 'PointOn': {
         const c = s.kurve(a[0]);

@@ -85,6 +85,7 @@ export function tilMgeo(scene: Scene, ops: Op[], titel = 'Tegnet på Mentorgrupp
         const kk = kurve(a[0] as string);
         udtryk = `PointOn(${kk?.t === 'circ' ? v(kk.id) : ret(a[0] as string)}, ${tal(a[1] as number)}${rest})`; break;
       }
+      case 'Distance': udtryk = `PointOn(Circle(${s(0)}, radius=${tal(a[1] as number)}, hidden=True), ${tal(a[2] as number)}${rest})`; break;
       case 'Intersection': {
         const arg = (x: string) => (kurve(x)?.t === 'circ' ? v(x) : ret(x, true));
         const near = k.near ? `, near=(${tal(k.near[0])}, ${tal(k.near[1])})` : '';

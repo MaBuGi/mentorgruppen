@@ -1,11 +1,12 @@
-// Konstruktionerne bag tegnebrættets taster (A, P, N, M, B, S, T, R, O, I, G, H, F, K). Ren logik uden React, så den kan
+// Konstruktionerne bag tegnebrættets taster (A, D, P, N, M, B, S, T, R, O, I, G, H, F, K). Ren logik uden React, så den kan
 // testes med node (test/geo_konstr.test.mjs). En Bygger samler de nye objekter; hver konstruktion lægger sine objekter
 // i b.ops og returnerer en fejltekst, hvis den ikke kan laves. Alt får `kon` (mgeo-kaldet), så mgeo.ts kan eksportere
 // tegningen som en Python-konstruktion til manim.
 import {
-  Fig, add, cykliskOrden, dist, fodpunkt, hoejdepunkt, indkreds, len, mul, naesteNavn, omkreds, radikalakse, retning,
+  Fig, add, afsat, cykliskOrden, dist, fodpunkt, hoejdepunkt, indkreds, len, mul, naesteNavn, omkreds, radikalakse, retning,
   spejlLinje, sub, tangentPunkter, cross, type Kon, type Op, type Vec,
 } from './kernel.ts';
+import { parse, regn } from '../koncepter/udtryk.ts';
 
 // Et sted, man har klikket: et punkt (id), en skæring (skaer), et sted på en kurve (paa) eller et frit sted.
 // skjult: punktet er kun et hjælpepunkt (fx et punkt på en vinkels ben).
@@ -125,6 +126,29 @@ export function omdoeb(b: Bygger, id: string, skrevet: string): Fejl {
   if (!/^[A-Z]'*$/.test(navn)) return "Skriv ét stort bogstav, evt. med mærker: A, A' eller A''.";
   if (!b.ledigt(navn)) return `Der er allerede et punkt, der hedder ${navn}.`;
   b.ops = b.ops.map((x) => (x.id === id ? { ...o, navn } : x));
+}
+
+// ---------------------------------------------------------------- Linjestykke med given længde
+
+// Længden, som eleven skriver den: "5", "2,5", "1/2", "√2", "3sqrt(2)". null, hvis det ikke er et positivt tal.
+export function laesLaengde(s: string): number | null {
+  try {
+    const L = regn(parse(s), {});
+    return Number.isFinite(L) && L > 1e-6 ? L : null;
+  } catch { return null; }
+}
+// Endepunktet, når man går L fra a i retningen mod m (retningen i grader gemmes, så punktet kan regnes ud igen).
+export function laengdeEnde(a: Vec, L: number, m: Vec): { q: Vec; grader: number } {
+  const d = sub(m, a), grader = len(d) < 1e-9 ? 0 : rund((Math.atan2(d[1], d[0]) * 180) / Math.PI, 6);
+  return { q: afsat(a, L, grader), grader };
+}
+// Linjestykket fra A med længden L i retningen mod m. Det nye endepunkt husker længden: trækkes det, drejer det om A.
+export function laengde(b: Bygger, A: Anker, L: number, m: Vec, [x0, y0, x1, y1]: [number, number, number, number]): Fejl {
+  const { q, grader } = laengdeEnde(A.p, L, m);
+  if (q[0] < x0 || q[0] > x1 || q[1] < y0 || q[1] > y1) return 'Det når uden for brættet: peg en anden vej, eller skriv en kortere længde.';
+  const ia = b.punkt(A), f = b.findes(q);
+  if (f && b.harSide(ia, f)) return 'Linjestykket findes allerede.';
+  b.side(ia, f ?? b.pt(q, { kon: { f: 'Distance', a: [ia, L, grader] } }));
 }
 
 // ---------------------------------------------------------------- Linjer gennem et punkt

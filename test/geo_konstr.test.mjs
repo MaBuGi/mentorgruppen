@@ -166,3 +166,32 @@ test('trekant ABC: hverken ligebenet, retvinklet eller stump; passer i udsnittet
   t.trin((b) => C.trekant(b, [-8, -5, 8, 5]));
   assert.deepEqual(t.egne.filter((o) => o.t === 'pt').map((o) => o.navn), ['A', 'B', 'C', 'D']);
 });
+
+test('linjestykke med given længde: længden er præcis, retningen følger målet, og eksporten beholder længden', () => {
+  for (const [s, v] of [['5', 5], ['2,5', 2.5], ['1/2', 0.5], ['√2', Math.SQRT2], ['3sqrt(2)', 3 * Math.SQRT2], [' 4 ', 4]]) assert.ok(Math.abs(C.laesLaengde(s) - v) < 1e-12, s);
+  for (const s of ['', '0', '-3', 'x', '1/0', '5,', 'AB']) assert.equal(C.laesLaengde(s), null, s);
+  const t = tegn(), kasse = scene.view;
+  t.trin((b) => C.laengde(b, { p: [0, 0] }, 5, [3, 4], kasse)); // A og B er nye punkter
+  near(t.xy('B'), [3, 4], 1e-7);
+  assert.equal(t.egne.filter((o) => o.t === 'seg').length, 1);
+  t.trin((b) => C.laengde(b, t.anker('A'), Math.SQRT2, [-1, -1], kasse));
+  near(t.xy('C'), [-1, -1], 1e-7);
+  t.trin((b) => C.laengde(b, t.anker('B'), 2, [3, 9], kasse) ?? undefined); // lodret: præcis
+  assert.ok(Math.abs(t.xy('D')[0] - t.xy('B')[0]) < 1e-12 && Math.abs(K.dist(t.xy('B'), t.xy('D')) - 2) < 1e-12);
+  // Ender det i et punkt, der findes, bruges punktet; findes linjestykket, kommer der ikke et til.
+  t.trin((b) => { b.punkt({ p: [5, 0] }); });
+  const n = t.egne.filter((o) => o.t === 'pt').length;
+  t.trin((b) => C.laengde(b, t.anker('A'), 5, [5, 0], kasse));
+  assert.equal(t.egne.filter((o) => o.t === 'pt').length, n);
+  const fejl = (...a) => C.laengde(new C.Bygger(t.fig(), [], t.egne, 'A'), ...a);
+  assert.match(fejl(t.anker('A'), 5, [5, 0], kasse), /findes allerede/);
+  assert.match(fejl(t.anker('A'), 50, [5, 0], kasse), /uden for/);
+
+  const kode = tilMgeo(scene, t.egne);
+  assert.match(kode, /B = PointOn\(Circle\(A, radius=5, hidden=True\), 53\.1301, "B"\)/);
+  const fil = join(mkdtempSync(join(tmpdir(), 'mgeo-')), 'figur.py');
+  writeFileSync(fil, kode);
+  const ud = JSON.parse(execFileSync('python3', [join(ROD, 'tools/geo/mgeo.py'), fil], { encoding: 'utf8' }));
+  assert.equal(ud.ops.filter((o) => o.t === 'circ').length, 0, 'hjælpecirklerne tegnes ikke');
+  for (const navn of ['A', 'B', 'C', 'D', 'E']) { const o = ud.ops.find((x) => x.navn === navn); near([o.x, o.y], t.xy(navn), 1e-3); }
+});

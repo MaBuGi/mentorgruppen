@@ -41,6 +41,8 @@ export const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1];
 export const cross = (a: Vec, b: Vec) => a[0] * b[1] - a[1] * b[0];
 export const len = (a: Vec) => Math.hypot(a[0], a[1]);
 export const dist = (a: Vec, b: Vec) => len(sub(a, b));
+// Punktet i afstanden r fra a i retningen v (grader).
+export const afsat = (a: Vec, r: number, v: number): Vec => [a[0] + r * Math.cos((v * Math.PI) / 180), a[1] + r * Math.sin((v * Math.PI) / 180)];
 export const norm = (a: number) => ((a % TAU) + TAU) % TAU; // vinkel i [0, 2π)
 
 // Figurens indhold, slået op efter id. Polygoner giver en ret streg pr. side (id "<poly>#<i>").

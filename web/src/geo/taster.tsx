@@ -1,5 +1,5 @@
 // Tegnebrættets værktøjer og taster: værktøjslinjen, hjælpeteksterne og oversigten (?) bygger alle på listen her.
-export type Vaerktoej = 'trekant' | 'parallel' | 'normal' | 'midt' | 'midtnormal' | 'halvering' | 'spejl' | 'tangent' | 'radikal'
+export type Vaerktoej = 'trekant' | 'laengde' | 'parallel' | 'normal' | 'midt' | 'midtnormal' | 'halvering' | 'spejl' | 'tangent' | 'radikal'
   | 'omskreven' | 'omskrevenO' | 'indskreven' | 'tyngde' | 'hoejde' | 'firkant' | 'homoteti';
 // Hvad værktøjet skal have valgt, før det kan tegne: en ret linje, et antal cirkler og et antal punkter.
 export type Spec = { linje?: boolean; cirkler?: number; punkter: number };
@@ -9,6 +9,8 @@ const TREKANT = 'M12 3.5 3.5 19h17z';
 export const VAERKTOEJ: V[] = [
   { v: 'trekant', tast: 'A', navn: 'Trekant ABC', om: 'en vilkårlig trekant, hverken ligebenet eller retvinklet (på tegnebrættet)', spec: { punkter: 0 },
     ikon: <path d="M8 4 3.5 19h17z" /> },
+  { v: 'laengde', tast: 'D', navn: 'Linjestykke med given længde', om: 'klik startpunktet, skriv længden, og klik dér, hvor det skal pege hen (på tegnebrættet)', spec: { punkter: 1 },
+    ikon: <><path d="M4 12h16" /><path d="M4 7.5v9M20 7.5v9" /></> },
   { v: 'parallel', tast: 'P', navn: 'Parallel', om: 'linjen gennem et punkt, parallel med en linje', spec: { linje: true, punkter: 1 },
     ikon: <><path d="M4 14 14 4" /><path d="M10 20 20 10" /></> },
   { v: 'normal', tast: 'N', navn: 'Vinkelret', om: 'linjen gennem et punkt, vinkelret på en linje (fodpunktet bliver en skæring)', spec: { linje: true, punkter: 1 },
@@ -52,6 +54,7 @@ const ANDET: [string, string][] = [
   ['Klik', 'et nyt punkt (på tegnebrættet); meget tæt på et gitterpunkt: præcis dér'],
   ['Klik på en skæring', 'sæt et punkt dér'],
   ['Klik på et punkt', 'linje, cirkel eller vinkel derfra – eller hold musen over punktet og tryk L, C eller V'],
+  ['L og et tal', 'over et punkt: et linjestykke med den længde, fx L, 5 og et klik (på tegnebrættet)'],
   ['R over et punkt', 'omdøb det: et stort bogstav, evt. med mærker (A, A′, A″)'],
   ['Shift+træk', 'flyt et punkt; alt, der er bygget på det, følger med'],
   ['1–8 over noget', 'farv det (0: standardfarven)'],
@@ -72,8 +75,8 @@ export function Kbd({ children }: { children: React.ReactNode }) {
 export function TastOversigt({ onLuk }: { onLuk: () => void }) {
   const tast = (t: string) => t.split('+').map((x, i) => <span key={i}>{i > 0 && '+'}<Kbd>{x}</Kbd></span>);
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/40 p-4 sm:items-center" onClick={onLuk} role="dialog" aria-label="Taster">
-      <div className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/40 p-4" onClick={onLuk} role="dialog" aria-label="Taster">
+      <div className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-xl sm:my-auto" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-bold">Taster på tegnebrættet</h2>
           <button type="button" onClick={onLuk} className="rounded-md px-2 py-1 font-semibold hover:bg-slate-100" aria-label="Luk">Luk <Kbd>Esc</Kbd></button>

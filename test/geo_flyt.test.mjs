@@ -141,6 +141,18 @@ test('punkter på kurver bliver på kurven; linjestykkets ender er grænsen; bun
   assert.match(nej('D'), /konstrueret/); assert.match(nej('ukendt'), /hører til figuren/);
 });
 
+test('et linjestykke med given længde beholder længden, uanset hvilken ende der trækkes i', () => {
+  const t = tegn();
+  t.trin((b) => C.laengde(b, { p: [0, 0] }, 2.5, [1, 1], scene.view));
+  t.trin((b) => C.midtpunkt(b, t.anker('A'), t.anker('B')));
+  const L = () => K.dist(t.xy('A'), t.xy('B')), ok = (m) => { assert.ok(Math.abs(L() - 2.5) < 1e-9, m); near(t.xy('C'), K.mul(K.add(t.xy('A'), t.xy('B')), 0.5)); python(t, m); };
+  ok('før');
+  assert.equal(kanIkkeFlyttes([], t.egne, t.pt('B').id), undefined);
+  t.traek('B', [0, -4]); near(t.xy('B'), [0, -2.5], 1e-6); ok('B trukket: drejer om A');
+  t.traek('A', [3, 2]); near(t.xy('B'), [3, -0.5], 1e-6); ok('A trukket: B følger med');
+  t.traek('B', [3, 2]); ok('B trukket ind i A');
+});
+
 test('vinkler følger deres ben, og en ret vinkel bliver ret', () => {
   const t = tegn();
   t.trin((b) => C.trekant(b, scene.view));
