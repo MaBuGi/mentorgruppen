@@ -105,13 +105,14 @@ export const GRUND: Koncept[] = [
   k('geometri', 'pythagoras', 'Pythagoras', 'Retvinklede trekanter overalt.', 'pythagoras'),
   k('geometri', 'ligedannethed', 'Ligedannethed', 'Samme form, anden størrelse: forhold mellem sider.', 'ligedannet'),
   // Geometri til videre konkurrence (~/TC/GM/geometri_videre): teori-klip fra manim mellem opgaverne (laer).
-  { ...k('geometri', 'trekantens-centre', 'Trekantens centre', 'Medianer, midtnormaler, vinkelhalveringslinjer og højder: G, O, I og H.', 'centre'), laer: [
+  { ...k('geometri', 'trekantens-centre', 'Trekantens centre', 'Midtnormaler, vinkelhalveringslinjer, medianer og højder: O, I, G og H.', 'centre'), laer: [
     // LAER:trekantens-centre
     { efter: 0, titel: 'Ensvinklede trekanter og transversaler', fil: 'k1_transversaler', klip: 23 },
-    { efter: 2, titel: 'Medianerne', fil: 'k1_medianer', klip: 20 },
-    { efter: 6, titel: 'Midtnormaler og højder', fil: 'k1_midtnormaler', klip: 42 },
-    { efter: 9, titel: 'Vinkelhalveringslinjer', fil: 'k1_vinkelhalvering', klip: 48 },
-    { efter: 15, titel: 'Overblik: de fire centre', fil: 'k1_overblik', klip: 5 },
+    { efter: 0, titel: 'Midtnormaler', fil: 'k1_midtnormaler', klip: 24 },
+    { efter: 4, titel: 'Vinkelhalveringslinjer', fil: 'k1_vinkelhalvering', klip: 43 },
+    { efter: 10, titel: 'Medianerne', fil: 'k1_medianer', klip: 20 },
+    { efter: 15, titel: 'Højder', fil: 'k1_hoejder', klip: 24 },
+    { efter: 18, titel: 'Overblik: de fire centre', fil: 'k1_overblik', klip: 5 },
   ] },
   k('geometri', 'trigonometri', 'Trigonometri', 'Sinus, cosinus og sinusrelationen.', 'trigonometri'),
   { ...k('geometri', 'cirkelsaetninger', 'Cirkelsætninger', 'Periferivinkler, tangenter og røringscirkler.', 'cirkel'), laer: [
